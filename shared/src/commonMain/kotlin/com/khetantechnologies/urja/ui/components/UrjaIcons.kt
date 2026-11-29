@@ -279,6 +279,18 @@ object UrjaIcons {
         }
     }
 
+    val Search: ImageVector by lazy {
+        icon("Search") {
+            strokePath {
+                moveTo(15.8f, 10.5f)
+                arcTo(5.3f, 5.3f, 0f, true, true, 5.2f, 10.5f)
+                arcTo(5.3f, 5.3f, 0f, true, true, 15.8f, 10.5f)
+                moveTo(14.5f, 14.5f)
+                lineTo(19.5f, 19.5f)
+            }
+        }
+    }
+
     val SportSprint: ImageVector by lazy {
         icon("SportSprint") {
             strokePath {
