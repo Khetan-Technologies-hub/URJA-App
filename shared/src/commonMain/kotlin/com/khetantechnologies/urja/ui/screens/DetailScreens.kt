@@ -1125,7 +1125,7 @@ fun ProfileScreen(
                         ) {
                             Icon(UrjaIcons.Film, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("Replay URJA 2027 Sporty Intro Movie", style = MaterialTheme.typography.labelLarge)
+                            Text("Fly Live Interactive Drone Tour", style = MaterialTheme.typography.labelLarge)
                         }
 
                         Row(

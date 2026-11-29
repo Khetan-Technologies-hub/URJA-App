@@ -43,6 +43,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.khetantechnologies.urja.model.DRONE_SCOUT_BONUS_ID
+import com.khetantechnologies.urja.model.DRONE_SCOUT_BONUS_POINTS
 import com.khetantechnologies.urja.model.MatchStatus
 import com.khetantechnologies.urja.model.UrjaEra
 import com.khetantechnologies.urja.model.UrjaRoute
@@ -158,6 +160,16 @@ fun App() {
                 when (route) {
                     UrjaRoute.Intro -> CinematicIntroScreen(
                         reducedMotion = store.reducedMotionEnabled,
+                        isReplayTour = store.backStack.size > 1,
+                        aerialBonusClaimed = DRONE_SCOUT_BONUS_ID in store.claimedBonusIds,
+                        onClaimAerialBonus = {
+                            store.claimInteractiveBonus(
+                                bonusId = DRONE_SCOUT_BONUS_ID,
+                                title = "Aerial Evolution Scout",
+                                detail = "Recorded 3+ real-world sports & tech eras from the live drone flight",
+                                points = DRONE_SCOUT_BONUS_POINTS,
+                            )
+                        },
                         onIntroFinished = {
                             if (store.backStack.size > 1) {
                                 store.popBack()
