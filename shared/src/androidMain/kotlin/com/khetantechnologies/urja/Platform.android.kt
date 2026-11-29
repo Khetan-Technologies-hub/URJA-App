@@ -77,18 +77,31 @@ actual fun NativeSplashVideoPlayer(
             TextureView(ctx).apply {
                 isOpaque = true
 
-                fun applyCenterCrop(viewW: Int, viewH: Int, videoW: Int, videoH: Int) {
+                fun applySmartAspectScale(viewW: Int, viewH: Int, videoW: Int, videoH: Int) {
                     if (viewW <= 0 || viewH <= 0 || videoW <= 0 || videoH <= 0) return
                     val viewRatio = viewW.toFloat() / viewH.toFloat()
                     val videoRatio = videoW.toFloat() / videoH.toFloat()
+                    val isLandscapeContainer = viewW > viewH
                     val scaleX: Float
                     val scaleY: Float
-                    if (videoRatio > viewRatio) {
-                        scaleX = videoRatio / viewRatio
-                        scaleY = 1f
+                    if (isLandscapeContainer) {
+                        // Fit full 9:16 portrait video on tablets / landscape without cropping titles
+                        if (videoRatio > viewRatio) {
+                            scaleX = 1f
+                            scaleY = viewRatio / videoRatio
+                        } else {
+                            scaleX = videoRatio / viewRatio
+                            scaleY = 1f
+                        }
                     } else {
-                        scaleX = 1f
-                        scaleY = viewRatio / videoRatio
+                        // Edge-to-edge center-crop on portrait phones
+                        if (videoRatio > viewRatio) {
+                            scaleX = videoRatio / viewRatio
+                            scaleY = 1f
+                        } else {
+                            scaleX = 1f
+                            scaleY = viewRatio / videoRatio
+                        }
                     }
                     val matrix = Matrix()
                     matrix.setScale(scaleX, scaleY, viewW / 2f, viewH / 2f)
@@ -109,10 +122,10 @@ actual fun NativeSplashVideoPlayer(
                             val vol = if (currentMuted) 0f else 1f
                             mp.setVolume(vol, vol)
                             mp.setOnVideoSizeChangedListener { _, vw, vh ->
-                                applyCenterCrop(this@apply.width, this@apply.height, vw, vh)
+                                applySmartAspectScale(this@apply.width, this@apply.height, vw, vh)
                             }
                             mp.setOnPreparedListener { player ->
-                                applyCenterCrop(this@apply.width, this@apply.height, player.videoWidth, player.videoHeight)
+                                applySmartAspectScale(this@apply.width, this@apply.height, player.videoWidth, player.videoHeight)
                                 player.start()
                             }
                             mp.setOnCompletionListener {
@@ -131,7 +144,7 @@ actual fun NativeSplashVideoPlayer(
 
                     override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, width: Int, height: Int) {
                         val mp = activePlayer ?: return
-                        runCatching { applyCenterCrop(width, height, mp.videoWidth, mp.videoHeight) }
+                        runCatching { applySmartAspectScale(width, height, mp.videoWidth, mp.videoHeight) }
                     }
 
                     override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {

@@ -64,6 +64,8 @@ import com.khetantechnologies.urja.ui.components.PillTag
 import com.khetantechnologies.urja.ui.components.SectionHeader
 import com.khetantechnologies.urja.ui.components.UrjaIcons
 import com.khetantechnologies.urja.ui.theme.LocalEraTokens
+import com.khetantechnologies.urja.ui.theme.LocalUrjaLayoutInfo
+import com.khetantechnologies.urja.ui.theme.adaptiveGridItems
 
 /**
  * Chapter I: AADI — The Origin
@@ -76,6 +78,7 @@ fun AadiTabScreen(
     modifier: Modifier = Modifier,
 ) {
     val tokens = LocalEraTokens.current
+    val layout = LocalUrjaLayoutInfo.current
     val originSports = remember { store.catalogRepo.getAadiOriginSports() }
     val allEvents = remember { store.catalogRepo.getEvents() }
     var selectedCategory by remember { mutableStateOf(SportCategory.ALL) }
@@ -96,7 +99,7 @@ fun AadiTabScreen(
     LazyColumn(
         state = listState,
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(horizontal = layout.horizontalPadding, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
@@ -183,7 +186,11 @@ fun AadiTabScreen(
             )
         }
 
-        items(originSports, key = { it.id }) { sport ->
+        adaptiveGridItems(
+            items = originSports,
+            columns = layout.twoColOnTablet,
+            keyPrefix = "aadi_origin",
+        ) { sport ->
             AadiOriginSportCard(
                 sport = sport,
                 onClick = { store.navigate(UrjaRoute.SportDetail(sport.id)) },
@@ -207,7 +214,11 @@ fun AadiTabScreen(
             )
         }
 
-        items(filteredEvents, key = { it.id }) { event ->
+        adaptiveGridItems(
+            items = filteredEvents,
+            columns = layout.twoColOnTablet,
+            keyPrefix = "aadi_events_${selectedCategory.name}",
+        ) { event ->
             val existingReg = store.registrations.firstOrNull { it.eventId == event.id }
             EventCatalogueCard(
                 event = event,

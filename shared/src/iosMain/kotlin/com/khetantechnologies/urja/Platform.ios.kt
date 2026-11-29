@@ -10,6 +10,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.UIKitView
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.readValue
+import kotlinx.cinterop.useContents
+import platform.AVFoundation.AVLayerVideoGravityResizeAspect
 import platform.AVFoundation.AVLayerVideoGravityResizeAspectFill
 import platform.AVFoundation.AVPlayer
 import platform.AVFoundation.AVPlayerItemDidPlayToEndTimeNotification
@@ -52,6 +54,12 @@ private class UrjaVideoContainerView(
     override fun layoutSubviews() {
         super.layoutSubviews()
         playerLayer.frame = bounds
+        val isWide = bounds.useContents { size.width > size.height }
+        playerLayer.videoGravity = if (isWide) {
+            AVLayerVideoGravityResizeAspect
+        } else {
+            AVLayerVideoGravityResizeAspectFill
+        }
     }
 }
 

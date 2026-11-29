@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -151,10 +152,11 @@ fun CinematicIntroScreen(
             }
         }
 
-        // Top floating controls: Sound toggle + Skip Curtain
+        // Top floating controls: Sound toggle + Skip Curtain (safe from camera notches & cutouts)
         Row(
             modifier = Modifier
                 .align(Alignment.TopEnd)
+                .displayCutoutPadding()
                 .statusBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),

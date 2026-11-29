@@ -55,6 +55,8 @@ import com.khetantechnologies.urja.ui.components.SectionHeader
 import com.khetantechnologies.urja.ui.components.UrjaIcons
 import com.khetantechnologies.urja.ui.components.VirasatQuizChallengeCard
 import com.khetantechnologies.urja.ui.theme.LocalEraTokens
+import com.khetantechnologies.urja.ui.theme.LocalUrjaLayoutInfo
+import com.khetantechnologies.urja.ui.theme.adaptiveGridItems
 
 /**
  * Chapter II: VIRASAT — The Legacy
@@ -65,13 +67,14 @@ fun VirasatTabScreen(
     store: UrjaAppStore,
     modifier: Modifier = Modifier,
 ) {
+    val layout = LocalUrjaLayoutInfo.current
     val traditionalSports = remember { store.catalogRepo.getVirasatTraditionalSports() }
     val legends = remember { store.catalogRepo.getLegends() }
     val editions = remember { store.catalogRepo.getPastEditions() }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(horizontal = layout.horizontalPadding, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
@@ -104,7 +107,11 @@ fun VirasatTabScreen(
             )
         }
 
-        items(traditionalSports, key = { it.id }) { sport ->
+        adaptiveGridItems(
+            items = traditionalSports,
+            columns = layout.twoColOnTablet,
+            keyPrefix = "virasat_sports",
+        ) { sport ->
             VirasatSportCard(
                 sport = sport,
                 onClick = { store.navigate(UrjaRoute.SportDetail(sport.id)) },
@@ -156,7 +163,11 @@ fun VirasatTabScreen(
                 )
             }
         } else {
-            items(editions, key = { it.year }) { edition ->
+            adaptiveGridItems(
+                items = editions,
+                columns = layout.twoColOnTablet,
+                keyPrefix = "virasat_editions",
+            ) { edition ->
                 PastEditionCard(edition = edition)
             }
         }

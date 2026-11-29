@@ -64,6 +64,8 @@ import com.khetantechnologies.urja.ui.components.UdaanCrowdBattleWidget
 import com.khetantechnologies.urja.ui.components.UrjaIcons
 import com.khetantechnologies.urja.ui.components.VestaboardLiveTicker
 import com.khetantechnologies.urja.ui.theme.LocalEraTokens
+import com.khetantechnologies.urja.ui.theme.LocalUrjaLayoutInfo
+import com.khetantechnologies.urja.ui.theme.adaptiveGridItems
 
 private enum class UdaanSubTab(val label: String) {
     HUB("Live & Schedule"),
@@ -82,6 +84,7 @@ fun UdaanTabScreen(
     modifier: Modifier = Modifier,
 ) {
     val tokens = LocalEraTokens.current
+    val layout = LocalUrjaLayoutInfo.current
     val milestones = remember { store.catalogRepo.getUdaanMilestones() }
     val venues = remember { store.catalogRepo.getVenues() }
 
@@ -111,7 +114,7 @@ fun UdaanTabScreen(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(horizontal = layout.horizontalPadding, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
@@ -289,7 +292,11 @@ fun UdaanTabScreen(
                         )
                     }
                 } else {
-                    items(filteredSchedule, key = { it.id }) { match ->
+                    adaptiveGridItems(
+                        items = filteredSchedule,
+                        columns = layout.twoColOnTablet,
+                        keyPrefix = "udaan_sched_${selectedDay}_${selectedSport}",
+                    ) { match ->
                         val starred = match.id in store.starredMatchIds
                         ScoreBugCard(
                             match = match,
@@ -377,7 +384,11 @@ fun UdaanTabScreen(
                         )
                     }
                 } else {
-                    items(completedMatches, key = { it.id }) { match ->
+                    adaptiveGridItems(
+                        items = completedMatches,
+                        columns = layout.twoColOnTablet,
+                        keyPrefix = "udaan_results",
+                    ) { match ->
                         ScoreBugCard(
                             match = match,
                             onClick = { store.navigate(UrjaRoute.MatchDetail(match.id)) },
@@ -394,7 +405,11 @@ fun UdaanTabScreen(
                     )
                 }
 
-                items(venues, key = { it.id }) { venue ->
+                adaptiveGridItems(
+                    items = venues,
+                    columns = layout.twoColOnTablet,
+                    keyPrefix = "udaan_venues",
+                ) { venue ->
                     val venueMatchesCount = store.matches.count { it.venueId == venue.id }
                     VenueListCard(
                         venue = venue,
@@ -453,9 +468,10 @@ private fun LiveBroadcastStripCard(
     onCheckIn: () -> Unit,
 ) {
     val tokens = LocalEraTokens.current
+    val layout = LocalUrjaLayoutInfo.current
     Surface(
         modifier = Modifier
-            .width(304.dp)
+            .width(layout.carouselCardWidth)
             .clickable { onOpenDetail() },
         color = tokens.surface,
         shape = RoundedCornerShape(tokens.cardRadius),

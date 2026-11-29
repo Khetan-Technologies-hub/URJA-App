@@ -23,10 +23,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -53,14 +55,16 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import org.jetbrains.compose.resources.painterResource
 import androidx.compose.ui.unit.sp
 import com.khetantechnologies.urja.model.FestMatch
 import com.khetantechnologies.urja.model.MatchStatus
 import com.khetantechnologies.urja.model.UrjaEra
 import com.khetantechnologies.urja.model.formatPoints
+import com.khetantechnologies.urja.ui.theme.AdaptiveCenteredBox
 import com.khetantechnologies.urja.ui.theme.LocalEraTokens
+import com.khetantechnologies.urja.ui.theme.LocalUrjaLayoutInfo
 import com.khetantechnologies.urja.ui.theme.tokensForEra
+import org.jetbrains.compose.resources.painterResource
 
 /**
  * E0.4 — Shared component library that adapts automatically to the active UrjaTheme(era).
@@ -223,6 +227,7 @@ fun EraHeroBanner(
     modifier: Modifier = Modifier,
 ) {
     val tokens = LocalEraTokens.current
+    val layout = LocalUrjaLayoutInfo.current
     val animatedPoints by animateIntAsState(
         targetValue = pointsBalance,
         animationSpec = tween(durationMillis = 650),
@@ -239,7 +244,7 @@ fun EraHeroBanner(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(216.dp)
+            .height(layout.heroBannerHeight)
             .clip(RoundedCornerShape(tokens.cardRadius))
             .border(
                 1.6.dp,
@@ -280,24 +285,29 @@ fun EraHeroBanner(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Surface(
                     color = Color(0xCC0D0E14),
                     shape = RoundedCornerShape(50),
                     border = BorderStroke(1.dp, tokens.primary.copy(alpha = 0.85f)),
+                    modifier = Modifier.weight(1f, fill = false),
                 ) {
                     Text(
                         text = "${eraDevanagari(era)}  •  ${era.subtitle.uppercase()}",
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
                         color = tokens.primary,
-                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                     )
                 }
 
+                Spacer(Modifier.weight(0.01f))
+
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Surface(
@@ -306,10 +316,11 @@ fun EraHeroBanner(
                         modifier = Modifier.clickable { onPointsClick() },
                     ) {
                         Text(
-                            text = if (isGuest) "Guest Mode" else "${formatPoints(animatedPoints)} pts",
-                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp, fontWeight = FontWeight.ExtraBold),
+                            text = if (isGuest) "Guest" else "${formatPoints(animatedPoints)} pts",
+                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold),
                             color = tokens.onPrimary,
-                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                         )
                     }
 
@@ -738,46 +749,49 @@ fun DetailTopBar(
     modifier: Modifier = Modifier,
 ) {
     val tokens = LocalEraTokens.current
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Surface(
-            color = tokens.surfaceElevated,
-            shape = CircleShape,
-            border = BorderStroke(1.dp, tokens.border),
+    val layout = LocalUrjaLayoutInfo.current
+    AdaptiveCenteredBox(modifier = modifier.displayCutoutPadding()) {
+        Row(
             modifier = Modifier
-                .size(38.dp)
-                .clickable { onBack() },
+                .fillMaxWidth()
+                .padding(horizontal = layout.horizontalPadding, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = UrjaIcons.BackArrow,
-                    contentDescription = "Navigate back",
-                    tint = tokens.onBackground,
-                    modifier = Modifier.size(19.dp),
-                )
+            Surface(
+                color = tokens.surfaceElevated,
+                shape = CircleShape,
+                border = BorderStroke(1.dp, tokens.border),
+                modifier = Modifier
+                    .size(38.dp)
+                    .clickable { onBack() },
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = UrjaIcons.BackArrow,
+                        contentDescription = "Navigate back",
+                        tint = tokens.onBackground,
+                        modifier = Modifier.size(19.dp),
+                    )
+                }
             }
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleLarge,
-                color = tokens.onBackground,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (subtitle != null) {
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = tokens.primary,
+                    text = title,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = tokens.onBackground,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (subtitle != null) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = tokens.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }

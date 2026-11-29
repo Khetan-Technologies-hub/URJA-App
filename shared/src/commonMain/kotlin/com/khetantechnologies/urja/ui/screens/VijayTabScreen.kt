@@ -75,6 +75,8 @@ import com.khetantechnologies.urja.ui.components.SectionHeader
 import com.khetantechnologies.urja.ui.components.UrjaIcons
 import com.khetantechnologies.urja.ui.components.VijayDailyEnergyDropCard
 import com.khetantechnologies.urja.ui.theme.LocalEraTokens
+import com.khetantechnologies.urja.ui.theme.LocalUrjaLayoutInfo
+import com.khetantechnologies.urja.ui.theme.adaptiveGridItems
 
 private enum class VijaySection(val label: String) {
     PREDICT("Predict"),
@@ -95,6 +97,7 @@ fun VijayTabScreen(
     modifier: Modifier = Modifier,
 ) {
     val tokens = LocalEraTokens.current
+    val layout = LocalUrjaLayoutInfo.current
     val futureStars = remember { store.catalogRepo.getVijayFutureChampions() }
     val activeSection = VijaySection.entries.getOrElse(store.vijaySubTabIndex) { VijaySection.PREDICT }
     var leaderboardMode by remember { mutableStateOf("Individual") }
@@ -107,8 +110,8 @@ fun VijayTabScreen(
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
+                start = layout.horizontalPadding,
+                end = layout.horizontalPadding,
                 top = 12.dp,
                 bottom = if (activeSection == VijaySection.POINTS) 92.dp else 20.dp,
             ),
@@ -182,7 +185,11 @@ fun VijayTabScreen(
                             )
                         }
                     } else {
-                        items(openMatches, key = { it.id }) { match ->
+                        adaptiveGridItems(
+                            items = openMatches,
+                            columns = layout.twoColOnTablet,
+                            keyPrefix = "vijay_open_pred",
+                        ) { match ->
                             PredictionMatchCard(
                                 match = match,
                                 existing = store.predictions[match.id],
@@ -493,7 +500,11 @@ fun VijayTabScreen(
                         }
                     }
 
-                    items(store.goodies, key = { it.id }) { item ->
+                    adaptiveGridItems(
+                        items = store.goodies,
+                        columns = layout.catalogColumns,
+                        keyPrefix = "vijay_goodies",
+                    ) { item ->
                         GoodieCatalogCard(
                             item = item,
                             userBalance = store.pointsBalance,
@@ -515,7 +526,7 @@ fun VijayTabScreen(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .padding(horizontal = layout.horizontalPadding, vertical = 10.dp),
                 color = tokens.surfaceElevated,
                 shape = RoundedCornerShape(16.dp),
                 border = BorderStroke(1.5.dp, tokens.primary),
@@ -570,8 +581,9 @@ fun VijayTabScreen(
 @Composable
 private fun FutureChampionCard(star: FutureChampion) {
     val tokens = LocalEraTokens.current
+    val layout = LocalUrjaLayoutInfo.current
     Surface(
-        modifier = Modifier.width(238.dp),
+        modifier = Modifier.width(layout.compactCarouselCardWidth),
         color = tokens.surface,
         shape = RoundedCornerShape(18.dp),
         border = BorderStroke(1.dp, tokens.primary.copy(alpha = 0.5f)),

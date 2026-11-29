@@ -67,6 +67,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.khetantechnologies.urja.model.LegendProfile
@@ -74,6 +75,7 @@ import com.khetantechnologies.urja.model.UserProfile
 import com.khetantechnologies.urja.model.formatPoints
 import com.khetantechnologies.urja.state.UrjaAppStore
 import com.khetantechnologies.urja.ui.theme.LocalEraTokens
+import com.khetantechnologies.urja.ui.theme.LocalUrjaLayoutInfo
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.abs
@@ -110,33 +112,16 @@ fun FlippableHoloPassCard(
             },
     ) {
         if (rotation <= 90f) {
-            // FRONT: Shimmering Athlete Pass + Flip QR toggle + Interactive Roar button
-            Box {
-                HoloAthletePassCard(
-                    user = user,
-                    registrationsCount = registrationsCount,
-                    rank = rank,
-                    hypeCount = hypeCount,
-                    onTapHype = onTapHype,
-                    onOpenProfile = onOpenProfile,
-                )
-                Surface(
-                    color = tokens.background.copy(alpha = 0.85f),
-                    shape = RoundedCornerShape(50),
-                    border = BorderStroke(1.dp, tokens.secondary.copy(alpha = 0.85f)),
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = 50.dp, end = 14.dp)
-                        .clickable { flipped = true },
-                ) {
-                    Text(
-                        text = "Flip QR ↻",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
-                        color = tokens.secondary,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                    )
-                }
-            }
+            // FRONT: Shimmering Athlete Pass + clean inline Flip QR button + Interactive Roar button
+            HoloAthletePassCard(
+                user = user,
+                registrationsCount = registrationsCount,
+                rank = rank,
+                hypeCount = hypeCount,
+                onTapHype = onTapHype,
+                onOpenProfile = onOpenProfile,
+                onFlipQr = { flipped = true },
+            )
         } else {
             // BACK: Scannable Campus Gate QR Pass (un-mirrored via rotationY = 180f)
             Surface(
@@ -397,6 +382,7 @@ fun FlippableLegendCard(
     modifier: Modifier = Modifier,
 ) {
     val tokens = LocalEraTokens.current
+    val layout = LocalUrjaLayoutInfo.current
     var flipped by remember(legend.id) { mutableStateOf(false) }
     val rotation by animateFloatAsState(
         targetValue = if (flipped) 180f else 0f,
@@ -406,8 +392,8 @@ fun FlippableLegendCard(
 
     Box(
         modifier = modifier
-            .width(276.dp)
-            .height(214.dp)
+            .width(layout.compactCarouselCardWidth)
+            .height(216.dp)
             .graphicsLayer {
                 rotationY = rotation
                 cameraDistance = 14f * density
