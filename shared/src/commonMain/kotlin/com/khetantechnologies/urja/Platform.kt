@@ -24,6 +24,7 @@ expect fun SystemBackHandler(enabled: Boolean, onBack: () -> Unit)
 @Composable
 expect fun NativeSplashVideoPlayer(
     muted: Boolean,
+    alpha: Float = 1f,
     cuePointMs: Int = 5_780,
     onCuePointReached: () -> Unit = {},
     onCompleted: () -> Unit,

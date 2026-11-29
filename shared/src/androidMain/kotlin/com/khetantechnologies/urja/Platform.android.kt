@@ -84,6 +84,7 @@ private fun applySmartAspectScale(view: TextureView, viewW: Int, viewH: Int, vid
 @Composable
 actual fun NativeSplashVideoPlayer(
     muted: Boolean,
+    alpha: Float,
     cuePointMs: Int,
     onCuePointReached: () -> Unit,
     onCompleted: () -> Unit,
@@ -185,20 +186,27 @@ actual fun NativeSplashVideoPlayer(
                     runCatching { player.start() }
                 }
             }
-            mp.setOnCompletionListener {
+            mp.setOnCompletionListener { player ->
                 if (!holder.isDisposed && holder.isForeground) {
                     holder.hasCompleted = true
+                    // MediaPlayer is already parked on its final decoded frame in PlaybackCompleted state.
+                    // Keeping the Surface alive until Compose disposes the view after videoAlpha -> 0f
+                    // eliminates any black frame flash during the handoff to the live crater backdrop.
+                    runCatching { player.setVolume(0f, 0f) }
                     fireCueOnce()
-                    releasePlayerSafely(preservePosition = false)
                     currentOnCompleted()
                 }
             }
             mp.setOnErrorListener { _, _, _ ->
-                releasePlayerSafely(preservePosition = false)
-                if (!holder.isDisposed) {
-                    currentOnFallback()
+                if (holder.hasCompleted) {
+                    true
+                } else {
+                    releasePlayerSafely(preservePosition = false)
+                    if (!holder.isDisposed) {
+                        currentOnFallback()
+                    }
+                    true
                 }
-                true
             }
             holder.player = mp
             mp.prepareAsync()
@@ -300,7 +308,10 @@ actual fun NativeSplashVideoPlayer(
         modifier = modifier,
         factory = { ctx ->
             TextureView(ctx).apply {
-                isOpaque = true
+                // Non-opaque TextureView enables silky hardware alpha blending during the
+                // post-splash handoff without ever flashing an opaque black surface!
+                isOpaque = false
+                this.alpha = alpha
                 holder.textureView = this
 
                 surfaceTextureListener = object : TextureView.SurfaceTextureListener {
@@ -327,6 +338,9 @@ actual fun NativeSplashVideoPlayer(
                     override fun onSurfaceTextureUpdated(st: SurfaceTexture) = Unit
                 }
             }
+        },
+        update = { tv ->
+            tv.alpha = alpha
         },
     )
 }
