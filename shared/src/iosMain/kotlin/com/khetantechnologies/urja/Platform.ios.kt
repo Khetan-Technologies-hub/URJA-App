@@ -15,15 +15,20 @@ import platform.AVFoundation.AVLayerVideoGravityResizeAspect
 import platform.AVFoundation.AVLayerVideoGravityResizeAspectFill
 import platform.AVFoundation.AVPlayer
 import platform.AVFoundation.AVPlayerItemDidPlayToEndTimeNotification
+import platform.AVFoundation.AVPlayerItemFailedToPlayToEndTimeNotification
 import platform.AVFoundation.AVPlayerLayer
 import platform.AVFoundation.currentItem
 import platform.AVFoundation.muted
 import platform.AVFoundation.pause
 import platform.AVFoundation.play
+import platform.AVFoundation.replaceCurrentItemWithPlayerItem
 import platform.CoreGraphics.CGRectZero
 import platform.Foundation.NSBundle
 import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSOperationQueue
+import platform.UIKit.UIApplicationDidBecomeActiveNotification
+import platform.UIKit.UIApplicationDidEnterBackgroundNotification
+import platform.UIKit.UIApplicationWillResignActiveNotification
 import platform.UIKit.UIColor
 import platform.UIKit.UIDevice
 import platform.UIKit.UIView
@@ -71,6 +76,7 @@ actual fun NativeSplashVideoPlayer(
     onFallbackNeeded: () -> Unit,
     modifier: Modifier,
 ) {
+    val currentMuted by rememberUpdatedState(muted)
     val currentOnCompleted by rememberUpdatedState(onCompleted)
     val currentOnFallback by rememberUpdatedState(onFallbackNeeded)
 
@@ -93,24 +99,64 @@ actual fun NativeSplashVideoPlayer(
     }
 
     DisposableEffect(player) {
-        var observer: NSObjectProtocol? = null
+        val observers = mutableListOf<NSObjectProtocol>()
+        var hasCompleted = false
+        var pausedForBackground = false
+        val nc = NSNotificationCenter.defaultCenter
         val item = player.currentItem
         if (item != null) {
-            observer = NSNotificationCenter.defaultCenter.addObserverForName(
+            observers += nc.addObserverForName(
                 name = AVPlayerItemDidPlayToEndTimeNotification,
                 `object` = item,
                 queue = NSOperationQueue.mainQueue,
             ) { _ ->
+                hasCompleted = true
+                player.pause()
                 currentOnCompleted()
+            }
+            observers += nc.addObserverForName(
+                name = AVPlayerItemFailedToPlayToEndTimeNotification,
+                `object` = item,
+                queue = NSOperationQueue.mainQueue,
+            ) { _ ->
+                player.pause()
+                currentOnFallback()
+            }
+        }
+        observers += nc.addObserverForName(
+            name = UIApplicationWillResignActiveNotification,
+            `object` = null,
+            queue = NSOperationQueue.mainQueue,
+        ) { _ ->
+            pausedForBackground = true
+            player.pause()
+        }
+        observers += nc.addObserverForName(
+            name = UIApplicationDidEnterBackgroundNotification,
+            `object` = null,
+            queue = NSOperationQueue.mainQueue,
+        ) { _ ->
+            pausedForBackground = true
+            player.pause()
+        }
+        observers += nc.addObserverForName(
+            name = UIApplicationDidBecomeActiveNotification,
+            `object` = null,
+            queue = NSOperationQueue.mainQueue,
+        ) { _ ->
+            if (pausedForBackground && !hasCompleted) {
+                pausedForBackground = false
+                player.muted = currentMuted
+                player.play()
             }
         }
         player.play()
 
         onDispose {
+            hasCompleted = true
             player.pause()
-            if (observer != null) {
-                NSNotificationCenter.defaultCenter.removeObserver(observer)
-            }
+            player.replaceCurrentItemWithPlayerItem(null)
+            observers.forEach { nc.removeObserver(it) }
         }
     }
 
