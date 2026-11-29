@@ -241,5 +241,24 @@ class UrjaAppLogicTest {
         store.tapCampusHype()
         assertEquals(initialHype + 1, store.campusHypeCount)
         assertEquals(initialCelebrations + 1, store.celebrationTick)
+
+        // Match star toggle
+        store.toggleStarMatch("m_bball_up")
+        assertTrue("m_bball_up" in store.starredMatchIds)
+        store.toggleStarMatch("m_bball_up")
+        assertFalse("m_bball_up" in store.starredMatchIds)
+
+        // Live crowd battle cheers
+        val beforeA = store.crowdCheerTeamA
+        store.cheerLiveTeamA()
+        assertEquals(beforeA + 1, store.crowdCheerTeamA)
+
+        // Interactive one-time challenge bonus preserves ledger invariant & blocks duplicate claim
+        val balBefore = store.pointsBalance
+        assertTrue(store.claimInteractiveBonus("test_bullseye", "Bullseye", "AADI Challenge", 25))
+        assertEquals(balBefore + 25, store.pointsBalance)
+        assertEquals(store.transactions.sumOf { it.pointsDelta }, store.pointsBalance)
+        assertFalse(store.claimInteractiveBonus("test_bullseye", "Bullseye", "Duplicate", 25))
+        assertEquals(balBefore + 25, store.pointsBalance)
     }
 }

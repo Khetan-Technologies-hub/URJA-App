@@ -73,6 +73,7 @@ import com.khetantechnologies.urja.ui.components.MatchStatusBadge
 import com.khetantechnologies.urja.ui.components.PillTag
 import com.khetantechnologies.urja.ui.components.SectionHeader
 import com.khetantechnologies.urja.ui.components.UrjaIcons
+import com.khetantechnologies.urja.ui.components.VijayDailyEnergyDropCard
 import com.khetantechnologies.urja.ui.theme.LocalEraTokens
 
 private enum class VijaySection(val label: String) {
@@ -135,6 +136,11 @@ fun VijayTabScreen(
                 KineticEraMarquee(era = UrjaEra.VIJAY)
             }
 
+            // Interactive Spinning Daily Energy Drop Orb (+75 pts!)
+            item {
+                VijayDailyEnergyDropCard(store = store)
+            }
+
             // Next-Gen Champions Spotlight (Neeraj Chopra, Gukesh, Chess Olympiad, Asian Games, URJA Stars)
             item {
                 LazyRow(
@@ -180,6 +186,12 @@ fun VijayTabScreen(
                             PredictionMatchCard(
                                 match = match,
                                 existing = store.predictions[match.id],
+                                onQuickPickWinner = { winner ->
+                                    if (store.requireSignedInOrPrompt(UrjaRoute.PredictMatch(match.id))) {
+                                        val existingBonus = store.predictions[match.id]?.bonusAnswers ?: emptyMap()
+                                        store.savePrediction(match.id, winner, existingBonus)
+                                    }
+                                },
                                 onPredictClick = {
                                     if (store.requireSignedInOrPrompt(UrjaRoute.PredictMatch(match.id))) {
                                         store.navigate(UrjaRoute.PredictMatch(match.id))
@@ -595,6 +607,7 @@ private fun PredictionMatchCard(
     onPredictClick: () -> Unit,
     onSimulateStart: (() -> Unit)?,
     onSimulateResult: (() -> Unit)?,
+    onQuickPickWinner: ((String) -> Unit)? = null,
 ) {
     val tokens = LocalEraTokens.current
     val isLocked = match.status != MatchStatus.UPCOMING
@@ -697,6 +710,46 @@ private fun PredictionMatchCard(
                 }
             }
 
+            // 1-Tap Inline Quick-Pick Winner Buttons for effortless instant predicting!
+            if (!isLocked && onQuickPickWinner != null) {
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = "1-TAP QUICK PICK WINNER (+${PointsConfig.WINNER_POINTS} PTS)",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                    color = tokens.secondary,
+                )
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    listOf(match.teamA to match.teamAShort, match.teamB to match.teamBShort).forEach { (team, shortName) ->
+                        val picked = existing?.pickedWinner == team
+                        Surface(
+                            color = if (picked) tokens.primary else tokens.surfaceElevated,
+                            shape = RoundedCornerShape(11.dp),
+                            border = BorderStroke(
+                                if (picked) 1.5.dp else 1.dp,
+                                if (picked) tokens.secondary else tokens.border,
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable { onQuickPickWinner(team) },
+                        ) {
+                            Text(
+                                text = if (picked) "✓ $shortName Picked" else "Pick $shortName",
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                ),
+                                color = if (picked) tokens.onPrimary else tokens.onBackground,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
             Spacer(Modifier.height(12.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -715,7 +768,7 @@ private fun PredictionMatchCard(
                         Icon(UrjaIcons.Target, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(5.dp))
                         Text(
-                            text = if (existing != null) "Edit Prediction" else "Predict Match",
+                            text = if (existing != null) "+350 Bonus Picks" else "Full Predict (+550)",
                             style = MaterialTheme.typography.labelLarge,
                         )
                     }

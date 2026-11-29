@@ -60,6 +60,7 @@ import com.khetantechnologies.urja.ui.components.NextEraJourneyCard
 import com.khetantechnologies.urja.ui.components.PillTag
 import com.khetantechnologies.urja.ui.components.ScoreBugCard
 import com.khetantechnologies.urja.ui.components.SectionHeader
+import com.khetantechnologies.urja.ui.components.UdaanCrowdBattleWidget
 import com.khetantechnologies.urja.ui.components.UrjaIcons
 import com.khetantechnologies.urja.ui.components.VestaboardLiveTicker
 import com.khetantechnologies.urja.ui.theme.LocalEraTokens
@@ -185,6 +186,21 @@ fun UdaanTabScreen(
                     }
                 }
             }
+
+            // Live Interactive Stadium Crowd Tug-of-War Battle!
+            val featuredLive = liveMatches.first()
+            item {
+                UdaanCrowdBattleWidget(
+                    teamA = featuredLive.teamA,
+                    teamAShort = featuredLive.teamAShort,
+                    teamB = featuredLive.teamB,
+                    teamBShort = featuredLive.teamBShort,
+                    votesA = store.crowdCheerTeamA,
+                    votesB = store.crowdCheerTeamB,
+                    onCheerA = { store.cheerLiveTeamA() },
+                    onCheerB = { store.cheerLiveTeamB() },
+                )
+            }
         }
 
         // Hub Shortcuts: Live & Schedule | Results | Venues
@@ -274,48 +290,69 @@ fun UdaanTabScreen(
                     }
                 } else {
                     items(filteredSchedule, key = { it.id }) { match ->
+                        val starred = match.id in store.starredMatchIds
                         ScoreBugCard(
                             match = match,
                             onClick = { store.navigate(UrjaRoute.MatchDetail(match.id)) },
                             trailingAction = {
-                                when (match.status) {
-                                    MatchStatus.UPCOMING -> {
-                                        val predicted = match.id in store.predictions
-                                        Surface(
-                                            color = if (predicted) tokens.success.copy(alpha = 0.2f) else tokens.primary,
-                                            shape = RoundedCornerShape(10.dp),
-                                            modifier = Modifier.clickable {
-                                                if (store.requireSignedInOrPrompt(UrjaRoute.PredictMatch(match.id))) {
-                                                    store.navigate(UrjaRoute.PredictMatch(match.id))
-                                                }
-                                            },
-                                        ) {
-                                            Text(
-                                                text = if (predicted) "Picked ✓" else "Predict",
-                                                style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.5.sp),
-                                                color = if (predicted) tokens.success else tokens.onPrimary,
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                            )
-                                        }
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    // 1-Tap Match Alert Star
+                                    Surface(
+                                        color = if (starred) tokens.secondary.copy(alpha = 0.22f) else tokens.surfaceElevated,
+                                        shape = RoundedCornerShape(10.dp),
+                                        border = BorderStroke(1.dp, if (starred) tokens.secondary else tokens.border),
+                                        modifier = Modifier.clickable { store.toggleStarMatch(match.id) },
+                                    ) {
+                                        Text(
+                                            text = if (starred) "★" else "☆",
+                                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
+                                            color = if (starred) tokens.secondary else tokens.onSurfaceMuted,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                        )
                                     }
-                                    MatchStatus.LIVE -> {
-                                        Surface(
-                                            color = tokens.liveRed,
-                                            shape = RoundedCornerShape(10.dp),
-                                            modifier = Modifier.clickable {
-                                                store.navigate(UrjaRoute.LiveStream(match.id))
-                                            },
-                                        ) {
-                                            Text(
-                                                text = "Watch",
-                                                style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.5.sp),
-                                                color = tokens.onBackground,
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                            )
+
+                                    when (match.status) {
+                                        MatchStatus.UPCOMING -> {
+                                            val predicted = match.id in store.predictions
+                                            Surface(
+                                                color = if (predicted) tokens.success.copy(alpha = 0.2f) else tokens.primary,
+                                                shape = RoundedCornerShape(10.dp),
+                                                modifier = Modifier.clickable {
+                                                    if (store.requireSignedInOrPrompt(UrjaRoute.PredictMatch(match.id))) {
+                                                        store.navigate(UrjaRoute.PredictMatch(match.id))
+                                                    }
+                                                },
+                                            ) {
+                                                Text(
+                                                    text = if (predicted) "Picked ✓" else "Predict",
+                                                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.5.sp),
+                                                    color = if (predicted) tokens.success else tokens.onPrimary,
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                                )
+                                            }
                                         }
-                                    }
-                                    MatchStatus.COMPLETED -> {
-                                        PillTag(text = "Result →", color = tokens.success)
+                                        MatchStatus.LIVE -> {
+                                            Surface(
+                                                color = tokens.liveRed,
+                                                shape = RoundedCornerShape(10.dp),
+                                                modifier = Modifier.clickable {
+                                                    store.navigate(UrjaRoute.LiveStream(match.id))
+                                                },
+                                            ) {
+                                                Text(
+                                                    text = "Watch",
+                                                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.5.sp),
+                                                    color = tokens.onBackground,
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                                )
+                                            }
+                                        }
+                                        MatchStatus.COMPLETED -> {
+                                            PillTag(text = "Result →", color = tokens.success)
+                                        }
                                     }
                                 }
                             },

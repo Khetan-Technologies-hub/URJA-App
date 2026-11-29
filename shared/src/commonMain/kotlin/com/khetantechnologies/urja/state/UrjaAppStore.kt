@@ -206,6 +206,16 @@ class UrjaAppStore(
     var campusHypeCount by mutableIntStateOf(2847)
         private set
 
+    // Interactive engagement states: match reminders, live stadium crowd battle, mini-game bonuses
+    var starredMatchIds by mutableStateOf<Set<String>>(setOf("m_cric_live"))
+        private set
+    var claimedBonusIds by mutableStateOf<Set<String>>(emptySet())
+        private set
+    var crowdCheerTeamA by mutableIntStateOf(1420)
+        private set
+    var crowdCheerTeamB by mutableIntStateOf(1195)
+        private set
+
     private var seqCounter = 500
 
     /**
@@ -329,6 +339,54 @@ class UrjaAppStore(
 
     fun triggerCelebration() {
         celebrationTick += 1
+    }
+
+    fun toggleStarMatch(matchId: String) {
+        val wasStarred = matchId in starredMatchIds
+        starredMatchIds = if (wasStarred) starredMatchIds - matchId else starredMatchIds + matchId
+        val m = getMatchById(matchId)
+        feedbackMessage = if (wasStarred) {
+            "Removed reminder for ${m?.teamAShort ?: "match"} vs ${m?.teamBShort ?: ""}."
+        } else {
+            "Match alert set for ${m?.teamAShort ?: "match"} vs ${m?.teamBShort ?: ""}!"
+        }
+    }
+
+    fun cheerLiveTeamA() {
+        crowdCheerTeamA += 1
+        campusHypeCount += 1
+    }
+
+    fun cheerLiveTeamB() {
+        crowdCheerTeamB += 1
+        campusHypeCount += 1
+    }
+
+    /**
+     * Awards a one-time interactive fest challenge bonus (Archery Bullseye, Virasat Quiz, Daily Energy Drop)
+     * while strictly preserving the E4.4 points ledger invariant.
+     */
+    fun claimInteractiveBonus(
+        bonusId: String,
+        title: String,
+        detail: String,
+        points: Int,
+    ): Boolean {
+        if (bonusId in claimedBonusIds || points <= 0) return false
+        claimedBonusIds = claimedBonusIds + bonusId
+        seqCounter++
+        val tx = PointTransaction(
+            id = "tx_play_$seqCounter",
+            title = title,
+            source = PointSource.BONUS,
+            pointsDelta = points,
+            timestampLabel = "Just now",
+            detail = detail,
+        )
+        transactions = listOf(tx) + transactions
+        feedbackMessage = "$title — +$points pts added to your balance!"
+        celebrationTick += 1
+        return true
     }
 
     // 1-Tap Quick-Jump Shortcuts (Effortless Fest Navigation)

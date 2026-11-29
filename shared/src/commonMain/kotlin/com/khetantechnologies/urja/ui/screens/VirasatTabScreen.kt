@@ -47,11 +47,13 @@ import com.khetantechnologies.urja.ui.components.EraCard
 import com.khetantechnologies.urja.ui.components.EraHeroBanner
 import com.khetantechnologies.urja.ui.components.EraJourneyRail
 import com.khetantechnologies.urja.ui.components.FestQuickJumpBar
+import com.khetantechnologies.urja.ui.components.FlippableLegendCard
 import com.khetantechnologies.urja.ui.components.KineticEraMarquee
 import com.khetantechnologies.urja.ui.components.NextEraJourneyCard
 import com.khetantechnologies.urja.ui.components.PillTag
 import com.khetantechnologies.urja.ui.components.SectionHeader
 import com.khetantechnologies.urja.ui.components.UrjaIcons
+import com.khetantechnologies.urja.ui.components.VirasatQuizChallengeCard
 import com.khetantechnologies.urja.ui.theme.LocalEraTokens
 
 /**
@@ -109,12 +111,12 @@ fun VirasatTabScreen(
             )
         }
 
-        // Section 2: Legends Wall (8 Legends — E2.2)
+        // Section 2: Legends Wall (8 Legends — 3D Flippable Collector Cards!)
         item {
             Spacer(Modifier.height(4.dp))
             SectionHeader(
                 title = "Legends Wall (${legends.size})",
-                subtitle = "Scroll and tap any legend for their full story & career stats",
+                subtitle = "Tap any card to 3D-flip career honours & open full biography",
             )
         }
 
@@ -124,12 +126,17 @@ fun VirasatTabScreen(
                 contentPadding = PaddingValues(end = 6.dp),
             ) {
                 items(legends, key = { it.id }) { legend ->
-                    LegendWallCard(
+                    FlippableLegendCard(
                         legend = legend,
-                        onClick = { store.navigate(UrjaRoute.LegendDetail(legend.id)) },
+                        onOpenFullProfile = { store.navigate(UrjaRoute.LegendDetail(legend.id)) },
                     )
                 }
             }
+        }
+
+        // Playable VIRASAT Rapid-Fire Heritage Quiz (+30 pts per question!)
+        item {
+            VirasatQuizChallengeCard(store = store)
         }
 
         // Section 3: URJA Past Editions (E2.3)
@@ -224,98 +231,6 @@ private fun VirasatSportCard(
                 text = sport.summary,
                 style = MaterialTheme.typography.bodyMedium,
                 color = tokens.onSurfaceMuted,
-            )
-        }
-    }
-}
-
-@Composable
-private fun LegendWallCard(
-    legend: LegendProfile,
-    onClick: () -> Unit,
-) {
-    val tokens = LocalEraTokens.current
-    Surface(
-        modifier = Modifier
-            .width(268.dp)
-            .clickable { onClick() },
-        color = tokens.surface,
-        shape = RoundedCornerShape(tokens.cardRadius),
-        border = BorderStroke(1.2.dp, tokens.primary.copy(alpha = 0.65f)),
-    ) {
-        Column(
-            modifier = Modifier
-                .background(Brush.verticalGradient(listOf(tokens.surfaceElevated, tokens.surface)))
-                .padding(15.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(Brush.linearGradient(listOf(tokens.primary, tokens.secondary))),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    val initials = legend.name
-                        .split(" ")
-                        .filter { it.isNotBlank() }
-                        .take(2)
-                        .map { it.first().uppercaseChar() }
-                        .joinToString("")
-                    Text(
-                        text = initials,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                        color = tokens.onPrimary,
-                    )
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = legend.eraYears.uppercase(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = tokens.primary,
-                    )
-                    Text(
-                        text = legend.name,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = tokens.onBackground,
-                    )
-                    Text(
-                        text = "${legend.sport}  •  ${legend.headline}",
-                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
-                        color = tokens.onSurfaceMuted,
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(10.dp))
-            Surface(
-                color = tokens.primary.copy(alpha = 0.14f),
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    text = legend.keyStats.firstOrNull().orEmpty(),
-                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
-                    color = tokens.primary,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                )
-            }
-
-            Spacer(Modifier.height(10.dp))
-            Text(
-                text = "\"${legend.quote}\"",
-                style = MaterialTheme.typography.bodyMedium.copy(fontStyle = FontStyle.Italic),
-                color = tokens.onBackground.copy(alpha = 0.9f),
-                maxLines = 2,
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = "Read full profile →",
-                style = MaterialTheme.typography.labelSmall,
-                color = tokens.secondary,
             )
         }
     }
