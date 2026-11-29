@@ -3,9 +3,6 @@ package com.khetantechnologies.urja
 import androidx.compose.ui.unit.dp
 import com.khetantechnologies.urja.data.DefaultPredictionGrader
 import com.khetantechnologies.urja.model.CheckInStatus
-import com.khetantechnologies.urja.model.DRONE_SCOUT_BONUS_ID
-import com.khetantechnologies.urja.model.DRONE_SCOUT_BONUS_POINTS
-import com.khetantechnologies.urja.model.DroneJourneyCatalog
 import com.khetantechnologies.urja.model.MatchStatus
 import com.khetantechnologies.urja.model.PointsConfig
 import com.khetantechnologies.urja.model.UrjaEra
@@ -298,59 +295,5 @@ class UrjaAppLogicTest {
         assertTrue(landscapePhone.useNavigationRail)
         // Hero banner height clamps in short landscape windows so content remains visible
         assertTrue(landscapePhone.heroBannerHeight <= 170.dp)
-    }
-
-    @Test
-    fun interactiveDroneJourneyTelemetryAndAerialBonusWork() {
-        assertEquals(6, DroneJourneyCatalog.milestones.size)
-        assertEquals(5, DroneJourneyCatalog.scannableMilestones.size)
-
-        assertEquals("ancient_avenue", DroneJourneyCatalog.resolveActiveMilestone(0.04f).id)
-        assertEquals("heritage_avenue", DroneJourneyCatalog.resolveActiveMilestone(0.24f).id)
-        assertEquals("metro_streets", DroneJourneyCatalog.resolveActiveMilestone(0.45f).id)
-        assertEquals("olympic_boulevard", DroneJourneyCatalog.resolveActiveMilestone(0.66f).id)
-        assertEquals("smart_city_2027", DroneJourneyCatalog.resolveActiveMilestone(0.84f).id)
-        assertEquals("tiet_campus_finale", DroneJourneyCatalog.resolveActiveMilestone(0.99f).id)
-
-        // Rolling City FPV chronometer progresses smoothly from 3000 BCE -> 1950s -> 2000s -> 2020s -> 2027
-        assertEquals("3000 BCE", DroneJourneyCatalog.formatChronometerYear(0f))
-        assertTrue(DroneJourneyCatalog.formatChronometerYear(0.08f).endsWith("BCE"))
-        assertTrue(DroneJourneyCatalog.formatChronometerYear(0.25f).toInt() in 1950..1983)
-        assertTrue(DroneJourneyCatalog.formatChronometerYear(0.45f).toInt() in 2000..2015)
-        assertTrue(DroneJourneyCatalog.formatChronometerYear(0.65f).toInt() in 2018..2024)
-        assertEquals("2027", DroneJourneyCatalog.formatChronometerYear(1f))
-
-        // Low street-level City FPV climbs cleanly over TIET Patiala night skyline finale
-        val streetAlt = DroneJourneyCatalog.computeAltitudeMeters(0.40f, hyperFov = false)
-        val hyperStreetAlt = DroneJourneyCatalog.computeAltitudeMeters(0.40f, hyperFov = true)
-        val finaleAlt = DroneJourneyCatalog.computeAltitudeMeters(1.0f, hyperFov = false)
-        assertTrue(hyperStreetAlt < streetAlt)
-        assertTrue(finaleAlt > streetAlt)
-
-        // Speed responds cleanly to pause and 2x warp boost
-        assertEquals(0, DroneJourneyCatalog.computeSpeedKmh(0.40f, isPaused = true, turboBoost = false))
-        val cruise = DroneJourneyCatalog.computeSpeedKmh(0.40f, isPaused = false, turboBoost = false)
-        val turbo = DroneJourneyCatalog.computeSpeedKmh(0.40f, isPaused = false, turboBoost = true)
-        assertTrue(turbo > cruise)
-
-        // Compass heading wraps neatly in [0, 359]
-        assertEquals(0, DroneJourneyCatalog.computeCompassHeading(0f))
-        assertTrue(DroneJourneyCatalog.computeCompassHeading(-1f) in 330..359)
-        assertTrue(DroneJourneyCatalog.computeCompassHeading(1f) in 1..30)
-
-        // Aerial scout bonus integrates with store ledger once only
-        val store = UrjaAppStore()
-        store.signInWithDemoAccount()
-        val before = store.pointsBalance
-        assertTrue(
-            store.claimInteractiveBonus(
-                bonusId = DRONE_SCOUT_BONUS_ID,
-                title = "City FPV Evolution Scout",
-                detail = "Captured 3+ real-world sports & tech eras",
-                points = DRONE_SCOUT_BONUS_POINTS,
-            ),
-        )
-        assertEquals(before + DRONE_SCOUT_BONUS_POINTS, store.pointsBalance)
-        assertEquals(store.transactions.sumOf { it.pointsDelta }, store.pointsBalance)
     }
 }

@@ -329,14 +329,6 @@ fun FestQuickJumpBar(
         )
 
         BouncyPillChip(
-            label = "Time Film",
-            badge = "PLAY",
-            accent = Color(0xFF00E5FF),
-            highlighted = false,
-            onClick = { store.replayIntro() },
-        )
-
-        BouncyPillChip(
             label = "Live Now",
             badge = if (liveCount > 0) "$liveCount LIVE" else null,
             accent = tokens.liveRed,
