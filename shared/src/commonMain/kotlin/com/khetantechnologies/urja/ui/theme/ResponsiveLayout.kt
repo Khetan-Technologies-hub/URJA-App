@@ -147,7 +147,7 @@ fun AdaptiveCenteredBox(
     ) {
         Box(
             modifier = if (maxWidth != Dp.Unspecified) {
-                Modifier.fillMaxWidth().widthIn(max = maxWidth)
+                Modifier.widthIn(max = maxWidth).fillMaxWidth()
             } else {
                 Modifier.fillMaxWidth()
             },
