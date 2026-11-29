@@ -88,6 +88,7 @@ import com.khetantechnologies.urja.ui.theme.LocalUrjaLayoutInfo
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
 import urjaapp.shared.generated.resources.Res
+import urjaapp.shared.generated.resources.urja_crater_backdrop
 import urjaapp.shared.generated.resources.urja_logo_2027
 import kotlin.math.PI
 import kotlin.math.sin
@@ -140,6 +141,16 @@ fun UrjaObsidianEmblemBackdrop(
             .fillMaxSize()
             .background(ObsidianBg),
     ) {
+        // Exact pixel-matched glowing molten-gold & sapphire crater floor from the splash boom finale
+        Image(
+            painter = painterResource(Res.drawable.urja_crater_backdrop),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = 0.86f },
+        )
+
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
@@ -166,28 +177,17 @@ fun UrjaObsidianEmblemBackdrop(
                 radius = w * 0.62f,
             )
 
-            // Warm lower stage cradle behind the popped-up Login Card
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(Color(0x1EE08A3C), Color.Transparent),
-                    center = Offset(w * 0.50f, h * 0.64f),
-                    radius = w * 0.85f,
-                ),
-                center = Offset(w * 0.50f, h * 0.64f),
-                radius = w * 0.85f,
-            )
-
-            // Gently rising golden/sapphire embers
-            val emberCount = 24
+            // Gently rising molten-gold & sapphire embers from the shattered ground crater
+            val emberCount = 26
             for (i in 0 until emberCount) {
                 val seedX = ((i * 37 + 13) % 92 + 4) / 100f
                 val seedY = ((i * 53 + 7) % 100) / 100f
                 val speed = 0.65f + (i % 5) * 0.22f
                 val yNorm = (seedY - drift * speed + 2f) % 1f
                 val xWobble = sin((drift * 2.0 * PI + i * 1.1)).toFloat() * 0.015f
-                val alpha = (0.16f + 0.26f * (0.5f + 0.5f * sin(drift * 6.0 * PI + i).toFloat())) *
-                    (1f - kotlin.math.abs(yNorm - 0.5f) * 1.2f).coerceIn(0.15f, 1f)
-                val color = if (i % 5 == 0) SapphireAccent else GoldBright
+                val alpha = (0.18f + 0.30f * (0.5f + 0.5f * sin(drift * 6.0 * PI + i).toFloat())) *
+                    (1f - kotlin.math.abs(yNorm - 0.55f) * 1.1f).coerceIn(0.15f, 1f)
+                val color = if (i % 4 == 0) SapphireAccent else GoldBright
                 val radius = (1.6f + (i % 3) * 1.1f).dp.toPx()
                 drawCircle(
                     color = color.copy(alpha = alpha),
@@ -229,8 +229,8 @@ fun UrjaBoomShockwaveLayer(
     if (!boomTriggered || p >= 0.999f || reducedMotion) return
 
     Canvas(modifier = modifier.fillMaxSize()) {
-        val center = Offset(size.width * 0.50f, size.height * 0.50f)
-        val maxR = kotlin.math.hypot(size.width.toDouble(), size.height.toDouble()).toFloat() * 0.72f
+        val center = Offset(size.width * 0.50f, size.height * 0.72f)
+        val maxR = kotlin.math.hypot(size.width.toDouble(), size.height.toDouble()).toFloat() * 0.78f
 
         // Warm core ignition glow decaying rapidly
         val flashAlpha = ((1f - p * 2.4f).coerceIn(0f, 1f)) * 0.42f

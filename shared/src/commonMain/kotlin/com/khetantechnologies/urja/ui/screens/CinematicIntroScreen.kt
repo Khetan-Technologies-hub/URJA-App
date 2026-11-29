@@ -46,19 +46,20 @@ import org.jetbrains.compose.resources.painterResource
 import urjaapp.shared.generated.resources.Res
 import urjaapp.shared.generated.resources.urja_logo_2027
 
-private const val SPLASH_BOOM_CUE_MS = 5_450
+private const val SPLASH_BOOM_CUE_MS = 5_120
 
 /**
  * Full-screen Cinematic Splash Video for URJA 2027 ("The Evolution of Indian Sports").
  *
  * Choreography:
- * - Plays bundled hardware-accelerated MP4 (`urja_intro.mp4`, 6.20s @ 60fps) edge-to-edge with zero top chrome.
- * - At 5.45s (right after the official sculpted URJA'27 — Ignite The Spirit emblem), the splash triggers
- *   a thunderous cinematic BOOM (visual shockwave + 48kHz stereo boom sound) as the emblem glides upward.
- * - When [showLoginCardAfterBoom] is true (cold launch / signed out), the floating [UrjaLoginPopupCard]
- *   springs straight out of the boom right below the emblem instead of navigating to a separate login page.
+ * - Plays bundled hardware-accelerated MP4 (`urja_intro.mp4`, 6.50s @ 60fps) edge-to-edge with zero top chrome.
+ * - Opens in a floodlit stadium as a batsman smashes a monster six out over the floodlights; the spinning
+ *   comet cricket ball blazes across all four URJA eras (AADI -> VIRASAT -> UDAAN -> VIJAY) and plunges
+ *   straight into the ground with a seismic BOOM at 4.78s, shattering the arena floor as URJA'27 rises.
+ * - At 5.12s (right as the ground shockwave blooms and the emblem locks into the upper crest), the floating
+ *   [UrjaLoginPopupCard] springs straight out of the glowing crater instead of navigating to a login page.
  * - In Reduced Motion or video-fallback mode, reveals the sculpted emblem cleanly, fires the bundled
- *   `urja_boom.m4a` boom sound, and pops up the Login Card seamlessly.
+ *   `urja_boom.m4a` seismic boom sound, and pops up the Login Card seamlessly.
  */
 @Composable
 fun CinematicIntroScreen(
@@ -96,10 +97,10 @@ fun CinematicIntroScreen(
         }
     }
 
-    // Pop up the Login Card 65ms after boom impact so it visually rides the expanding golden shockwave
+    // Pop up the Login Card right out of the glowing impact crater as the emblem locks into crest
     LaunchedEffect(boomTriggered, showLoginCardAfterBoom, replayNonce) {
         if (boomTriggered && showLoginCardAfterBoom) {
-            delay(if (reducedMotion) 20L else 65L)
+            delay(20L)
             cardPoppedUp = true
             onIntroMarkedSeen()
         }
