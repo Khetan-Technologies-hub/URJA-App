@@ -1,0 +1,216 @@
+package com.khetantechnologies.urja
+
+import com.khetantechnologies.urja.data.DefaultPredictionGrader
+import com.khetantechnologies.urja.model.CheckInStatus
+import com.khetantechnologies.urja.model.MatchStatus
+import com.khetantechnologies.urja.model.PointsConfig
+import com.khetantechnologies.urja.model.UrjaEra
+import com.khetantechnologies.urja.model.UrjaRoute
+import com.khetantechnologies.urja.model.UserPrediction
+import com.khetantechnologies.urja.model.formatPoints
+import com.khetantechnologies.urja.state.UrjaAppStore
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+
+class UrjaAppLogicTest {
+
+    @Test
+    fun fourErasFollowEvolutionOrderAndBacklogContentCounts() {
+        assertEquals(
+            listOf(UrjaEra.AADI, UrjaEra.VIRASAT, UrjaEra.UDAAN, UrjaEra.VIJAY),
+            UrjaEra.entries,
+        )
+        val store = UrjaAppStore()
+        assertEquals(4, store.catalogRepo.getAadiOriginSports().size)
+        assertEquals(5, store.catalogRepo.getVirasatTraditionalSports().size)
+        assertTrue(store.catalogRepo.getLegends().size >= 8, "VIRASAT Legends Wall requires at least 8 legends")
+        assertTrue(store.catalogRepo.getPastEditions().size >= 4)
+        assertTrue(store.catalogRepo.getEvents().size >= 6)
+        assertTrue(store.catalogRepo.getVenues().size >= 4)
+    }
+
+    @Test
+    fun pointsLedgerBalanceAlwaysEqualsSumOfTransactions() {
+        val store = UrjaAppStore()
+        store.signInWithDemoAccount()
+        assertEquals(store.transactions.sumOf { it.pointsDelta }, store.pointsBalance)
+
+        // Register for an event (+50)
+        val archeryEvent = store.catalogRepo.getEvents().first { it.id == "ev_archery" }
+        val regResult = store.registerTeamForEvent(
+            eventId = archeryEvent.id,
+            teamName = "Dhanur Arrow",
+            captainContact = "+91 9876543210",
+            members = List(archeryEvent.minTeamSize) { "Athlete ${it + 1}" },
+        )
+        assertTrue(regResult.isSuccess)
+        assertEquals(store.transactions.sumOf { it.pointsDelta }, store.pointsBalance)
+
+        // Redeem a goodie
+        val initialStock = store.goodies.first { it.id == "g_sipper" }.stock
+        val redeemResult = store.redeemGoodie("g_sipper")
+        assertTrue(redeemResult.isSuccess)
+        assertEquals(store.transactions.sumOf { it.pointsDelta }, store.pointsBalance)
+        assertEquals(1, store.redeemedVouchers.size)
+        assertEquals(initialStock - 1, store.goodies.first { it.id == "g_sipper" }.stock)
+    }
+
+    @Test
+    fun predictionLocksOnStartAndAutoGradesPerfectSweep() {
+        val store = UrjaAppStore()
+        store.signInWithDemoAccount()
+        val balanceBefore = store.pointsBalance
+
+        val match = store.getMatchById("m_bball_up")!!
+        assertEquals(MatchStatus.UPCOMING, match.status)
+
+        val marginQ = match.bonusQuestions[0]
+        val topQ = match.bonusQuestions[1]
+        val pickedMargin = marginQ.options[0]
+        val pickedTop = topQ.options[0]
+
+        val save = store.savePrediction(
+            matchId = match.id,
+            pickedWinner = match.teamA,
+            bonusAnswers = mapOf(
+                marginQ.id to pickedMargin,
+                topQ.id to pickedTop,
+            ),
+        )
+        assertTrue(save.isSuccess)
+
+        // Start match -> predictions lock
+        store.startUpcomingMatchForDemo(match.id)
+        val lockedAttempt = store.savePrediction(match.id, match.teamB, emptyMap())
+        assertTrue(lockedAttempt.isFailure, "Locked live match must reject prediction edits")
+
+        // Finalize match with matching official answers -> Perfect Sweep = 100 + 150 + 200 + 100 = 550 pts
+        store.finalizeMatchAndAutoGrade(
+            matchId = match.id,
+            officialWinner = match.teamA,
+            officialBonusAnswers = mapOf(
+                marginQ.id to pickedMargin,
+                topQ.id to pickedTop,
+            ),
+        )
+        val graded = store.predictions[match.id]
+        assertNotNull(graded)
+        assertTrue(graded.isGraded)
+        assertTrue(graded.perfectSweepEarned)
+        assertEquals(
+            PointsConfig.WINNER_POINTS + PointsConfig.MARGIN_POINTS + PointsConfig.TOP_PERFORMER_POINTS + PointsConfig.PERFECT_SWEEP_BONUS,
+            graded.pointsAwarded,
+        )
+        assertEquals(balanceBefore + 550, store.pointsBalance)
+        assertEquals(store.transactions.sumOf { it.pointsDelta }, store.pointsBalance)
+
+        // Calling finalize again does not double-credit
+        store.finalizeMatchAndAutoGrade(match.id, match.teamA)
+        assertEquals(balanceBefore + 550, store.pointsBalance)
+    }
+
+    @Test
+    fun predictionGraderHandlesPartialAndWrongPicks() {
+        val grader = DefaultPredictionGrader
+        val store = UrjaAppStore()
+        val match = store.getMatchById("m_bball_up")!!.copy(status = MatchStatus.COMPLETED)
+        val officialBonus = match.bonusQuestions.associate { it.id to it.options.first() }
+
+        val winnerOnly = grader.gradePrediction(
+            match = match,
+            prediction = UserPrediction(match.id, match.teamA, emptyMap(), "Saved"),
+            officialWinner = match.teamA,
+            officialBonusAnswers = officialBonus,
+        )
+        assertEquals(PointsConfig.WINNER_POINTS, winnerOnly.pointsAwarded)
+        assertFalse(winnerOnly.perfectSweepEarned)
+
+        val wrongAll = grader.gradePrediction(
+            match = match,
+            prediction = UserPrediction(match.id, match.teamB, emptyMap(), "Saved"),
+            officialWinner = match.teamA,
+            officialBonusAnswers = officialBonus,
+        )
+        assertEquals(0, wrongAll.pointsAwarded)
+    }
+
+    @Test
+    fun venueCheckInEnforcesLiveStatusGeofenceAndSingleClaim() {
+        val store = UrjaAppStore()
+        store.signInWithDemoAccount()
+        val balanceBefore = store.pointsBalance
+
+        // Outside geofence -> declined
+        val farAttempt = store.submitVenueCheckIn("m_cric_live", "Camera", 320)
+        assertTrue(farAttempt.isFailure)
+        assertEquals(CheckInStatus.DECLINED, store.checkIns["m_cric_live"]?.status)
+        assertEquals(balanceBefore, store.pointsBalance)
+
+        // Inside geofence on LIVE match -> verified +150 pts
+        val nearAttempt = store.submitVenueCheckIn("m_cric_live", "Camera", 58)
+        assertTrue(nearAttempt.isSuccess)
+        assertEquals(CheckInStatus.VERIFIED, store.checkIns["m_cric_live"]?.status)
+        assertEquals(balanceBefore + PointsConfig.VENUE_CHECKIN_POINTS, store.pointsBalance)
+
+        // Duplicate check-in rejected
+        val dupAttempt = store.submitVenueCheckIn("m_cric_live", "Camera", 40)
+        assertTrue(dupAttempt.isFailure)
+        assertEquals(balanceBefore + PointsConfig.VENUE_CHECKIN_POINTS, store.pointsBalance)
+
+        // Upcoming match rejected
+        val upcomingAttempt = store.submitVenueCheckIn("m_bball_up", "Camera", 40)
+        assertTrue(upcomingAttempt.isFailure)
+    }
+
+    @Test
+    fun teamRegistrationValidatesSquadSizeRules() {
+        val store = UrjaAppStore()
+        store.signInWithDemoAccount()
+
+        // Kabaddi requires 7..12 players
+        val tooSmall = store.registerTeamForEvent(
+            eventId = "ev_kabaddi",
+            teamName = "Mini Squad",
+            captainContact = "9999999999",
+            members = listOf("A", "B", "C"),
+        )
+        assertTrue(tooSmall.isFailure)
+
+        val valid = store.registerTeamForEvent(
+            eventId = "ev_kabaddi",
+            teamName = "TIET Raiders",
+            captainContact = "9999999999",
+            members = listOf("A1", "A2", "A3", "A4", "A5", "A6", "A7"),
+        )
+        assertTrue(valid.isSuccess)
+    }
+
+    @Test
+    fun guestModePromptsSignInAndResumesPendingDestination() {
+        val store = UrjaAppStore()
+        store.finishIntro()
+        store.continueAsGuest()
+        assertFalse(store.isSignedIn)
+
+        val target = UrjaRoute.PredictMatch("m_bball_up")
+        val allowed = store.requireSignedInOrPrompt(target)
+        assertFalse(allowed)
+        assertEquals(UrjaRoute.SignIn, store.currentRoute)
+
+        // Signing in resumes directly to the pending prediction screen
+        store.signInWithDemoAccount()
+        assertTrue(store.isSignedIn)
+        assertEquals(target, store.currentRoute)
+    }
+
+    @Test
+    fun pointsFormattingAddsCommasCleanly() {
+        assertEquals("0", formatPoints(0))
+        assertEquals("750", formatPoints(750))
+        assertEquals("1,250", formatPoints(1250))
+        assertEquals("-1,500", formatPoints(-1500))
+    }
+}
