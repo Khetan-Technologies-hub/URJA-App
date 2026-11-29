@@ -19,6 +19,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.delay
 
 class AndroidPlatform : Platform {
     override val name: String = "Android ${Build.VERSION.SDK_INT}"
@@ -39,7 +40,13 @@ private class SplashPlayerHolder {
     var isForeground: Boolean = false
     var isDisposed: Boolean = false
     var hasCompleted: Boolean = false
+    var cueFired: Boolean = false
     var savedPositionMs: Int = 0
+}
+
+private class BoomSoundHolder {
+    var player: MediaPlayer? = null
+    var isDisposed: Boolean = false
 }
 
 private fun applySmartAspectScale(view: TextureView, viewW: Int, viewH: Int, videoW: Int, videoH: Int) {
@@ -76,6 +83,8 @@ private fun applySmartAspectScale(view: TextureView, viewW: Int, viewH: Int, vid
 @Composable
 actual fun NativeSplashVideoPlayer(
     muted: Boolean,
+    cuePointMs: Int,
+    onCuePointReached: () -> Unit,
     onCompleted: () -> Unit,
     onFallbackNeeded: () -> Unit,
     modifier: Modifier,
@@ -83,6 +92,8 @@ actual fun NativeSplashVideoPlayer(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val currentMuted by rememberUpdatedState(muted)
+    val currentCuePointMs by rememberUpdatedState(cuePointMs)
+    val currentOnCuePointReached by rememberUpdatedState(onCuePointReached)
     val currentOnCompleted by rememberUpdatedState(onCompleted)
     val currentOnFallback by rememberUpdatedState(onFallbackNeeded)
 
@@ -96,6 +107,13 @@ actual fun NativeSplashVideoPlayer(
     }
 
     val holder = remember { SplashPlayerHolder() }
+
+    fun fireCueOnce() {
+        if (!holder.cueFired && !holder.isDisposed) {
+            holder.cueFired = true
+            currentOnCuePointReached()
+        }
+    }
 
     fun releasePlayerSafely(preservePosition: Boolean) {
         val mp = holder.player
@@ -169,6 +187,7 @@ actual fun NativeSplashVideoPlayer(
             mp.setOnCompletionListener {
                 if (!holder.isDisposed && holder.isForeground) {
                     holder.hasCompleted = true
+                    fireCueOnce()
                     releasePlayerSafely(preservePosition = false)
                     currentOnCompleted()
                 }
@@ -189,6 +208,21 @@ actual fun NativeSplashVideoPlayer(
             if (!holder.isDisposed) {
                 currentOnFallback()
             }
+        }
+    }
+
+    // Precision cue-point watcher (~20ms resolution) so the Login Card pops right on the 5.45s BOOM
+    LaunchedEffect(holder) {
+        while (!holder.isDisposed && !holder.cueFired && !holder.hasCompleted) {
+            val mp = holder.player
+            if (mp != null && holder.isPrepared && holder.isForeground) {
+                val pos = runCatching { mp.currentPosition }.getOrDefault(0)
+                if (pos >= currentCuePointMs) {
+                    fireCueOnce()
+                    break
+                }
+            }
+            delay(20L)
         }
     }
 
@@ -294,4 +328,71 @@ actual fun NativeSplashVideoPlayer(
             }
         },
     )
+}
+
+@Composable
+actual fun rememberUrjaBoomSoundPlayer(): () -> Unit {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val holder = remember { BoomSoundHolder() }
+    val rawResId = remember(context) {
+        context.resources.getIdentifier("urja_boom", "raw", context.packageName)
+    }
+
+    fun releaseBoom() {
+        val mp = holder.player
+        holder.player = null
+        if (mp != null) {
+            runCatching { mp.setOnCompletionListener(null) }
+            runCatching { mp.setOnErrorListener(null) }
+            runCatching { mp.setVolume(0f, 0f) }
+            runCatching { if (mp.isPlaying) mp.stop() }
+            runCatching { mp.reset() }
+            runCatching { mp.release() }
+        }
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        holder.isDisposed = false
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP || event == Lifecycle.Event.ON_DESTROY) {
+                releaseBoom()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            holder.isDisposed = true
+            releaseBoom()
+        }
+    }
+
+    return remember(context, rawResId) {
+        {
+            if (rawResId != 0 && !holder.isDisposed) {
+                releaseBoom()
+                var created: MediaPlayer? = null
+                try {
+                    val mp = MediaPlayer()
+                    created = mp
+                    context.resources.openRawResourceFd(rawResId).use { afd ->
+                        mp.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+                    }
+                    mp.setVolume(1f, 1f)
+                    mp.setOnCompletionListener { releaseBoom() }
+                    mp.setOnErrorListener { _, _, _ ->
+                        releaseBoom()
+                        true
+                    }
+                    holder.player = mp
+                    mp.prepare()
+                    mp.start()
+                } catch (_: Throwable) {
+                    runCatching { created?.reset() }
+                    runCatching { created?.release() }
+                    releaseBoom()
+                }
+            }
+        }
+    }
 }

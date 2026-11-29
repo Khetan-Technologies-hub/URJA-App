@@ -192,6 +192,26 @@ class UrjaAppLogicTest {
     }
 
     @Test
+    fun boomLoginCardCanAuthenticateDirectlyFromIntro() {
+        val store = UrjaAppStore()
+        assertEquals(UrjaRoute.Intro, store.currentRoute)
+        assertFalse(store.hasFinishedIntro)
+
+        store.markIntroSeen()
+        assertTrue(store.hasFinishedIntro)
+        assertEquals(UrjaRoute.Intro, store.currentRoute)
+
+        store.signInWithDemoAccount()
+        assertTrue(store.isSignedIn)
+        assertEquals(UrjaRoute.Hub, store.currentRoute)
+
+        // Signing out returns to the emblem + login card stage
+        store.signOut()
+        assertFalse(store.isSignedIn)
+        assertEquals(UrjaRoute.Welcome, store.currentRoute)
+    }
+
+    @Test
     fun guestModePromptsSignInAndResumesPendingDestination() {
         val store = UrjaAppStore()
         store.finishIntro()
