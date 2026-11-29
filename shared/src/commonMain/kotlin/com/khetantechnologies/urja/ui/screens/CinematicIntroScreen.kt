@@ -1,129 +1,311 @@
 package com.khetantechnologies.urja.ui.screens
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.khetantechnologies.urja.NativeSplashVideoPlayer
-import com.khetantechnologies.urja.ui.components.UrjaCrestEmblem
+import com.khetantechnologies.urja.rememberUrjaBoomSoundPlayer
+import com.khetantechnologies.urja.state.UrjaAppStore
+import com.khetantechnologies.urja.ui.theme.LocalUrjaLayoutInfo
 import kotlinx.coroutines.delay
+import org.jetbrains.compose.resources.painterResource
+import urjaapp.shared.generated.resources.Res
+import urjaapp.shared.generated.resources.urja_logo_2027
+
+private const val SPLASH_BOOM_CUE_MS = 5_450
 
 /**
- * Full-screen Video Splash Screen for URJA 2027 ("The Evolution of Indian Sports").
+ * Full-screen Cinematic Splash Video for URJA 2027 ("The Evolution of Indian Sports").
  *
- * - Plays bundled hardware-accelerated MP4 (`urja_intro.mp4`) edge-to-edge on Android & iOS.
- * - Automatically transitions into AADI Welcome when the video completes.
- * - Honors Reduced Motion accessibility setting with a calm 1.9s crest reveal.
+ * Choreography:
+ * - Plays bundled hardware-accelerated MP4 (`urja_intro.mp4`, 6.20s @ 60fps) edge-to-edge with zero top chrome.
+ * - At 5.45s (right after the official sculpted URJA'27 — Ignite The Spirit emblem), the splash triggers
+ *   a thunderous cinematic BOOM (visual shockwave + 48kHz stereo boom sound) as the emblem glides upward.
+ * - When [showLoginCardAfterBoom] is true (cold launch / signed out), the floating [UrjaLoginPopupCard]
+ *   springs straight out of the boom right below the emblem instead of navigating to a separate login page.
+ * - In Reduced Motion or video-fallback mode, reveals the sculpted emblem cleanly, fires the bundled
+ *   `urja_boom.m4a` boom sound, and pops up the Login Card seamlessly.
  */
 @Composable
 fun CinematicIntroScreen(
+    store: UrjaAppStore,
     reducedMotion: Boolean,
-    onIntroFinished: () -> Unit,
+    showLoginCardAfterBoom: Boolean,
+    onIntroMarkedSeen: () -> Unit,
+    onReplayFinished: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
-    var useCalmFallback by remember { mutableStateOf(reducedMotion) }
-    var completed by remember { mutableStateOf(false) }
+    val layout = LocalUrjaLayoutInfo.current
+    val playStandaloneBoom = rememberUrjaBoomSoundPlayer()
 
-    fun finishOnce() {
-        if (!completed) {
-            completed = true
-            onIntroFinished()
+    var replayNonce by remember { mutableIntStateOf(0) }
+    var useCalmFallback by remember(replayNonce, reducedMotion) { mutableStateOf(reducedMotion) }
+    var boomTriggered by remember(replayNonce) { mutableStateOf(false) }
+    var cardPoppedUp by remember(replayNonce) { mutableStateOf(false) }
+    var videoCompleted by remember(replayNonce) { mutableStateOf(false) }
+    var videoMounted by remember(replayNonce) { mutableStateOf(!reducedMotion) }
+    var replayCompleted by remember(replayNonce) { mutableStateOf(false) }
+
+    fun finishReplayOnce() {
+        if (!replayCompleted) {
+            replayCompleted = true
+            onReplayFinished()
         }
     }
 
-    // Lifecycle-aware safety timer: only ticks while app is RESUMED in the foreground,
-    // so backgrounding/closing pauses cleanly without burning or firing behind the scenes.
-    LaunchedEffect(useCalmFallback, lifecycleOwner) {
+    fun triggerBoomPopUp(playExtraBoomSfx: Boolean) {
+        if (boomTriggered) return
+        boomTriggered = true
+        if (playExtraBoomSfx) {
+            playStandaloneBoom()
+        }
+    }
+
+    // Pop up the Login Card 65ms after boom impact so it visually rides the expanding golden shockwave
+    LaunchedEffect(boomTriggered, showLoginCardAfterBoom, replayNonce) {
+        if (boomTriggered && showLoginCardAfterBoom) {
+            delay(if (reducedMotion) 20L else 65L)
+            cardPoppedUp = true
+            onIntroMarkedSeen()
+        }
+    }
+
+    // Smoothly unmount the video layer right after its crossfade completes
+    LaunchedEffect(videoCompleted, replayNonce) {
+        if (videoCompleted) {
+            delay(400L)
+            videoMounted = false
+        }
+    }
+
+    // Lifecycle-aware fallback & safety watchdog (only ticks while app is RESUMED in foreground)
+    LaunchedEffect(useCalmFallback, replayNonce, lifecycleOwner, showLoginCardAfterBoom) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             if (useCalmFallback) {
-                delay(1_900L)
-                finishOnce()
+                // Show sculpted emblem cleanly for 1.55s, then BOOM sound + pop-up Login Card!
+                delay(1_550L)
+                if (showLoginCardAfterBoom) {
+                    triggerBoomPopUp(playExtraBoomSfx = true)
+                    videoCompleted = true
+                } else {
+                    playStandaloneBoom()
+                    delay(750L)
+                    finishReplayOnce()
+                }
             } else {
-                delay(9_000L)
-                finishOnce()
+                // Watchdog in case a device decoder stalls before reaching the 5.45s boom cue
+                delay(9_500L)
+                if (!boomTriggered) {
+                    useCalmFallback = true
+                    if (showLoginCardAfterBoom) {
+                        triggerBoomPopUp(playExtraBoomSfx = true)
+                        videoCompleted = true
+                    } else {
+                        finishReplayOnce()
+                    }
+                }
             }
         }
     }
+
+    val videoAlpha by animateFloatAsState(
+        targetValue = if (videoCompleted && showLoginCardAfterBoom) 0f else 1f,
+        animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+        label = "splash_video_fadeout",
+    )
+
+    val crestAlpha by animateFloatAsState(
+        targetValue = when {
+            useCalmFallback -> 1f
+            videoCompleted && showLoginCardAfterBoom -> 1f
+            else -> 0f
+        },
+        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+        label = "splash_crest_fadein",
+    )
+
+    // In fallback mode, emblem starts centered and glides smoothly to the upper crest on BOOM
+    val fallbackEmblemShift by animateFloatAsState(
+        targetValue = if (boomTriggered) 1f else 0f,
+        animationSpec = tween(durationMillis = if (reducedMotion) 220 else 440, easing = FastOutSlowInEasing),
+        label = "fallback_emblem_glide",
+    )
+
+    val emblemHeight = (layout.screenHeight * 0.21f).coerceIn(112.dp, 178.dp)
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(Color(0xFF06070B)),
     ) {
-        if (!useCalmFallback) {
-            NativeSplashVideoPlayer(
-                muted = false,
-                onCompleted = { finishOnce() },
-                onFallbackNeeded = { useCalmFallback = true },
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else {
-            // Calm reduced-motion / fallback crest reveal
+        // Layer 1: Matching Obsidian + Dual Warm/Sapphire Studio Backdrop (visible seamlessly as video ends)
+        UrjaObsidianEmblemBackdrop(reducedMotion = reducedMotion)
+
+        // Layer 2: Hardware-accelerated Full-Screen Splash Video (plays cleanly with boom audio at 5.45s)
+        if (!useCalmFallback && videoMounted) {
+            key(replayNonce) {
+                NativeSplashVideoPlayer(
+                    muted = false,
+                    cuePointMs = SPLASH_BOOM_CUE_MS,
+                    onCuePointReached = {
+                        if (showLoginCardAfterBoom) {
+                            triggerBoomPopUp(playExtraBoomSfx = false) // Boom audio is frame-synced in MP4!
+                        }
+                    },
+                    onCompleted = {
+                        if (showLoginCardAfterBoom) {
+                            triggerBoomPopUp(playExtraBoomSfx = false)
+                            videoCompleted = true
+                        } else {
+                            finishReplayOnce()
+                        }
+                    },
+                    onFallbackNeeded = {
+                        videoMounted = false
+                        useCalmFallback = true
+                    },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = videoAlpha },
+                )
+            }
+        }
+
+        // Layer 3: Calm / Fallback centered emblem reveal before boom
+        if (useCalmFallback && !boomTriggered) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(
-                        Brush.radialGradient(
-                            colors = listOf(
-                                Color(0xFF3E180B),
-                                Color(0xFF170B12),
-                                Color(0xFF06070B),
-                            ),
-                        ),
-                    ),
+                    .graphicsLayer { alpha = 1f - fallbackEmblemShift },
                 contentAlignment = Alignment.Center,
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.padding(28.dp),
+                    modifier = Modifier.padding(horizontal = 24.dp),
                 ) {
-                    UrjaCrestEmblem(
-                        modifier = Modifier.size(112.dp),
-                        primaryColor = Color(0xFFFF8A1F),
-                        secondaryColor = Color(0xFF00E5FF),
-                    )
-                    Spacer(Modifier.height(18.dp))
                     Text(
-                        text = "ऊर्जा · TIET PATIALA",
+                        text = "TIET PATIALA PRESENTS",
                         style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFFF6C85F),
+                        color = Color(0xFFD8C49A),
+                        letterSpacing = 3.2.sp,
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    Image(
+                        painter = painterResource(Res.drawable.urja_logo_2027),
+                        contentDescription = "URJA '27 — Ignite The Spirit",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .widthIn(max = 360.dp)
+                            .fillMaxWidth(0.90f)
+                            .height(210.dp),
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = "THE EVOLUTION OF INDIAN SPORTS",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color(0xFFE7C888),
                         letterSpacing = 2.4.sp,
                     )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = "URJA 2027",
-                        style = MaterialTheme.typography.displayLarge.copy(fontSize = 46.sp),
-                        color = Color(0xFFFFF8F0),
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = "The Evolution of Indian Sports\nAADI  •  VIRASAT  •  UDAAN  •  VIJAY",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = Color(0xFF00E5FF),
-                        textAlign = TextAlign.Center,
+                }
+            }
+        }
+
+        // Layer 4: Synchronized Compose Boom Shockwave Layer right behind the popping Login Card
+        if (showLoginCardAfterBoom) {
+            UrjaBoomShockwaveLayer(
+                boomTriggered = boomTriggered,
+                reducedMotion = reducedMotion,
+            )
+        }
+
+        // Layer 5: Post-Boom Stage (Upper Sculpted Emblem Crest + Popped-Up Floating Login Card)
+        if (showLoginCardAfterBoom && (boomTriggered || videoCompleted)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .displayCutoutPadding()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .padding(horizontal = layout.horizontalPadding, vertical = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Spacer(Modifier.height(6.dp))
+
+                // Top emblem slot reserves exact crest height so Login Card NEVER jumps when video finishes
+                Box(
+                    modifier = Modifier
+                        .widthIn(max = 310.dp)
+                        .fillMaxWidth(0.74f)
+                        .height(emblemHeight),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (crestAlpha > 0.01f) {
+                        Image(
+                            painter = painterResource(Res.drawable.urja_logo_2027),
+                            contentDescription = "URJA '27 — Ignite The Spirit",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer { alpha = crestAlpha },
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(10.dp))
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    UrjaLoginPopupCard(
+                        store = store,
+                        visible = cardPoppedUp,
+                        initialMode = UrjaAuthCardMode.SIGN_IN,
+                        reducedMotion = reducedMotion,
+                        showGuestOption = true,
+                        onDismiss = null,
+                        onReplayIntro = {
+                            replayNonce += 1
+                            videoMounted = !reducedMotion
+                        },
                     )
                 }
             }

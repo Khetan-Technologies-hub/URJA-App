@@ -54,10 +54,7 @@ import com.khetantechnologies.urja.ui.components.GlobalFestSearchOverlay
 import com.khetantechnologies.urja.ui.components.UrjaCrestEmblem
 import com.khetantechnologies.urja.ui.components.UrjaIcons
 import com.khetantechnologies.urja.ui.components.eraTabIcon
-import com.khetantechnologies.urja.ui.screens.AadiSignInScreen
-import com.khetantechnologies.urja.ui.screens.AadiSignUpScreen
 import com.khetantechnologies.urja.ui.screens.AadiTabScreen
-import com.khetantechnologies.urja.ui.screens.AadiWelcomeScreen
 import com.khetantechnologies.urja.ui.screens.CinematicIntroScreen
 import com.khetantechnologies.urja.ui.screens.LegendDetailScreen
 import com.khetantechnologies.urja.ui.screens.LiveStreamScreen
@@ -66,6 +63,9 @@ import com.khetantechnologies.urja.ui.screens.PredictionScreen
 import com.khetantechnologies.urja.ui.screens.ProfileScreen
 import com.khetantechnologies.urja.ui.screens.SportDetailScreen
 import com.khetantechnologies.urja.ui.screens.UdaanTabScreen
+import com.khetantechnologies.urja.ui.screens.UrjaAuthCardMode
+import com.khetantechnologies.urja.ui.screens.UrjaEmblemLoginCardStage
+import com.khetantechnologies.urja.ui.screens.UrjaModalLoginCardOverlay
 import com.khetantechnologies.urja.ui.screens.VenueCheckInScreen
 import com.khetantechnologies.urja.ui.screens.VenueDetailScreen
 import com.khetantechnologies.urja.ui.screens.VijayTabScreen
@@ -91,8 +91,18 @@ import kotlinx.coroutines.delay
 fun App() {
     val store = remember { UrjaAppStore() }
 
-    // Resolve which era theme should be active for the current route
-    val displayEra = when (store.currentRoute) {
+    // When SignIn/SignUp is opened over an active screen (e.g. Guest prompting auth),
+    // keep the underlying screen live behind a smoked scrim and pop up the Login Card over it.
+    val isModalAuthCard = (store.currentRoute == UrjaRoute.SignIn || store.currentRoute == UrjaRoute.SignUp) &&
+        store.backStack.size > 1
+    val baseRoute = if (isModalAuthCard) {
+        store.backStack.dropLast(1).lastOrNull() ?: UrjaRoute.Hub
+    } else {
+        store.currentRoute
+    }
+
+    // Resolve which era theme should be active for the visible base route
+    val displayEra = when (baseRoute) {
         UrjaRoute.Intro,
         UrjaRoute.Welcome,
         UrjaRoute.SignUp,
@@ -107,7 +117,7 @@ fun App() {
         -> UrjaEra.VIJAY
         is UrjaRoute.LegendDetail -> UrjaEra.VIRASAT
         is UrjaRoute.SportDetail -> {
-            val id = (store.currentRoute as UrjaRoute.SportDetail).sportId
+            val id = baseRoute.sportId
             store.catalogRepo.getSportById(id)?.era ?: store.activeEra
         }
         UrjaRoute.Hub, UrjaRoute.Profile -> store.activeEra
@@ -149,7 +159,7 @@ fun App() {
                     .background(tokens.background),
             ) {
             AnimatedContent(
-                targetState = store.currentRoute,
+                targetState = baseRoute,
                 transitionSpec = {
                     fadeIn(tween(260)) togetherWith fadeOut(tween(200))
                 },
@@ -157,8 +167,11 @@ fun App() {
             ) { route ->
                 when (route) {
                     UrjaRoute.Intro -> CinematicIntroScreen(
+                        store = store,
                         reducedMotion = store.reducedMotionEnabled,
-                        onIntroFinished = {
+                        showLoginCardAfterBoom = store.backStack.size <= 1 && !store.isSignedIn && !store.isGuestMode,
+                        onIntroMarkedSeen = { store.markIntroSeen() },
+                        onReplayFinished = {
                             if (store.backStack.size > 1) {
                                 store.popBack()
                             } else {
@@ -167,30 +180,22 @@ fun App() {
                         },
                     )
 
-                    UrjaRoute.Welcome -> AadiWelcomeScreen(
-                        onSignUpClick = { store.navigate(UrjaRoute.SignUp) },
-                        onSignInClick = { store.navigate(UrjaRoute.SignIn) },
-                        onDemoSignIn = { store.signInWithDemoAccount() },
-                        onExploreAsGuest = { store.continueAsGuest() },
-                        onReplayIntro = { store.replayIntro() },
+                    UrjaRoute.Welcome -> UrjaEmblemLoginCardStage(
+                        store = store,
+                        initialMode = UrjaAuthCardMode.SIGN_IN,
+                        onReplayIntro = { store.replaceRoot(UrjaRoute.Intro) },
                     )
 
-                    UrjaRoute.SignUp -> AadiSignUpScreen(
+                    UrjaRoute.SignUp -> UrjaEmblemLoginCardStage(
                         store = store,
-                        onBack = { store.popBack() },
-                        onSwitchToSignIn = {
-                            store.popBack()
-                            store.navigate(UrjaRoute.SignIn)
-                        },
+                        initialMode = UrjaAuthCardMode.SIGN_UP,
+                        onReplayIntro = { store.replaceRoot(UrjaRoute.Intro) },
                     )
 
-                    UrjaRoute.SignIn -> AadiSignInScreen(
+                    UrjaRoute.SignIn -> UrjaEmblemLoginCardStage(
                         store = store,
-                        onBack = { store.popBack() },
-                        onSwitchToSignUp = {
-                            store.popBack()
-                            store.navigate(UrjaRoute.SignUp)
-                        },
+                        initialMode = UrjaAuthCardMode.SIGN_IN,
+                        onReplayIntro = { store.replaceRoot(UrjaRoute.Intro) },
                     )
 
                     UrjaRoute.Hub -> UrjaHubScaffold(store = store)
@@ -258,6 +263,23 @@ fun App() {
                         )
                     }
                 }
+            }
+
+            // Floating Modal Login Card Overlay when SignIn/SignUp is invoked over an active screen
+            AnimatedVisibility(
+                visible = isModalAuthCard,
+                enter = fadeIn(tween(200)),
+                exit = fadeOut(tween(170)),
+            ) {
+                UrjaModalLoginCardOverlay(
+                    store = store,
+                    initialMode = if (store.currentRoute == UrjaRoute.SignUp) {
+                        UrjaAuthCardMode.SIGN_UP
+                    } else {
+                        UrjaAuthCardMode.SIGN_IN
+                    },
+                    onDismiss = { store.popBack() },
+                )
             }
 
             // Global Celebration Confetti Burst (Amusement by Design)

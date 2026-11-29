@@ -289,6 +289,10 @@ class UrjaAppStore(
         }
     }
 
+    fun markIntroSeen() {
+        hasFinishedIntro = true
+    }
+
     fun replayIntro() {
         backStack = backStack + UrjaRoute.Intro
     }
@@ -433,6 +437,7 @@ class UrjaAppStore(
     // --- Auth & Guest Flow (E1.3 – E1.6) ---
 
     fun continueAsGuest() {
+        hasFinishedIntro = true
         isGuestMode = true
         currentUser = null
         activeEra = UrjaEra.AADI
@@ -469,6 +474,7 @@ class UrjaAppStore(
     }
 
     private fun completeSignIn(profile: UserProfile, toast: String) {
+        hasFinishedIntro = true
         currentUser = profile
         isGuestMode = false
         val resume = pendingPostAuthRoute

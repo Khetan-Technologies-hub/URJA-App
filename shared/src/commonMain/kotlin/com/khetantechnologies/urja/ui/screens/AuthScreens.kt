@@ -1,23 +1,26 @@
 package com.khetantechnologies.urja.ui.screens
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,10 +37,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.ui.text.style.TextOverflow
-import com.khetantechnologies.urja.ui.theme.LocalUrjaLayoutInfo
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -56,887 +60,1075 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.khetantechnologies.urja.getPlatform
-import com.khetantechnologies.urja.model.UrjaEra
 import com.khetantechnologies.urja.state.UrjaAppStore
-import com.khetantechnologies.urja.ui.components.DetailTopBar
-import com.khetantechnologies.urja.ui.components.EraAmbientBackdrop
-import com.khetantechnologies.urja.ui.components.EraCard
-import com.khetantechnologies.urja.ui.components.KineticEraMarquee
-import com.khetantechnologies.urja.ui.components.PillTag
-import com.khetantechnologies.urja.ui.components.UrjaCrestEmblem
 import com.khetantechnologies.urja.ui.components.UrjaIcons
-import com.khetantechnologies.urja.ui.components.eraArtworkResource
-import com.khetantechnologies.urja.ui.components.eraDevanagari
-import com.khetantechnologies.urja.ui.theme.LocalEraTokens
-import com.khetantechnologies.urja.ui.theme.tokensForEra
+import com.khetantechnologies.urja.ui.theme.LocalUrjaLayoutInfo
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
 import urjaapp.shared.generated.resources.Res
 import urjaapp.shared.generated.resources.urja_logo_2027
+import kotlin.math.PI
+import kotlin.math.sin
+
+enum class UrjaAuthCardMode {
+    SIGN_IN,
+    SIGN_UP,
+}
+
+private val ObsidianBg = Color(0xFF06070B)
+private val CardSurface = Color(0xF6111018)
+private val FieldFill = Color(0xFF191724)
+private val FieldBorderMuted = Color(0xFF342E42)
+private val GoldPrimary = Color(0xFFF3BA4E)
+private val GoldBright = Color(0xFFFFDE92)
+private val TerracottaAccent = Color(0xFFE06D2B)
+private val SapphireAccent = Color(0xFF5CB4FF)
+private val TextPrimary = Color(0xFFFFF8EE)
+private val TextMuted = Color(0xFFB7AEBF)
+private val ErrorCrimson = Color(0xFFFF5C6C)
+private val SuccessEmerald = Color(0xFF4ADE80)
+private val WarningAmber = Color(0xFFFBBF24)
 
 /**
- * E1.3 — AADI Welcome Screen popping up cleanly right after the sporty intro movie.
+ * Matches the obsidian studio backdrop + dual warm-terracotta/sapphire glow + drifting golden embers
+ * of the final frame of `urja_intro.mp4` for a zero-seam handoff behind the popped-up Login Card.
  */
 @Composable
-fun AadiWelcomeScreen(
-    onSignUpClick: () -> Unit,
-    onSignInClick: () -> Unit,
-    onDemoSignIn: () -> Unit,
-    onExploreAsGuest: () -> Unit,
-    onReplayIntro: () -> Unit,
+fun UrjaObsidianEmblemBackdrop(
+    reducedMotion: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    val tokens = LocalEraTokens.current
-    val layout = LocalUrjaLayoutInfo.current
-    var appeared by remember { mutableStateOf(false) }
-    var previewEra by remember { mutableStateOf(UrjaEra.AADI) }
-    val previewTokens = tokensForEra(previewEra)
-
-    val infinite = rememberInfiniteTransition(label = "welcome_art_zoom")
-    val artZoom by infinite.animateFloat(
-        initialValue = 1.0f,
-        targetValue = 1.08f,
-        animationSpec = infiniteRepeatable(tween(7500, easing = LinearEasing), RepeatMode.Reverse),
-        label = "welcome_zoom",
-    )
-
-    LaunchedEffect(Unit) {
-        appeared = true
+    val drift = if (reducedMotion) {
+        0.5f
+    } else {
+        val infinite = rememberInfiniteTransition(label = "urja_obsidian_embers")
+        infinite.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 12_000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "ember_drift",
+        ).value
     }
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF0E0908)),
+            .background(ObsidianBg),
     ) {
-        EraAmbientBackdrop(era = previewEra)
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
 
-        Box(
+            // Warm terracotta-gold aura on upper left (matching bow side of URJA'27)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color(0x2AE68038), Color.Transparent),
+                    center = Offset(w * 0.26f, h * 0.20f),
+                    radius = w * 0.65f,
+                ),
+                center = Offset(w * 0.26f, h * 0.20f),
+                radius = w * 0.65f,
+            )
+
+            // Cool stadium-sapphire aura on upper right (matching '27 floodlights side)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color(0x266AB0FF), Color.Transparent),
+                    center = Offset(w * 0.74f, h * 0.18f),
+                    radius = w * 0.62f,
+                ),
+                center = Offset(w * 0.74f, h * 0.18f),
+                radius = w * 0.62f,
+            )
+
+            // Warm lower stage cradle behind the popped-up Login Card
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color(0x1EE08A3C), Color.Transparent),
+                    center = Offset(w * 0.50f, h * 0.64f),
+                    radius = w * 0.85f,
+                ),
+                center = Offset(w * 0.50f, h * 0.64f),
+                radius = w * 0.85f,
+            )
+
+            // Gently rising golden/sapphire embers
+            val emberCount = 24
+            for (i in 0 until emberCount) {
+                val seedX = ((i * 37 + 13) % 92 + 4) / 100f
+                val seedY = ((i * 53 + 7) % 100) / 100f
+                val speed = 0.65f + (i % 5) * 0.22f
+                val yNorm = (seedY - drift * speed + 2f) % 1f
+                val xWobble = sin((drift * 2.0 * PI + i * 1.1)).toFloat() * 0.015f
+                val alpha = (0.16f + 0.26f * (0.5f + 0.5f * sin(drift * 6.0 * PI + i).toFloat())) *
+                    (1f - kotlin.math.abs(yNorm - 0.5f) * 1.2f).coerceIn(0.15f, 1f)
+                val color = if (i % 5 == 0) SapphireAccent else GoldBright
+                val radius = (1.6f + (i % 3) * 1.1f).dp.toPx()
+                drawCircle(
+                    color = color.copy(alpha = alpha),
+                    radius = radius,
+                    center = Offset((seedX + xWobble) * w, yNorm * h),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Synchronized Compose shockwave burst layer triggered right on the splash's 5.45s BOOM
+ * so the Login Card visually explodes out of the golden-sapphire blast wave.
+ */
+@Composable
+fun UrjaBoomShockwaveLayer(
+    boomTriggered: Boolean,
+    reducedMotion: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val progress = remember { Animatable(0f) }
+
+    LaunchedEffect(boomTriggered) {
+        if (boomTriggered) {
+            progress.snapTo(0f)
+            if (!reducedMotion) {
+                progress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = 680, easing = FastOutSlowInEasing),
+                )
+            } else {
+                progress.snapTo(1f)
+            }
+        }
+    }
+
+    val p = progress.value
+    if (!boomTriggered || p >= 0.999f || reducedMotion) return
+
+    Canvas(modifier = modifier.fillMaxSize()) {
+        val center = Offset(size.width * 0.50f, size.height * 0.50f)
+        val maxR = kotlin.math.hypot(size.width.toDouble(), size.height.toDouble()).toFloat() * 0.72f
+
+        // Warm core ignition glow decaying rapidly
+        val flashAlpha = ((1f - p * 2.4f).coerceIn(0f, 1f)) * 0.42f
+        if (flashAlpha > 0.005f) {
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(GoldBright.copy(alpha = flashAlpha), Color.Transparent),
+                    center = center,
+                    radius = maxR * (0.35f + 0.45f * p),
+                ),
+                center = center,
+                radius = maxR * (0.35f + 0.45f * p),
+            )
+        }
+
+        // Primary golden-amber shockwave ring
+        val r1 = 24.dp.toPx() + maxR * p
+        val a1 = ((1f - p) * (1f - p)).coerceIn(0f, 1f) * 0.80f
+        drawCircle(
+            color = GoldPrimary.copy(alpha = a1),
+            radius = r1,
+            center = center,
+            style = Stroke(width = (10f * (1f - p * 0.65f)).dp.toPx()),
+        )
+
+        // Secondary sapphire harmonic wave slightly trailing
+        val p2 = ((p - 0.08f) / 0.92f).coerceIn(0f, 1f)
+        if (p2 > 0f) {
+            val r2 = 18.dp.toPx() + maxR * 0.90f * p2
+            val a2 = ((1f - p2) * (1f - p2)).coerceIn(0f, 1f) * 0.52f
+            drawCircle(
+                color = SapphireAccent.copy(alpha = a2),
+                radius = r2,
+                center = center,
+                style = Stroke(width = (6f * (1f - p2 * 0.65f)).dp.toPx()),
+            )
+        }
+    }
+}
+
+/**
+ * Floating Pop-Up Login Card ("Sign In" | "Create Pass") that springs into view
+ * right after the URJA'27 emblem boom instead of navigating to a separate full login page.
+ */
+@Composable
+fun UrjaLoginPopupCard(
+    store: UrjaAppStore,
+    visible: Boolean,
+    initialMode: UrjaAuthCardMode = UrjaAuthCardMode.SIGN_IN,
+    reducedMotion: Boolean = store.reducedMotionEnabled,
+    showGuestOption: Boolean = !store.isGuestMode && !store.isSignedIn,
+    onDismiss: (() -> Unit)? = null,
+    onReplayIntro: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    val density = LocalDensity.current
+    var modeName by rememberSaveable(initialMode.name) { mutableStateOf(initialMode.name) }
+    val mode = if (modeName == UrjaAuthCardMode.SIGN_UP.name) {
+        UrjaAuthCardMode.SIGN_UP
+    } else {
+        UrjaAuthCardMode.SIGN_IN
+    }
+
+    // Sign In fields
+    var signInEmail by rememberSaveable { mutableStateOf("") }
+    var signInPassword by rememberSaveable { mutableStateOf("") }
+    var signInShowPassword by rememberSaveable { mutableStateOf(false) }
+    var signInError by remember { mutableStateOf<String?>(null) }
+    var showForgotDialog by remember { mutableStateOf(false) }
+
+    // Create Pass (Sign Up) fields
+    var fullName by rememberSaveable { mutableStateOf("") }
+    var signUpEmail by rememberSaveable { mutableStateOf("") }
+    var signUpPassword by rememberSaveable { mutableStateOf("") }
+    var signUpShowPassword by rememberSaveable { mutableStateOf(false) }
+    var rollNumber by rememberSaveable { mutableStateOf("") }
+    var selectedCollege by rememberSaveable { mutableStateOf(store.authRepo.participatingColleges.first()) }
+    var selectedSports by remember { mutableStateOf(setOf("Cricket", "Kabaddi")) }
+    var nameError by remember { mutableStateOf<String?>(null) }
+    var emailError by remember { mutableStateOf<String?>(null) }
+    var passwordError by remember { mutableStateOf<String?>(null) }
+    var signUpSubmitError by remember { mutableStateOf<String?>(null) }
+
+    // Spring pop-up physics triggered right on the BOOM!
+    val scaleAnim = remember { Animatable(if (visible && reducedMotion) 1f else 0.66f) }
+    val alphaAnim = remember { Animatable(if (visible && reducedMotion) 1f else 0f) }
+    val slideYAnim = remember { Animatable(if (visible && reducedMotion) 0f else 1f) }
+
+    LaunchedEffect(visible, reducedMotion) {
+        if (visible) {
+            if (reducedMotion) {
+                scaleAnim.snapTo(1f)
+                slideYAnim.snapTo(0f)
+                alphaAnim.animateTo(1f, tween(220))
+            } else {
+                scaleAnim.snapTo(0.66f)
+                alphaAnim.snapTo(0f)
+                slideYAnim.snapTo(1f)
+                launch {
+                    alphaAnim.animateTo(1f, tween(170, easing = FastOutSlowInEasing))
+                }
+                launch {
+                    scaleAnim.animateTo(
+                        targetValue = 1f,
+                        animationSpec = spring(
+                            dampingRatio = 0.60f,
+                            stiffness = 380f,
+                        ),
+                    )
+                }
+                launch {
+                    slideYAnim.animateTo(
+                        targetValue = 0f,
+                        animationSpec = spring(
+                            dampingRatio = 0.68f,
+                            stiffness = 340f,
+                        ),
+                    )
+                }
+            }
+        } else {
+            scaleAnim.snapTo(0.66f)
+            alphaAnim.snapTo(0f)
+            slideYAnim.snapTo(1f)
+        }
+    }
+
+    if (!visible && alphaAnim.value <= 0.01f) return
+
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = GoldPrimary,
+        unfocusedBorderColor = FieldBorderMuted,
+        focusedLabelColor = GoldPrimary,
+        unfocusedLabelColor = TextMuted,
+        focusedTextColor = TextPrimary,
+        unfocusedTextColor = TextPrimary,
+        focusedPlaceholderColor = TextMuted.copy(alpha = 0.6f),
+        unfocusedPlaceholderColor = TextMuted.copy(alpha = 0.6f),
+        focusedContainerColor = FieldFill,
+        unfocusedContainerColor = FieldFill,
+        errorBorderColor = ErrorCrimson,
+        errorLabelColor = ErrorCrimson,
+        errorSupportingTextColor = ErrorCrimson,
+        cursorColor = GoldPrimary,
+    )
+
+    fun submitSignIn() {
+        val trimmedEmail = signInEmail.trim()
+        when {
+            !trimmedEmail.contains("@") -> signInError = "Enter a valid college email address."
+            signInPassword.isEmpty() -> signInError = "Enter your password."
+            else -> {
+                store.signIn(trimmedEmail, signInPassword).onFailure { err ->
+                    signInError = err.message ?: "Invalid email or password."
+                }
+            }
+        }
+    }
+
+    fun submitSignUp() {
+        var valid = true
+        if (fullName.trim().length < 2) {
+            nameError = "Enter your full name (2+ characters)."
+            valid = false
+        }
+        if (!signUpEmail.trim().contains("@") || !signUpEmail.trim().contains(".")) {
+            emailError = "Enter a valid college email."
+            valid = false
+        }
+        if (signUpPassword.length < 6) {
+            passwordError = "Password must be at least 6 characters."
+            valid = false
+        }
+        if (valid) {
+            store.signUp(
+                name = fullName,
+                email = signUpEmail,
+                password = signUpPassword,
+                college = selectedCollege,
+                rollNumber = rollNumber,
+                sports = selectedSports.toList(),
+            ).onFailure { err ->
+                signUpSubmitError = err.message ?: "Unable to create pass right now."
+            }
+        }
+    }
+
+    val slidePx = with(density) { 58.dp.toPx() }
+    val cardBorderBrush = Brush.linearGradient(
+        colors = listOf(
+            GoldBright.copy(alpha = 0.85f),
+            TerracottaAccent.copy(alpha = 0.72f),
+            SapphireAccent.copy(alpha = 0.78f),
+            GoldPrimary.copy(alpha = 0.75f),
+        ),
+    )
+
+    Surface(
+        color = CardSurface,
+        shape = RoundedCornerShape(26.dp),
+        border = BorderStroke(1.4.dp, cardBorderBrush),
+        shadowElevation = 24.dp,
+        tonalElevation = 0.dp,
+        modifier = modifier
+            .widthIn(max = 430.dp)
+            .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = scaleAnim.value
+                scaleY = scaleAnim.value
+                alpha = alphaAnim.value
+                translationY = slideYAnim.value * slidePx
+            }
+            .clickable(
+                indication = null,
+                interactionSource = remember { MutableInteractionSource() },
+                onClick = {}, // Consume taps inside the card so scrim doesn't dismiss it
+            ),
+    ) {
+        Column(
             modifier = Modifier
-                .fillMaxSize()
-                .displayCutoutPadding()
-                .statusBarsPadding()
-                .navigationBarsPadding(),
-            contentAlignment = Alignment.TopCenter,
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Column(
+            // Luxury gold top accent pill
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 640.dp)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = layout.horizontalPadding, vertical = 12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
+                    .width(46.dp)
+                    .height(3.5.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(
+                        Brush.horizontalGradient(listOf(TerracottaAccent, GoldBright, SapphireAccent)),
+                    ),
+            )
+
+            Spacer(Modifier.height(12.dp))
+
+            // Header row: eyebrow + title + optional close / replay icon
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                // Top bar: TIET Patiala tag + Replay Splash Video pill
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "ऊर्जा '27  •  TIET PATIALA",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 1.6.sp,
+                        ),
+                        color = GoldPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = if (mode == UrjaAuthCardMode.SIGN_IN) "Enter the Arena" else "Claim Athlete Pass",
+                        style = MaterialTheme.typography.headlineSmall.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 21.sp,
+                        ),
+                        color = TextPrimary,
+                    )
+                }
+
+                if (onDismiss != null) {
                     Surface(
-                        color = previewTokens.primary.copy(alpha = 0.2f),
-                        shape = RoundedCornerShape(50),
-                        border = BorderStroke(1.dp, previewTokens.primary.copy(alpha = 0.7f)),
-                        modifier = Modifier.weight(1f, fill = false),
+                        color = FieldFill,
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, FieldBorderMuted),
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clickable { onDismiss() },
                     ) {
-                        Text(
-                            text = "ऊर्जा '27  •  TIET PATIALA",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
-                            color = previewTokens.primary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
-                        )
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = UrjaIcons.Close,
+                                contentDescription = "Close Login Card",
+                                tint = TextPrimary,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
                     }
-
-                    Spacer(Modifier.weight(0.01f))
-
+                } else if (onReplayIntro != null) {
                     Surface(
-                        color = tokens.surfaceElevated,
+                        color = FieldFill,
                         shape = RoundedCornerShape(50),
-                        border = BorderStroke(1.dp, previewTokens.primary.copy(alpha = 0.65f)),
+                        border = BorderStroke(1.dp, GoldPrimary.copy(alpha = 0.45f)),
                         modifier = Modifier.clickable { onReplayIntro() },
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(
                                 imageVector = UrjaIcons.Play,
-                                contentDescription = "Replay Splash Video",
-                                tint = previewTokens.primary,
-                                modifier = Modifier.size(14.dp),
+                                contentDescription = "Replay Splash Intro",
+                                tint = GoldPrimary,
+                                modifier = Modifier.size(12.dp),
                             )
-                            Spacer(Modifier.width(5.dp))
+                            Spacer(Modifier.width(4.dp))
                             Text(
-                                text = if (layout.screenWidth < 360.dp) "Intro" else "Watch Intro Video",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color.White,
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                }
-
-                Spacer(Modifier.height(12.dp))
-
-                // Official URJA'27 Sculpted Brand Emblem Lockup
-                Surface(
-                    color = Color(0xFF06070B),
-                    shape = RoundedCornerShape(20.dp),
-                    border = BorderStroke(1.2.dp, previewTokens.primary.copy(alpha = 0.55f)),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Image(
-                        painter = painterResource(Res.drawable.urja_logo_2027),
-                        contentDescription = "URJA '27 — Ignite The Spirit",
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(if (layout.screenWidth < 360.dp) 132.dp else 156.dp)
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
-                    )
-                }
-
-                Spacer(Modifier.height(12.dp))
-
-                // Full-bleed Interactive Era Showcase Hero Card (adapts height across compact phones & tablets)
-                val welcomeArtHeight = (layout.screenHeight * 0.28f).coerceIn(168.dp, 240.dp)
-                AnimatedVisibility(
-                    visible = appeared,
-                    enter = fadeIn(tween(420)) + slideInVertically(tween(460)) { it / 6 },
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(welcomeArtHeight)
-                            .clip(RoundedCornerShape(24.dp))
-                        .border(
-                            1.8.dp,
-                            Brush.linearGradient(listOf(previewTokens.primary, previewTokens.secondary, tokens.border)),
-                            RoundedCornerShape(24.dp),
-                        ),
-                ) {
-                    AnimatedContent(
-                        targetState = previewEra,
-                        transitionSpec = { fadeIn(tween(380)) togetherWith fadeOut(tween(260)) },
-                        label = "welcome_era_art",
-                    ) { era ->
-                        Image(
-                            painter = painterResource(eraArtworkResource(era)),
-                            contentDescription = "${era.title} artwork",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .scale(artZoom),
-                        )
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .matchParentSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(Color(0x5508080D), Color(0x4408080D), Color(0xF00B090C)),
-                                ),
-                            ),
-                    )
-
-                    Column(
-                        modifier = Modifier
-                            .matchParentSize()
-                            .padding(18.dp),
-                        verticalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Surface(
-                                color = Color(0xCC0A0B10),
-                                shape = RoundedCornerShape(50),
-                                border = BorderStroke(1.dp, previewTokens.primary),
-                            ) {
-                                Text(
-                                    text = "${eraDevanagari(previewEra)}  •  ${previewEra.title}",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
-                                    color = previewTokens.primary,
-                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
-                                )
-                            }
-                            UrjaCrestEmblem(
-                                modifier = Modifier.size(46.dp),
-                                primaryColor = previewTokens.primary,
-                                secondaryColor = previewTokens.secondary,
-                            )
-                        }
-
-                        Column {
-                            Text(
-                                text = "URJA 2027",
-                                style = MaterialTheme.typography.displayLarge.copy(
-                                    fontSize = 40.sp,
-                                    letterSpacing = 3.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                ),
-                                color = Color.White,
-                            )
-                            Text(
-                                text = "The Evolution of Indian Sports",
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                color = previewTokens.primary,
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = "${previewEra.title} (${previewEra.subtitle}): ${previewEra.tagline}",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = Color(0xFFEAE6DF),
-                                maxLines = 2,
+                                text = "Intro",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = TextPrimary,
                             )
                         }
                     }
                 }
             }
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(14.dp))
 
-            // Playful Kinetic Marquee Ticker
-            KineticEraMarquee(era = previewEra)
-
-            Spacer(Modifier.height(12.dp))
-
-            // Interactive 4-Era Tap-to-Preview Portal Strip!
-            Text(
-                text = "TAP AN ERA TO PREVIEW THE EVOLUTION",
-                style = MaterialTheme.typography.labelSmall,
-                color = tokens.onSurfaceMuted,
-            )
-            Spacer(Modifier.height(8.dp))
-
+            // Compact in-card Segmented Mode Switcher (Sign In | Create Pass)
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                UrjaEra.entries.forEach { era ->
-                    val et = tokensForEra(era)
-                    val active = era == previewEra
-                    Surface(
-                        color = if (active) et.primary else tokens.surface,
-                        shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(
-                            if (active) 1.6.dp else 1.dp,
-                            if (active) et.secondary else et.eraAnchorColor.copy(alpha = 0.7f),
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .clickable { previewEra = era },
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Text(
-                                text = "0${era.chapterNumber}",
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                color = if (active) et.onPrimary else et.primary,
-                            )
-                            Text(
-                                text = era.title,
-                                style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold),
-                                color = if (active) et.onPrimary else Color.White,
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(18.dp))
-
-            // Bold Festive CTAs
-            Button(
-                onClick = onSignUpClick,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = previewTokens.primary,
-                    contentColor = previewTokens.onPrimary,
-                ),
-                shape = RoundedCornerShape(16.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(54.dp),
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xFF0B0A10))
+                    .border(1.dp, FieldBorderMuted, RoundedCornerShape(14.dp))
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Text(
-                    text = "Claim URJA Athlete Pass (+100 Welcome Pts)",
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
-                )
+                listOf(
+                    UrjaAuthCardMode.SIGN_IN to "Sign In",
+                    UrjaAuthCardMode.SIGN_UP to "Create Pass",
+                ).forEach { (tabMode, label) ->
+                    val selected = mode == tabMode
+                    Surface(
+                        color = if (selected) GoldPrimary else Color.Transparent,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable {
+                                modeName = tabMode.name
+                                signInError = null
+                                signUpSubmitError = null
+                            },
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                fontSize = 13.sp,
+                            ),
+                            color = if (selected) Color(0xFF140D06) else TextMuted,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(vertical = 9.dp),
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
+
+            AnimatedContent(
+                targetState = mode,
+                transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
+                label = "urja_login_card_mode",
+            ) { activeMode ->
+                if (activeMode == UrjaAuthCardMode.SIGN_IN) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        OutlinedTextField(
+                            value = signInEmail,
+                            onValueChange = {
+                                signInEmail = it
+                                signInError = null
+                            },
+                            label = { Text("College Email") },
+                            placeholder = { Text("demo@urja2027.edu") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Email,
+                                imeAction = ImeAction.Next,
+                            ),
+                            colors = fieldColors,
+                            shape = RoundedCornerShape(13.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+
+                        OutlinedTextField(
+                            value = signInPassword,
+                            onValueChange = {
+                                signInPassword = it
+                                signInError = null
+                            },
+                            label = { Text("Password") },
+                            visualTransformation = if (signInShowPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                            trailingIcon = {
+                                Text(
+                                    text = if (signInShowPassword) "Hide" else "Show",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = GoldPrimary,
+                                    modifier = Modifier
+                                        .clickable { signInShowPassword = !signInShowPassword }
+                                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                                )
+                            },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Password,
+                                imeAction = ImeAction.Done,
+                            ),
+                            keyboardActions = KeyboardActions(onDone = { submitSignIn() }),
+                            colors = fieldColors,
+                            shape = RoundedCornerShape(13.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                        ) {
+                            Text(
+                                text = "Forgot password?",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = GoldPrimary.copy(alpha = 0.92f),
+                                modifier = Modifier.clickable { showForgotDialog = true },
+                            )
+                        }
+
+                        if (signInError != null) {
+                            Surface(
+                                color = ErrorCrimson.copy(alpha = 0.14f),
+                                shape = RoundedCornerShape(11.dp),
+                                border = BorderStroke(1.dp, ErrorCrimson.copy(alpha = 0.55f)),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    text = signInError.orEmpty(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = ErrorCrimson,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                )
+                            }
+                        }
+
+                        Button(
+                            onClick = { submitSignIn() },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = GoldPrimary,
+                                contentColor = Color(0xFF140D06),
+                            ),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp),
+                        ) {
+                            Text(
+                                text = "Sign In to URJA '27",
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 15.sp,
+                                ),
+                            )
+                        }
+
+                        // Compact Instant Demo Pass & Guest entry row
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            OutlinedButton(
+                                onClick = { store.signInWithDemoAccount() },
+                                border = BorderStroke(1.2.dp, SapphireAccent.copy(alpha = 0.85f)),
+                                shape = RoundedCornerShape(13.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(44.dp),
+                            ) {
+                                Text(
+                                    text = if (showGuestOption) "Demo Pass" else "One-Tap Demo Pass",
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 12.5.sp,
+                                    ),
+                                    color = SapphireAccent,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+
+                            if (showGuestOption) {
+                                OutlinedButton(
+                                    onClick = { store.continueAsGuest() },
+                                    border = BorderStroke(1.dp, FieldBorderMuted),
+                                    shape = RoundedCornerShape(13.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(44.dp),
+                                ) {
+                                    Text(
+                                        text = "Guest Mode →",
+                                        style = MaterialTheme.typography.labelLarge.copy(
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 12.5.sp,
+                                        ),
+                                        color = TextPrimary.copy(alpha = 0.88f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    val strengthScore = computePasswordStrength(signUpPassword)
+                    val strengthLabel = when {
+                        signUpPassword.isEmpty() -> ""
+                        strengthScore < 2 -> "Weak — use 8+ chars with letters & digits"
+                        strengthScore == 2 -> "Fair — add uppercase or a number"
+                        else -> "Strong password"
+                    }
+                    val strengthColor = when {
+                        strengthScore < 2 -> ErrorCrimson
+                        strengthScore == 2 -> WarningAmber
+                        else -> SuccessEmerald
+                    }
+
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        OutlinedTextField(
+                            value = fullName,
+                            onValueChange = {
+                                fullName = it
+                                nameError = null
+                                signUpSubmitError = null
+                            },
+                            label = { Text("Full Name") },
+                            placeholder = { Text("e.g., Kabir Singhania") },
+                            isError = nameError != null,
+                            supportingText = nameError?.let { err -> { Text(err) } },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                            colors = fieldColors,
+                            shape = RoundedCornerShape(13.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+
+                        OutlinedTextField(
+                            value = signUpEmail,
+                            onValueChange = {
+                                signUpEmail = it
+                                emailError = null
+                                signUpSubmitError = null
+                            },
+                            label = { Text("College Email") },
+                            placeholder = { Text("student@college.edu.in") },
+                            isError = emailError != null,
+                            supportingText = emailError?.let { err -> { Text(err) } },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Email,
+                                imeAction = ImeAction.Next,
+                            ),
+                            colors = fieldColors,
+                            shape = RoundedCornerShape(13.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+
+                        OutlinedTextField(
+                            value = signUpPassword,
+                            onValueChange = {
+                                signUpPassword = it
+                                passwordError = null
+                                signUpSubmitError = null
+                            },
+                            label = { Text("Password") },
+                            visualTransformation = if (signUpShowPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                            trailingIcon = {
+                                Text(
+                                    text = if (signUpShowPassword) "Hide" else "Show",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = GoldPrimary,
+                                    modifier = Modifier
+                                        .clickable { signUpShowPassword = !signUpShowPassword }
+                                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                                )
+                            },
+                            isError = passwordError != null,
+                            supportingText = passwordError?.let { err -> { Text(err) } },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Password,
+                                imeAction = ImeAction.Next,
+                            ),
+                            colors = fieldColors,
+                            shape = RoundedCornerShape(13.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+
+                        if (signUpPassword.isNotEmpty()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                LinearProgressIndicator(
+                                    progress = { (strengthScore / 3f).coerceIn(0.15f, 1f) },
+                                    color = strengthColor,
+                                    trackColor = FieldFill,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(4.5.dp)
+                                        .clip(RoundedCornerShape(50)),
+                                )
+                                Text(
+                                    text = strengthLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = strengthColor,
+                                )
+                            }
+                        }
+
+                        OutlinedTextField(
+                            value = rollNumber,
+                            onValueChange = { rollNumber = it },
+                            label = { Text("Roll Number / Student ID (optional)") },
+                            placeholder = { Text("e.g., 102403188") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(onDone = { submitSignUp() }),
+                            colors = fieldColors,
+                            shape = RoundedCornerShape(13.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+
+                        Text(
+                            text = "YOUR COLLEGE",
+                            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp),
+                            color = GoldPrimary,
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            store.authRepo.participatingColleges.forEach { college ->
+                                val chosen = college == selectedCollege
+                                Surface(
+                                    color = if (chosen) GoldPrimary else FieldFill,
+                                    shape = RoundedCornerShape(50),
+                                    border = BorderStroke(1.dp, if (chosen) GoldPrimary else FieldBorderMuted),
+                                    modifier = Modifier.clickable { selectedCollege = college },
+                                ) {
+                                    Text(
+                                        text = college,
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = if (chosen) FontWeight.Bold else FontWeight.Medium,
+                                            fontSize = 11.5.sp,
+                                        ),
+                                        color = if (chosen) Color(0xFF140D06) else TextPrimary,
+                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                                    )
+                                }
+                            }
+                        }
+
+                        Text(
+                            text = "SPORTS OF INTEREST",
+                            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp),
+                            color = SapphireAccent,
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            store.authRepo.sportsInterests.forEach { sport ->
+                                val chosen = sport in selectedSports
+                                Surface(
+                                    color = if (chosen) SapphireAccent else FieldFill,
+                                    shape = RoundedCornerShape(50),
+                                    border = BorderStroke(1.dp, if (chosen) SapphireAccent else FieldBorderMuted),
+                                    modifier = Modifier.clickable {
+                                        selectedSports = if (chosen && selectedSports.size > 1) {
+                                            selectedSports - sport
+                                        } else {
+                                            selectedSports + sport
+                                        }
+                                    },
+                                ) {
+                                    Text(
+                                        text = sport,
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = if (chosen) FontWeight.Bold else FontWeight.Medium,
+                                            fontSize = 11.5.sp,
+                                        ),
+                                        color = if (chosen) Color(0xFF07111E) else TextPrimary,
+                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                                    )
+                                }
+                            }
+                        }
+
+                        if (signUpSubmitError != null) {
+                            Surface(
+                                color = ErrorCrimson.copy(alpha = 0.14f),
+                                shape = RoundedCornerShape(11.dp),
+                                border = BorderStroke(1.dp, ErrorCrimson.copy(alpha = 0.55f)),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    text = signUpSubmitError.orEmpty(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = ErrorCrimson,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                )
+                            }
+                        }
+
+                        Button(
+                            onClick = { submitSignUp() },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = GoldPrimary,
+                                contentColor = Color(0xFF140D06),
+                            ),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp),
+                        ) {
+                            Text(
+                                text = "Create Pass & Enter (+100 Pts)",
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 14.5.sp,
+                                ),
+                            )
+                        }
+                    }
+                }
             }
 
             Spacer(Modifier.height(10.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                OutlinedButton(
-                    onClick = onDemoSignIn,
-                    border = BorderStroke(1.4.dp, previewTokens.secondary),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp),
-                ) {
-                    Text("Instant Demo Pass", style = MaterialTheme.typography.labelLarge, color = previewTokens.secondary)
-                }
-
-                OutlinedButton(
-                    onClick = onSignInClick,
-                    border = BorderStroke(1.2.dp, previewTokens.primary),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp),
-                ) {
-                    Text("Sign In", style = MaterialTheme.typography.labelLarge, color = previewTokens.primary)
-                }
-            }
-
-            Spacer(Modifier.height(8.dp))
-
-            TextButton(onClick = onExploreAsGuest) {
-                Text(
-                    text = "Jump Straight to Live Hub (Guest Mode) →",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = Color.White.copy(alpha = 0.85f),
-                    textAlign = TextAlign.Center,
-                )
-            }
-
-            Spacer(Modifier.height(4.dp))
             Text(
-                text = "Feb 19–21, 2027  •  TIET Patiala  •  ${getPlatform().name}",
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal),
-                color = tokens.onSurfaceMuted.copy(alpha = 0.7f),
+                text = "Feb 19–21, 2027  •  Ignite The Spirit  •  ${getPlatform().name}",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                color = TextMuted.copy(alpha = 0.65f),
+                textAlign = TextAlign.Center,
             )
-            }
-        }
-    }
-}
-
-/**
- * E1.4 — AADI Sign Up screen with inline validation, password strength meter, college list & sports chips.
- */
-@Composable
-fun AadiSignUpScreen(
-    store: UrjaAppStore,
-    onBack: () -> Unit,
-    onSwitchToSignIn: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val tokens = LocalEraTokens.current
-    var name by remember { mutableStateOf("") }
-    var email by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var showPassword by remember { mutableStateOf(false) }
-    var rollNumber by remember { mutableStateOf("") }
-    var selectedCollege by remember { mutableStateOf(store.authRepo.participatingColleges.first()) }
-    var selectedSports by remember { mutableStateOf(setOf("Cricket", "Kabaddi")) }
-
-    var nameError by remember { mutableStateOf<String?>(null) }
-    var emailError by remember { mutableStateOf<String?>(null) }
-    var passwordError by remember { mutableStateOf<String?>(null) }
-    var submitError by remember { mutableStateOf<String?>(null) }
-
-    val strengthScore = computePasswordStrength(password)
-    val strengthLabel = when {
-        password.isEmpty() -> ""
-        strengthScore < 2 -> "Weak — use 8+ chars with letters & digits"
-        strengthScore == 2 -> "Fair — add an uppercase letter or number"
-        else -> "Strong password"
-    }
-    val strengthColor = when {
-        strengthScore < 2 -> tokens.liveRed
-        strengthScore == 2 -> tokens.warning
-        else -> tokens.success
-    }
-
-    val fieldColors = OutlinedTextFieldDefaults.colors(
-        focusedBorderColor = tokens.primary,
-        unfocusedBorderColor = tokens.border,
-        focusedLabelColor = tokens.primary,
-        unfocusedLabelColor = tokens.onSurfaceMuted,
-        focusedTextColor = tokens.onBackground,
-        unfocusedTextColor = tokens.onBackground,
-        cursorColor = tokens.primary,
-    )
-
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(tokens.background)
-            .displayCutoutPadding()
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .imePadding(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        DetailTopBar(
-            title = "Create Athlete Pass",
-            subtitle = "CHAPTER I  •  AADI SIGN UP",
-            onBack = onBack,
-        )
-
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .widthIn(max = 540.dp)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            EraCard {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    OutlinedTextField(
-                        value = name,
-                        onValueChange = {
-                            name = it
-                            nameError = null
-                            submitError = null
-                        },
-                        label = { Text("Full Name") },
-                        placeholder = { Text("e.g., Kabir Singhania") },
-                        isError = nameError != null,
-                        supportingText = nameError?.let { err -> { Text(err) } },
-                        singleLine = true,
-                        colors = fieldColors,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-
-                    OutlinedTextField(
-                        value = email,
-                        onValueChange = {
-                            email = it
-                            emailError = null
-                            submitError = null
-                        },
-                        label = { Text("College Email") },
-                        placeholder = { Text("student@college.edu.in") },
-                        isError = emailError != null,
-                        supportingText = emailError?.let { err -> { Text(err) } },
-                        singleLine = true,
-                        colors = fieldColors,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-
-                    OutlinedTextField(
-                        value = password,
-                        onValueChange = {
-                            password = it
-                            passwordError = null
-                            submitError = null
-                        },
-                        label = { Text("Password") },
-                        visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-                        trailingIcon = {
-                            Text(
-                                text = if (showPassword) "Hide" else "Show",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = tokens.primary,
-                                modifier = Modifier
-                                    .clickable { showPassword = !showPassword }
-                                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                            )
-                        },
-                        isError = passwordError != null,
-                        supportingText = passwordError?.let { err -> { Text(err) } },
-                        singleLine = true,
-                        colors = fieldColors,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-
-                    if (password.isNotEmpty()) {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            LinearProgressIndicator(
-                                progress = { (strengthScore / 3f).coerceIn(0.15f, 1f) },
-                                color = strengthColor,
-                                trackColor = tokens.surfaceElevated,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(5.dp)
-                                    .clip(RoundedCornerShape(50)),
-                            )
-                            Text(
-                                text = strengthLabel,
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                                color = strengthColor,
-                            )
-                        }
-                    }
-
-                    OutlinedTextField(
-                        value = rollNumber,
-                        onValueChange = { rollNumber = it },
-                        label = { Text("Roll Number / Student ID (optional)") },
-                        placeholder = { Text("e.g., 102403188") },
-                        singleLine = true,
-                        colors = fieldColors,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-
-                    Text(
-                        text = "YOUR COLLEGE",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = tokens.primary,
-                    )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        store.authRepo.participatingColleges.forEach { college ->
-                            val chosen = college == selectedCollege
-                            Surface(
-                                color = if (chosen) tokens.primary else tokens.surfaceElevated,
-                                shape = RoundedCornerShape(50),
-                                border = BorderStroke(1.dp, if (chosen) tokens.primary else tokens.border),
-                                modifier = Modifier.clickable { selectedCollege = college },
-                            ) {
-                                Text(
-                                    text = college,
-                                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
-                                    color = if (chosen) tokens.onPrimary else tokens.onBackground,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                                )
-                            }
-                        }
-                    }
-
-                    Text(
-                        text = "SPORTS OF INTEREST (TAP TO TOGGLE)",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = tokens.primary,
-                    )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        store.authRepo.sportsInterests.forEach { sport ->
-                            val chosen = sport in selectedSports
-                            Surface(
-                                color = if (chosen) tokens.secondary else tokens.surfaceElevated,
-                                shape = RoundedCornerShape(50),
-                                border = BorderStroke(1.dp, if (chosen) tokens.secondary else tokens.border),
-                                modifier = Modifier.clickable {
-                                    selectedSports = if (chosen && selectedSports.size > 1) {
-                                        selectedSports - sport
-                                    } else {
-                                        selectedSports + sport
-                                    }
-                                },
-                            ) {
-                                Text(
-                                    text = sport,
-                                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
-                                    color = if (chosen) tokens.onPrimary else tokens.onBackground,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                                )
-                            }
-                        }
-                    }
-
-                    if (submitError != null) {
-                        Surface(
-                            color = tokens.liveRed.copy(alpha = 0.16f),
-                            shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, tokens.liveRed.copy(alpha = 0.6f)),
-                        ) {
-                            Text(
-                                text = submitError.orEmpty(),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = tokens.liveRed,
-                                modifier = Modifier.padding(10.dp),
-                            )
-                        }
-                    }
-
-                    Button(
-                        onClick = {
-                            var valid = true
-                            if (name.trim().length < 2) {
-                                nameError = "Enter your full name (at least 2 characters)."
-                                valid = false
-                            }
-                            if (!email.trim().contains("@") || !email.trim().contains(".")) {
-                                emailError = "Enter a valid college email address."
-                                valid = false
-                            }
-                            if (password.length < 6) {
-                                passwordError = "Password must be at least 6 characters."
-                                valid = false
-                            }
-                            if (valid) {
-                                store.signUp(
-                                    name = name,
-                                    email = email,
-                                    password = password,
-                                    college = selectedCollege,
-                                    rollNumber = rollNumber,
-                                    sports = selectedSports.toList(),
-                                ).onFailure { err ->
-                                    submitError = err.message ?: "Unable to register right now."
-                                }
-                            }
-                        },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = tokens.primary,
-                            contentColor = tokens.onPrimary,
-                        ),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp),
-                    ) {
-                        Text("Create Pass & Enter URJA 2027", style = MaterialTheme.typography.labelLarge)
-                    }
-
-                    TextButton(
-                        onClick = onSwitchToSignIn,
-                        modifier = Modifier.align(Alignment.CenterHorizontally),
-                    ) {
-                        Text("Already have an Athlete Pass? Sign In", color = tokens.primary)
-                    }
-                }
-            }
-            Spacer(Modifier.height(16.dp))
-        }
-    }
-}
-
-/**
- * E1.5 — AADI Sign In screen with show/hide password, wrong-credential persistence,
- * one-tap demo sign in, and forgot-password flow.
- */
-@Composable
-fun AadiSignInScreen(
-    store: UrjaAppStore,
-    onBack: () -> Unit,
-    onSwitchToSignUp: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val tokens = LocalEraTokens.current
-    var email by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var showPassword by remember { mutableStateOf(false) }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
-    var showForgotDialog by remember { mutableStateOf(false) }
-
-    val fieldColors = OutlinedTextFieldDefaults.colors(
-        focusedBorderColor = tokens.primary,
-        unfocusedBorderColor = tokens.border,
-        focusedLabelColor = tokens.primary,
-        unfocusedLabelColor = tokens.onSurfaceMuted,
-        focusedTextColor = tokens.onBackground,
-        unfocusedTextColor = tokens.onBackground,
-        cursorColor = tokens.primary,
-    )
-
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(tokens.background)
-            .displayCutoutPadding()
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .imePadding(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        DetailTopBar(
-            title = "Sign In",
-            subtitle = "CHAPTER I  •  AADI PORTAL",
-            onBack = onBack,
-        )
-
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .widthIn(max = 540.dp)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            EraCard {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Text(
-                        text = "Welcome back, Athlete",
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = tokens.onBackground,
-                    )
-                    Text(
-                        text = "Sign in to place predictions, verify live venue check-ins, and redeem URJA goodies.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = tokens.onSurfaceMuted,
-                    )
-
-                    OutlinedTextField(
-                        value = email,
-                        onValueChange = {
-                            email = it
-                            errorMessage = null
-                        },
-                        label = { Text("College Email") },
-                        placeholder = { Text("demo@urja2027.edu") },
-                        singleLine = true,
-                        colors = fieldColors,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-
-                    OutlinedTextField(
-                        value = password,
-                        onValueChange = {
-                            password = it
-                            errorMessage = null
-                        },
-                        label = { Text("Password") },
-                        visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-                        trailingIcon = {
-                            Text(
-                                text = if (showPassword) "Hide" else "Show",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = tokens.primary,
-                                modifier = Modifier
-                                    .clickable { showPassword = !showPassword }
-                                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                            )
-                        },
-                        singleLine = true,
-                        colors = fieldColors,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-
-                    Text(
-                        text = "Forgot password?",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = tokens.primary,
-                        modifier = Modifier
-                            .align(Alignment.End)
-                            .clickable { showForgotDialog = true },
-                    )
-
-                    if (errorMessage != null) {
-                        Surface(
-                            color = tokens.liveRed.copy(alpha = 0.16f),
-                            shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, tokens.liveRed.copy(alpha = 0.6f)),
-                        ) {
-                            Text(
-                                text = errorMessage.orEmpty(),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = tokens.liveRed,
-                                modifier = Modifier.padding(10.dp),
-                            )
-                        }
-                    }
-
-                    Button(
-                        onClick = {
-                            if (!email.contains("@")) {
-                                errorMessage = "Enter a valid email address."
-                            } else if (password.isEmpty()) {
-                                errorMessage = "Enter your password."
-                            } else {
-                                store.signIn(email, password).onFailure { err ->
-                                    errorMessage = err.message ?: "Invalid credentials."
-                                }
-                            }
-                        },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = tokens.primary,
-                            contentColor = tokens.onPrimary,
-                        ),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp),
-                    ) {
-                        Text("Sign In", style = MaterialTheme.typography.labelLarge)
-                    }
-
-                    OutlinedButton(
-                        onClick = { store.signInWithDemoAccount() },
-                        border = BorderStroke(1.2.dp, tokens.secondary),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp),
-                    ) {
-                        Text(
-                            text = "One-Tap Demo Account (Pitch Mode)",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = tokens.secondary,
-                        )
-                    }
-
-                    TextButton(
-                        onClick = onSwitchToSignUp,
-                        modifier = Modifier.align(Alignment.CenterHorizontally),
-                    ) {
-                        Text("New to URJA 2027? Create Athlete Pass", color = tokens.primary)
-                    }
-                }
-            }
         }
     }
 
     if (showForgotDialog) {
         AlertDialog(
             onDismissRequest = { showForgotDialog = false },
-            containerColor = tokens.surface,
-            titleContentColor = tokens.onBackground,
-            textContentColor = tokens.onSurfaceMuted,
+            containerColor = Color(0xFF15131E),
+            titleContentColor = TextPrimary,
+            textContentColor = TextMuted,
             title = { Text("Reset Password on URJA Portal") },
             text = {
                 Text(
-                    "Password resets are handled on the official URJA 2027 website (urja2027.campus.edu/reset). " +
-                        "For this pitch demo, you can also sign in immediately with demo@urja2027.edu / urja2027 or tap One-Tap Demo Account.",
+                    "Password resets are handled on the official URJA 2027 portal (urja2027.campus.edu/reset). " +
+                        "For instant access right now, sign in with demo@urja2027.edu / urja2027 or tap Demo Pass.",
                 )
             },
             confirmButton = {
                 TextButton(onClick = { showForgotDialog = false }) {
-                    Text("Got it", color = tokens.primary)
+                    Text("Got it", color = GoldPrimary)
                 }
             },
         )
+    }
+}
+
+/**
+ * Full obsidian emblem stage with the sculpted URJA'27 emblem at the top crest and the
+ * floating Login Card popped right beneath it (used for Welcome / post-sign-out / root auth).
+ */
+@Composable
+fun UrjaEmblemLoginCardStage(
+    store: UrjaAppStore,
+    initialMode: UrjaAuthCardMode = UrjaAuthCardMode.SIGN_IN,
+    onReplayIntro: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    val layout = LocalUrjaLayoutInfo.current
+    var cardVisible by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        cardVisible = true
+    }
+
+    val emblemHeight = (layout.screenHeight * 0.21f).coerceIn(112.dp, 178.dp)
+
+    Box(modifier = modifier.fillMaxSize()) {
+        UrjaObsidianEmblemBackdrop(reducedMotion = store.reducedMotionEnabled)
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .displayCutoutPadding()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(horizontal = layout.horizontalPadding, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Spacer(Modifier.height(6.dp))
+
+            Image(
+                painter = painterResource(Res.drawable.urja_logo_2027),
+                contentDescription = "URJA '27 — Ignite The Spirit",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .widthIn(max = 310.dp)
+                    .fillMaxWidth(0.74f)
+                    .height(emblemHeight),
+            )
+
+            Spacer(Modifier.height(10.dp))
+
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentAlignment = Alignment.Center,
+            ) {
+                UrjaLoginPopupCard(
+                    store = store,
+                    visible = cardVisible,
+                    initialMode = initialMode,
+                    reducedMotion = store.reducedMotionEnabled,
+                    showGuestOption = true,
+                    onDismiss = null,
+                    onReplayIntro = onReplayIntro,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Modal pop-up Login Card overlay rendered over the dimmed Hub/current screen whenever a Guest
+ * triggers an auth-gated action (Predict, Venue Check-In, Register, Redeem, or Profile Sign In).
+ */
+@Composable
+fun UrjaModalLoginCardOverlay(
+    store: UrjaAppStore,
+    initialMode: UrjaAuthCardMode = UrjaAuthCardMode.SIGN_IN,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val layout = LocalUrjaLayoutInfo.current
+    var cardVisible by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        cardVisible = true
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color(0xC805060A))
+            .clickable(
+                indication = null,
+                interactionSource = remember { MutableInteractionSource() },
+                onClick = onDismiss,
+            )
+            .displayCutoutPadding()
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .imePadding()
+            .padding(horizontal = layout.horizontalPadding, vertical = 16.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Image(
+                painter = painterResource(Res.drawable.urja_logo_2027),
+                contentDescription = "URJA '27 — Ignite The Spirit",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .widthIn(max = 220.dp)
+                    .fillMaxWidth(0.56f)
+                    .height(92.dp),
+            )
+
+            Spacer(Modifier.height(8.dp))
+
+            UrjaLoginPopupCard(
+                store = store,
+                visible = cardVisible,
+                initialMode = initialMode,
+                reducedMotion = store.reducedMotionEnabled,
+                showGuestOption = false,
+                onDismiss = onDismiss,
+                onReplayIntro = null,
+            )
+        }
     }
 }
 
