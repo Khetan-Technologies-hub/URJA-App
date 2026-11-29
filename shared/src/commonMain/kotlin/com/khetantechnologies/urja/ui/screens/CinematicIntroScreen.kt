@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -53,11 +52,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -67,7 +70,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.khetantechnologies.urja.NativeSplashVideoPlayer
@@ -79,33 +83,38 @@ import com.khetantechnologies.urja.ui.components.UrjaIcons
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.painterResource
 import urjaapp.shared.generated.resources.Res
-import urjaapp.shared.generated.resources.drone_world_01
-import urjaapp.shared.generated.resources.drone_world_02
-import urjaapp.shared.generated.resources.drone_world_03
-import urjaapp.shared.generated.resources.drone_world_04
-import urjaapp.shared.generated.resources.drone_world_05
-import urjaapp.shared.generated.resources.drone_world_06
+import urjaapp.shared.generated.resources.city_fpv_01
+import urjaapp.shared.generated.resources.city_fpv_02
+import urjaapp.shared.generated.resources.city_fpv_03
+import urjaapp.shared.generated.resources.city_fpv_04
+import urjaapp.shared.generated.resources.city_fpv_05
+import urjaapp.shared.generated.resources.city_fpv_06
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * Interactive Real-World Travelling Drone Experience for URJA 2027 ("From Villages to Smart Arenas").
+ * Interactive Real-World **City FPV Time-Evolution Experience** for URJA 2027.
  *
- * - Flies continuously at 60fps over a seamless 6-tile photorealistic Indian sports corridor:
- *   Village Akhada (Kushti & Kabaddi) -> Town Maidans (Hockey & Cricket) ->
- *   City Rooftops & Gullys (Futsal, Hoops, Street Cricket) ->
- *   Olympic Stadium (8-Lane Track, 4K Spider-Cam & Hawk-Eye AR) ->
- *   2027 Smart Arena (Smart-Glass Courts, Drone Cams & AI Biometrics) ->
- *   TIET Patiala Night Campus Finale.
- * - Full live interactivity: drag horizontally to steer & bank the flying drone, drag vertically
- *   or tap any stop on the Flight Radar to fly to any era, toggle FPV 3D vs Top-Down gimbal pitch,
- *   engage 2x Turbo boost, pause mid-air to inspect, or tap AR Sport-Tech Beacons / REC shutter
- *   to record sports-tech evolution cards and earn +40 URJA points.
- * - Includes 1-tap switch to Full Cinema Film mode (`urja_intro.mp4` with stereo drone audio)
- *   and honors Reduced Motion accessibility with a calm crest reveal.
+ * - Flies continuously FORWARD at 60fps straight down an aligned one-point-perspective Indian city
+ *   avenue (`TransformOrigin(0.50f, 0.48f)`) as architecture, lighting, sports, and sports-tech
+ *   transform across centuries in real time:
+ *   `3000 BCE · Ancient City Akhada` -> `1950–1983 · Heritage Town Maidan` ->
+ *   `2000–2015 · Metro City Streets` -> `2018–2024 · Olympic City Arena` ->
+ *   `2027 · Smart City Boulevard` -> `TIET Patiala Night Skyline Finale`.
+ * - Each next era physically erupts straight out of the avenue vanishing point while the current
+ *   city walls rush past the camera edges with glowing time-warp wavefronts & AR telemetry.
+ * - Full live interactivity:
+ *   - Drag LEFT / RIGHT to bank, roll & weave down the avenue in real FPV.
+ *   - Drag UP / DOWN to scrub TIME forward (`3000 BCE -> 2027`) or rewind through history.
+ *   - Tap any of the 5 Era Time-Jump chips to hyper-warp directly to that century.
+ *   - Toggle `WIDE` / `HYPER` FOV lens, `HOVER` / `FLY`, `1×` / `2× TURBO`, tap the AR Sports-Tech
+ *     target or `CAPTURE` shutter to record evolution cards & earn +40 URJA points.
+ *   - Switch 1-tap between `LIVE FPV` and full-audio `FILM REEL` (`urja_intro.mp4`), or enjoy
+ *     calm crest reveal under Reduced Motion.
  */
 @Composable
 fun CinematicIntroScreen(
@@ -122,15 +131,15 @@ fun CinematicIntroScreen(
     var skipVisible by remember { mutableStateOf(isReplayTour) }
     var completed by remember { mutableStateOf(false) }
 
-    // Interactive drone flight state
-    var flightProgress by remember { mutableFloatStateOf(0f) } // 0f = Village Akhada, 1f = Patiala Night Campus
+    // Interactive City FPV forward flight & time-evolution state
+    var timeProgress by remember { mutableFloatStateOf(0f) } // 0f = 3000 BCE, 1f = TIET Patiala Skyline
     var targetJumpProgress by remember { mutableStateOf<Float?>(null) }
     var isPaused by remember { mutableStateOf(false) }
     var turboBoost by remember { mutableStateOf(false) }
-    var topDownView by remember { mutableStateOf(false) }
+    var hyperFov by remember { mutableStateOf(false) }
     var isUserDragging by remember { mutableStateOf(false) }
     var userInteracted by remember { mutableStateOf(isReplayTour) }
-    var userSteer by remember { mutableFloatStateOf(0f) } // -1f..1f live left/right bank steering
+    var userSteer by remember { mutableFloatStateOf(0f) } // -1f..1f live left/right FPV bank & yaw
     var elapsedSec by remember { mutableFloatStateOf(0f) }
     var shutterFlash by remember { mutableFloatStateOf(0f) }
     var hintVisible by remember { mutableStateOf(true) }
@@ -159,13 +168,13 @@ fun CinematicIntroScreen(
         }
     }
 
-    // Unlock Skip/Enter button after 1s on cold launch
+    // Unlock Skip/Back button quickly on cold launch & fade gesture hint cleanly
     LaunchedEffect(Unit) {
         if (!isReplayTour) {
             delay(1_000L)
             skipVisible = true
         }
-        delay(4_200L)
+        delay(4_500L)
         hintVisible = false
     }
 
@@ -177,7 +186,7 @@ fun CinematicIntroScreen(
         }
     }
 
-    // Auto-dismiss inspected card after 3.4s while flying (stays open while paused!)
+    // Auto-dismiss recorded telemetry card after 3.4s while flying (stays open while hovering!)
     LaunchedEffect(inspectedMilestone, isPaused) {
         if (inspectedMilestone != null && !isPaused) {
             delay(3_400L)
@@ -185,7 +194,7 @@ fun CinematicIntroScreen(
         }
     }
 
-    // 60FPS VSync-driven continuous drone flight engine
+    // 60FPS VSync-driven continuous forward City FPV time-evolution engine
     LaunchedEffect(cinemaFilmMode, useCalmFallback) {
         if (useCalmFallback || cinemaFilmMode) return@LaunchedEffect
         var lastNanos = 0L
@@ -199,35 +208,33 @@ fun CinematicIntroScreen(
                 lastNanos = nowNanos
                 elapsedSec += dt
 
-                // Decay camera shutter flash smoothly
                 if (shutterFlash > 0f) {
                     shutterFlash = (shutterFlash - dt * 3.8f).coerceAtLeast(0f)
                 }
 
-                // Spring user steering stick smoothly back to center on release
+                // Spring FPV roll/steer stick smoothly back to level horizon on release
                 if (!isUserDragging && abs(userSteer) > 0.002f) {
                     userSteer *= (1f - (dt * 6.5f).coerceAtMost(0.9f))
                     if (abs(userSteer) < 0.005f) userSteer = 0f
                 }
 
-                // Handle smooth animated waypoint jump if user tapped a radar era stop
+                // Handle silky time-warp jump when user taps an era year button
                 val jumpTarget = targetJumpProgress
                 if (jumpTarget != null) {
-                    val diff = jumpTarget - flightProgress
-                    if (abs(diff) < 0.006f) {
-                        flightProgress = jumpTarget
+                    val diff = jumpTarget - timeProgress
+                    if (abs(diff) < 0.005f) {
+                        timeProgress = jumpTarget
                         targetJumpProgress = null
                     } else {
-                        flightProgress = (flightProgress + diff * (dt * 7.5f).coerceAtMost(0.45f)).coerceIn(0f, 1f)
+                        timeProgress = (timeProgress + diff * (dt * 8.0f).coerceAtMost(0.45f)).coerceIn(0f, 1f)
                     }
                 } else if (!isPaused && !isUserDragging) {
-                    val baseRate = if (turboBoost) 0.145f else 0.080f
-                    if (flightProgress < 1f) {
-                        flightProgress = (flightProgress + baseRate * dt).coerceAtMost(1f)
+                    val baseRate = if (turboBoost) 0.150f else 0.082f
+                    if (timeProgress < 1f) {
+                        timeProgress = (timeProgress + baseRate * dt).coerceAtMost(1f)
                         finaleHoldSec = 0f
                     } else {
                         finaleHoldSec += dt
-                        // Hands-free cold launch gently transitions into AADI Welcome after admiring the finale
                         if (!userInteracted && !isReplayTour && finaleHoldSec >= 2.8f) {
                             finishOnce()
                         }
@@ -237,31 +244,30 @@ fun CinematicIntroScreen(
         }
     }
 
-    val activeMilestone = remember(flightProgress) {
-        DroneJourneyCatalog.resolveActiveMilestone(flightProgress)
+    val activeMilestone = remember(timeProgress) {
+        DroneJourneyCatalog.resolveActiveMilestone(timeProgress)
+    }
+    val chronometerYear = remember(timeProgress) {
+        DroneJourneyCatalog.formatChronometerYear(timeProgress)
     }
     val accentColor = Color(activeMilestone.accentHex)
-    val inFinale = flightProgress >= 0.94f
+    val inFinale = timeProgress >= DroneJourneyCatalog.CITY_EVOLUTION_END
 
-    // Smooth camera gimbal tilt & zoom springs
-    val targetPitchX = when {
-        topDownView -> 2f
-        inFinale -> 0f
-        else -> 18f * (1f - ((flightProgress - 0.86f) / 0.10f).coerceIn(0f, 1f))
-    }
-    val animatedPitchX by animateFloatAsState(
-        targetValue = targetPitchX,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessLow),
-        label = "drone_pitch_x",
-    )
-    val animatedTurboScale by animateFloatAsState(
-        targetValue = if (turboBoost) 1.07f else 1.0f,
+    val animatedFovBoost by animateFloatAsState(
+        targetValue = if (hyperFov) 1.16f else 1.0f,
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
-        label = "drone_turbo_scale",
+        label = "city_fpv_fov",
+    )
+    val animatedTurboBoost by animateFloatAsState(
+        targetValue = if (turboBoost) 1.06f else 1.0f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
+        label = "city_fpv_turbo",
     )
 
-    val autoBankDeg = if (inFinale || isPaused) 0f else (sin(flightProgress * 15.5f) * 3.4f)
-    val effectiveRollDeg = autoBankDeg + userSteer * 10.5f
+    // Smooth forward City FPV banking weave + live user steering roll
+    val autoBankDeg = if (inFinale || isPaused) 0f else (sin(elapsedSec * 1.95f) * 3.8f)
+    val effectiveRollDeg = autoBankDeg + userSteer * (if (hyperFov) 13.5f else 10.5f)
+    val effectiveYawDeg = -userSteer * (if (hyperFov) 8.5f else 5.5f)
 
     Box(
         modifier = modifier
@@ -290,7 +296,7 @@ fun CinematicIntroScreen(
 
             else -> {
                 // =========================================================================
-                // LIVE 60FPS INTERACTIVE CONTINUOUS TRAVELLING REAL-WORLD DRONE CORRIDOR
+                // LIVE 60FPS FORWARD-FLYING ONE-POINT-PERSPECTIVE CITY FPV TIME-EVOLUTION
                 // =========================================================================
                 BoxWithConstraints(
                     modifier = Modifier.fillMaxSize(),
@@ -299,21 +305,45 @@ fun CinematicIntroScreen(
                     val viewportW = constraints.maxWidth.toFloat().coerceAtLeast(1f)
                     val viewportH = constraints.maxHeight.toFloat().coerceAtLeast(1f)
 
-                    // Generous overscan width so 3D pitch + ±11° roll + steering pan NEVER exposes dark edges!
-                    val worldWidthPx = maxOf(viewportW * 1.28f, viewportH * 0.78f)
-                    val tileHeightPx = worldWidthPx * (1024f / 720f)
-                    val totalWorldHeightPx = tileHeightPx * 6f
-                    val scrollableSpanPx = (totalWorldHeightPx - viewportH).coerceAtLeast(1f)
-                    // 0f = bottom (Village Akhada), 1f = top (TIET Patiala Night Campus)
-                    val worldScrollY = -(1f - flightProgress) * scrollableSpanPx
-                    val lateralPanPx = -userSteer * viewportW * 0.085f
-                    val baseTiltScale = if (topDownView) 1.02f else 1.12f
+                    val cityPlates = remember {
+                        listOf(
+                            Res.drawable.city_fpv_01,
+                            Res.drawable.city_fpv_02,
+                            Res.drawable.city_fpv_03,
+                            Res.drawable.city_fpv_04,
+                            Res.drawable.city_fpv_05,
+                            Res.drawable.city_fpv_06,
+                        )
+                    }
 
-                    // 1) Seamless 6-Tile Real-World Indian Sports Aerial Corridor with 3D Gimbal Camera
+                    // Resolve exact forward-zoom & vanishing-point time-morph state!
+                    val cityNorm = (timeProgress / DroneJourneyCatalog.CITY_EVOLUTION_END).coerceIn(0f, 1f)
+                    val segFloat = cityNorm * 5f
+                    val eraIdx = if (inFinale) 5 else segFloat.toInt().coerceIn(0, 4)
+                    val uInEra = if (inFinale) {
+                        ((timeProgress - DroneJourneyCatalog.CITY_EVOLUTION_END) /
+                            (1f - DroneJourneyCatalog.CITY_EVOLUTION_END)).coerceIn(0f, 1f)
+                    } else {
+                        (segFloat - eraIdx).coerceIn(0f, 1f)
+                    }
+
+                    // Vanishing-point radial emergence window during the last 32% of each city avenue!
+                    val morphStart = 0.68f
+                    val inMorph = !inFinale && uInEra >= morphStart
+                    val morphU = if (inMorph) ((uInEra - morphStart) / (1f - morphStart)).coerceIn(0f, 1f) else 0f
+                    val morphSmooth = morphU * morphU * (3f - 2f * morphU)
+                    val morphPeak = if (inMorph) sin(morphU * PI.toFloat()) else 0f
+
+                    val lensScale = animatedFovBoost * animatedTurboBoost
+                    val swayX = -userSteer * viewportW * 0.085f +
+                        (if (inFinale || isPaused) 0f else sin(elapsedSec * 1.7f) * viewportW * 0.014f)
+                    val swayY = if (inFinale || isPaused) 0f else cos(elapsedSec * 1.45f) * viewportH * 0.008f
+                    val vpOrigin = remember { TransformOrigin(0.50f, 0.48f) }
+
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .pointerInput(scrollableSpanPx, viewportW) {
+                            .pointerInput(viewportW, viewportH) {
                                 detectDragGestures(
                                     onDragStart = {
                                         isUserDragging = true
@@ -325,119 +355,141 @@ fun CinematicIntroScreen(
                                     onDragCancel = { isUserDragging = false },
                                     onDrag = { change, dragAmount ->
                                         change.consume()
-                                        // Drag left/right banks & steers the drone live
-                                        userSteer = (userSteer + dragAmount.x / (viewportW * 0.42f)).coerceIn(-1f, 1f)
-                                        // Drag down pulls terrain down (flies forward North!), drag up rewinds South
-                                        val deltaProgress = dragAmount.y / (scrollableSpanPx * 0.58f)
-                                        flightProgress = (flightProgress + deltaProgress).coerceIn(0f, 1f)
+                                        // Drag left/right banks & weaves down the evolving avenue!
+                                        userSteer = (userSteer + dragAmount.x / (viewportW * 0.40f)).coerceIn(-1f, 1f)
+                                        // Drag UP flies forward into the future; drag DOWN rewinds centuries!
+                                        val deltaTime = -dragAmount.y / (viewportH * 0.85f)
+                                        timeProgress = (timeProgress + deltaTime).coerceIn(0f, 1f)
                                     },
                                 )
                             },
                     ) {
-                        val worldWidthDp = with(density) { worldWidthPx.toDp() }
-                        val tileHeightDp = with(density) { tileHeightPx.toDp() }
-                        val centerOffsetX = ((viewportW - worldWidthPx) * 0.5f).roundToInt()
+                        if (!inFinale) {
+                            // LAYER A: Active City Avenue rushing forward past camera edges from (50%, 48%)!
+                            val curZoom = (1.14f + 0.62f * uInEra + 0.28f * morphU * morphU) * lensScale
+                            Image(
+                                painter = painterResource(cityPlates[eraIdx]),
+                                contentDescription = activeMilestone.locationTitle,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer {
+                                        transformOrigin = vpOrigin
+                                        scaleX = curZoom
+                                        scaleY = curZoom
+                                        translationX = swayX
+                                        translationY = swayY
+                                        rotationZ = effectiveRollDeg
+                                        rotationY = effectiveYawDeg
+                                        cameraDistance = 14f * density.density
+                                    },
+                            )
 
-                        Column(
-                            modifier = Modifier
-                                .width(worldWidthDp)
-                                .offset { IntOffset(centerOffsetX, 0) }
-                                .graphicsLayer {
-                                    translationX = lateralPanPx
-                                    translationY = worldScrollY
-                                    rotationX = animatedPitchX
-                                    rotationZ = effectiveRollDeg
-                                    scaleX = baseTiltScale * animatedTurboScale
-                                    scaleY = baseTiltScale * animatedTurboScale
-                                    cameraDistance = 14f * density.density
-                                },
-                        ) {
-                            // Top (destination) -> Bottom (start), exact 0px stitched pixel continuity!
-                            val tiles = remember {
-                                listOf(
-                                    Res.drawable.drone_world_01,
-                                    Res.drawable.drone_world_02,
-                                    Res.drawable.drone_world_03,
-                                    Res.drawable.drone_world_04,
-                                    Res.drawable.drone_world_05,
-                                    Res.drawable.drone_world_06,
-                                )
-                            }
-                            tiles.forEachIndexed { idx, res ->
+                            // LAYER B: Next Century erupting straight out of the avenue vanishing point!
+                            if (inMorph) {
+                                val nextIdx = (eraIdx + 1).coerceAtMost(5)
+                                val nextZoom = if (nextIdx < 5) {
+                                    (0.84f + 0.30f * morphSmooth) * lensScale
+                                } else {
+                                    1.26f - 0.12f * morphSmooth
+                                }
+                                val apertureShape = remember(morphSmooth) {
+                                    VanishingPointApertureShape(progress = morphSmooth)
+                                }
                                 Image(
-                                    painter = painterResource(res),
-                                    contentDescription = "Real-world aerial terrain segment ${idx + 1}",
-                                    contentScale = ContentScale.FillBounds,
+                                    painter = painterResource(cityPlates[nextIdx]),
+                                    contentDescription = "Emerging future city era",
+                                    contentScale = ContentScale.Crop,
                                     modifier = Modifier
-                                        .width(worldWidthDp)
-                                        .height(tileHeightDp),
+                                        .fillMaxSize()
+                                        .graphicsLayer {
+                                            transformOrigin = vpOrigin
+                                            scaleX = nextZoom
+                                            scaleY = nextZoom
+                                            translationX = swayX * (1f - 0.35f * morphSmooth)
+                                            translationY = swayY * (1f - 0.35f * morphSmooth)
+                                            rotationZ = effectiveRollDeg * (1f - 0.35f * morphSmooth)
+                                            rotationY = effectiveYawDeg * (1f - 0.35f * morphSmooth)
+                                            alpha = (morphSmooth * 1.15f).coerceIn(0f, 1f)
+                                            clip = morphSmooth < 0.96f
+                                            shape = apertureShape
+                                            cameraDistance = 14f * density.density
+                                        },
                                 )
                             }
+                        } else {
+                            // LAYER C: TIET Patiala Night Campus Skyline High-Altitude Finale!
+                            val finaleZoom = 1.18f - 0.14f * (1f - (1f - uInEra) * (1f - uInEra))
+                            Image(
+                                painter = painterResource(cityPlates[5]),
+                                contentDescription = "TIET Patiala URJA 2027 Night Skyline",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer {
+                                        transformOrigin = vpOrigin
+                                        scaleX = finaleZoom
+                                        scaleY = finaleZoom
+                                        translationX = swayX * 0.45f
+                                        rotationZ = userSteer * 4f
+                                    },
+                            )
                         }
 
-                        // 2) Multi-Layer 60FPS Living Atmospheric Parallax, AR Hawk-Eye, Biometrics & Reticle
-                        DroneAtmosphereAndArCanvas(
-                            flightProgress = flightProgress,
+                        // 2) Multi-Layer 60FPS City FPV Optical-Flow Streaks, Time-Warp Wavefront, AR Hawk-Eye & Reticle
+                        CityFpvAtmosphereAndArCanvas(
+                            eraIdx = eraIdx,
+                            uInEra = uInEra,
+                            morphProgress = morphSmooth,
+                            morphPeak = morphPeak,
                             elapsedSec = elapsedSec,
                             rollDeg = effectiveRollDeg,
-                            turboBoost = turboBoost,
+                            speedFactor = (if (turboBoost) 1.6f else 1.0f) * (if (hyperFov) 1.25f else 1.0f),
                             accentColor = accentColor,
                             shutterFlash = shutterFlash,
                             inFinale = inFinale,
                             modifier = Modifier.fillMaxSize(),
                         )
 
-                        // 3) Interactive 3D-Tracked AR Sport-Tech Target Beacons flying over real arenas!
-                        if (!inFinale) {
-                            DroneJourneyCatalog.scannableMilestones.forEach { milestone ->
-                                // Compute milestone screen Y as it travels smoothly through the camera viewport
-                                val distFromCamera = milestone.flightProgress - flightProgress
-                                val normScreenY = 0.48f - distFromCamera * 3.1f
-                                if (normScreenY in 0.20f..0.70f) {
-                                    val isRecorded = milestone.id in recordedIds
-                                    val isFocused = inspectedMilestone?.id == milestone.id
-                                    val alphaFactor = (1f - abs(normScreenY - 0.45f) / 0.28f).coerceIn(0.25f, 1f)
-                                    val bx = (viewportW * milestone.beaconAnchorX + lateralPanPx * 0.65f)
-                                        .coerceIn(viewportW * 0.16f, viewportW * 0.84f)
-                                    val by = viewportH * normScreenY
-
-                                    Box(
-                                        modifier = Modifier
-                                            .offset {
-                                                IntOffset(
-                                                    x = (bx - 96f * density.density).roundToInt(),
-                                                    y = (by - 24f * density.density).roundToInt(),
-                                                )
-                                            }
-                                            .graphicsLayer { alpha = alphaFactor },
-                                    ) {
-                                        InteractiveArBeaconPill(
-                                            milestone = milestone,
-                                            isRecorded = isRecorded,
-                                            isFocused = isFocused,
-                                            pulsePhase = elapsedSec,
-                                            onTap = { recordMilestone(milestone) },
-                                        )
-                                    }
-                                }
+                        // 3) Floating Center-Avenue Interactive AR Target Beacon (tap to capture sports-tech era!)
+                        if (!inFinale && activeMilestone.scannable && morphU < 0.72f) {
+                            val isRecorded = activeMilestone.id in recordedIds
+                            val isFocused = inspectedMilestone?.id == activeMilestone.id
+                            val beaconAlpha = (1f - ((morphU - 0.35f) / 0.37f).coerceIn(0f, 1f))
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.Center)
+                                    .padding(top = 64.dp)
+                                    .graphicsLayer {
+                                        translationX = swayX * 0.55f
+                                        alpha = beaconAlpha
+                                    },
+                            ) {
+                                InteractiveArBeaconPill(
+                                    milestone = activeMilestone,
+                                    isRecorded = isRecorded,
+                                    isFocused = isFocused,
+                                    pulsePhase = elapsedSec,
+                                    onTap = { recordMilestone(activeMilestone) },
+                                )
                             }
                         }
 
-                        // 4) High-Altitude TIET Patiala Night Campus Grand Finale Overlay
+                        // 4) High-Altitude TIET Patiala Night Skyline Grand Finale Overlay
                         AnimatedVisibility(
                             visible = inFinale,
                             enter = fadeIn(tween(420)),
                             exit = fadeOut(tween(220)),
                             modifier = Modifier.fillMaxSize(),
                         ) {
-                            DroneFinaleOverlay(
+                            CityFpvFinaleOverlay(
                                 recordedCount = recordedIds.size,
                                 totalScannable = DroneJourneyCatalog.scannableMilestones.size,
                                 aerialBonusClaimed = aerialBonusClaimed || recordedIds.size >= 3,
                                 elapsedSec = elapsedSec,
                                 onFlyAgain = {
                                     userInteracted = true
-                                    flightProgress = 0f
+                                    timeProgress = 0f
                                     finaleHoldSec = 0f
                                     isPaused = false
                                     inspectedMilestone = null
@@ -451,7 +503,7 @@ fun CinematicIntroScreen(
         }
 
         // =========================================================================
-        // TOP SAFE-MARGIN DRONE RECORDING HUD + FILM MODE / SKIP CONTROLS
+        // TOP SAFE-MARGIN CITY FPV TELEMETRY + ROLLING CHRONOMETER YEAR HUD
         // =========================================================================
         if (!useCalmFallback) {
             Column(
@@ -470,17 +522,16 @@ fun CinematicIntroScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    // Live Recording Status & Telemetry Pill
                     if (!cinemaFilmMode) {
-                        val altM = DroneJourneyCatalog.computeAltitudeMeters(flightProgress, topDownView)
-                        val spdKmh = DroneJourneyCatalog.computeSpeedKmh(flightProgress, isPaused, turboBoost)
+                        val altM = DroneJourneyCatalog.computeAltitudeMeters(timeProgress, hyperFov)
+                        val spdKmh = DroneJourneyCatalog.computeSpeedKmh(timeProgress, isPaused, turboBoost)
                         val heading = DroneJourneyCatalog.computeCompassHeading(userSteer)
                         val recBlink = ((elapsedSec * 2.6f).toInt() % 2) == 0
 
                         Surface(
                             color = Color(0xCC090C14),
                             shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f)),
+                            border = BorderStroke(1.dp, accentColor.copy(alpha = 0.48f)),
                         ) {
                             Column(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -496,11 +547,11 @@ fun CinematicIntroScreen(
                                             .background(if (recBlink && !isPaused) Color(0xFFFF3B3B) else Color(0xFF7A2222)),
                                     )
                                     Text(
-                                        text = "REC ${formatRecClock(elapsedSec)}  •  ${recordedIds.size}/${DroneJourneyCatalog.scannableMilestones.size}",
+                                        text = "CITY FPV ${formatRecClock(elapsedSec)}  •  ${recordedIds.size}/${DroneJourneyCatalog.scannableMilestones.size}",
                                         style = MaterialTheme.typography.labelSmall.copy(
                                             fontFamily = FontFamily.Monospace,
                                             fontWeight = FontWeight.Bold,
-                                            fontSize = 10.5.sp,
+                                            fontSize = 10.sp,
                                         ),
                                         color = Color(0xFFF6F9FF),
                                     )
@@ -516,7 +567,6 @@ fun CinematicIntroScreen(
                             }
                         }
                     } else {
-                        // Cinema Film Mode Sound Toggle
                         Surface(
                             color = Color(0xCC0D0E14),
                             shape = CircleShape,
@@ -532,7 +582,6 @@ fun CinematicIntroScreen(
                         }
                     }
 
-                    // Right Controls: Mode Switch (LIVE PILOT <-> FILM) + Skip / Enter
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -547,7 +596,7 @@ fun CinematicIntroScreen(
                             },
                         ) {
                             Text(
-                                text = if (!cinemaFilmMode) "FILM REEL" else "LIVE PILOT",
+                                text = if (!cinemaFilmMode) "FILM REEL" else "LIVE FPV",
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
@@ -593,7 +642,50 @@ fun CinematicIntroScreen(
                     }
                 }
 
-                // Subtle interactive steering hint during first 4 seconds
+                // Rolling Time-Evolution Chronometer Badge (`3000 BCE` -> `2027`) + Evolution Progress Rail
+                if (!cinemaFilmMode && !inFinale) {
+                    Spacer(Modifier.height(8.dp))
+                    Surface(
+                        color = Color(0xC8080C16),
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.2.dp, accentColor.copy(alpha = 0.78f)),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(
+                                text = chronometerYear,
+                                style = MaterialTheme.typography.headlineMedium.copy(
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Black,
+                                    fontSize = 24.sp,
+                                    letterSpacing = 1.4.sp,
+                                ),
+                                color = Color(0xFFFFF8E8),
+                            )
+                            Spacer(Modifier.height(3.dp))
+                            // Slim glowing time-evolution progress rail
+                            Box(
+                                modifier = Modifier
+                                    .width(146.dp)
+                                    .height(3.5.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(Color.White.copy(alpha = 0.20f)),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth((timeProgress / DroneJourneyCatalog.CITY_EVOLUTION_END).coerceIn(0.03f, 1f))
+                                        .height(3.5.dp)
+                                        .clip(RoundedCornerShape(50))
+                                        .background(accentColor),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Subtle interactive gesture cue during first 4.5 seconds
                 AnimatedVisibility(
                     visible = !cinemaFilmMode && hintVisible && !inFinale,
                     enter = fadeIn(tween(300)),
@@ -603,16 +695,16 @@ fun CinematicIntroScreen(
                         color = Color(0xB8090C14),
                         shape = RoundedCornerShape(50),
                         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
-                        modifier = Modifier.padding(top = 8.dp),
+                        modifier = Modifier.padding(top = 6.dp),
                     ) {
                         Text(
-                            text = "DRAG TO STEER DRONE  •  TAP AR BEACONS TO RECORD",
+                            text = "SWIPE UP/DOWN TO SCRUB TIME  •  LEFT/RIGHT TO BANK FPV",
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontFamily = FontFamily.Monospace,
-                                fontSize = 9.5.sp,
+                                fontSize = 9.sp,
                             ),
                             color = Color(0xFFEAF4FF),
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 4.dp),
                         )
                     }
                 }
@@ -620,7 +712,7 @@ fun CinematicIntroScreen(
         }
 
         // =========================================================================
-        // BOTTOM SAFE-MARGIN INTERACTIVE PILOT COCKPIT & EVOLUTION TELEMETRY CARD
+        // BOTTOM SAFE-MARGIN CITY FPV PILOT COCKPIT & TIME-EVOLUTION CONTROLS
         // =========================================================================
         if (!useCalmFallback && !cinemaFilmMode && !inFinale) {
             Column(
@@ -629,7 +721,7 @@ fun CinematicIntroScreen(
                     .fillMaxWidth()
                     .background(
                         Brush.verticalGradient(
-                            listOf(Color.Transparent, Color(0xC006080F), Color(0xEB05070D)),
+                            listOf(Color.Transparent, Color(0xC406080F), Color(0xEE05070D)),
                         ),
                     )
                     .navigationBarsPadding()
@@ -637,7 +729,7 @@ fun CinematicIntroScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                // Interactive Recorded Evolution Telemetry Pop-up Card (when user scans/records an era!)
+                // Recorded Evolution Telemetry Pop-up Card
                 AnimatedVisibility(
                     visible = inspectedMilestone != null,
                     enter = fadeIn(tween(200)) + slideInVertically { it / 3 },
@@ -654,7 +746,7 @@ fun CinematicIntroScreen(
                     }
                 }
 
-                // Live Location & Sports-Tech Evolution Strip (always tells you what the drone is recording!)
+                // Live City Era & Sports-Tech Evolution Strip
                 Surface(
                     color = Color(0xCC0A0E18),
                     shape = RoundedCornerShape(16.dp),
@@ -712,7 +804,7 @@ fun CinematicIntroScreen(
                     }
                 }
 
-                // 5-Stop Interactive Evolution Flight Radar (tap any location to fly directly there!)
+                // 5-Century Interactive Time-Jump Dock (tap any era year to warp straight there!)
                 Row(
                     modifier = Modifier
                         .widthIn(max = 580.dp)
@@ -747,14 +839,14 @@ fun CinematicIntroScreen(
                                 },
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
+                                modifier = Modifier.padding(horizontal = 3.dp, vertical = 6.dp),
                                 horizontalArrangement = Arrangement.Center,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 if (isDone) {
                                     Box(
                                         modifier = Modifier
-                                            .size(6.dp)
+                                            .size(5.5.dp)
                                             .clip(CircleShape)
                                             .background(Color(0xFF4ADE80)),
                                     )
@@ -763,7 +855,7 @@ fun CinematicIntroScreen(
                                 Text(
                                     text = stop.shortLabel,
                                     style = MaterialTheme.typography.labelSmall.copy(
-                                        fontSize = 10.sp,
+                                        fontSize = 9.5.sp,
                                         fontWeight = if (isCurrent) FontWeight.ExtraBold else FontWeight.SemiBold,
                                     ),
                                     color = if (isCurrent) Color.White else Color(0xFFCBD8E6),
@@ -775,7 +867,7 @@ fun CinematicIntroScreen(
                     }
                 }
 
-                // Compact Tactile Drone Pilot Deck: FPV/TOP • PAUSE/FLY • 1x/2x TURBO • ● RECORD
+                // Compact Tactile City FPV Pilot Deck: WIDE/HYPER • HOVER/FLY • 1x/2x TURBO • ● CAPTURE
                 Row(
                     modifier = Modifier
                         .widthIn(max = 580.dp)
@@ -784,17 +876,17 @@ fun CinematicIntroScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     PilotToggleChip(
-                        label = if (topDownView) "TOP MAP" else "FPV 3D",
-                        highlighted = !topDownView,
+                        label = if (hyperFov) "HYPER FOV" else "WIDE FPV",
+                        highlighted = hyperFov,
                         accent = Color(0xFF38D4FF),
                         modifier = Modifier.weight(1f),
                         onClick = {
                             userInteracted = true
-                            topDownView = !topDownView
+                            hyperFov = !hyperFov
                         },
                     )
                     PilotToggleChip(
-                        label = if (isPaused) "RESUME" else "HOVER",
+                        label = if (isPaused) "FLY" else "HOVER",
                         highlighted = isPaused,
                         accent = Color(0xFFF6C85F),
                         modifier = Modifier.weight(1f),
@@ -804,7 +896,7 @@ fun CinematicIntroScreen(
                         },
                     )
                     PilotToggleChip(
-                        label = if (turboBoost) "2× TURBO" else "1× FLY",
+                        label = if (turboBoost) "2× WARP" else "1× TIME",
                         highlighted = turboBoost,
                         accent = Color(0xFFFF8A1F),
                         modifier = Modifier.weight(1f),
@@ -814,7 +906,6 @@ fun CinematicIntroScreen(
                             if (turboBoost) isPaused = false
                         },
                     )
-                    // Red Glowing Drone REC Shutter Button
                     Surface(
                         color = Color(0xFFE52E3D),
                         shape = RoundedCornerShape(12.dp),
@@ -860,6 +951,29 @@ fun CinematicIntroScreen(
     }
 }
 
+/**
+ * Circular radial aperture expanding directly out of the City FPV avenue vanishing point `(50% X, 48% Y)`
+ * so the next historical era literally materializes down the horizon and sweeps outward over the old city walls!
+ */
+private class VanishingPointApertureShape(
+    private val progress: Float,
+) : Shape {
+    override fun createOutline(
+        size: Size,
+        layoutDirection: LayoutDirection,
+        density: Density,
+    ): Outline {
+        val cx = size.width * 0.50f
+        val cy = size.height * 0.48f
+        val maxR = hypot(size.width, size.height) * 0.68f
+        val r = (maxR * (0.06f + 1.04f * progress.coerceIn(0f, 1f))).coerceAtLeast(8f)
+        val path = Path().apply {
+            addOval(Rect(cx - r, cy - r, cx + r, cy + r))
+        }
+        return Outline.Generic(path)
+    }
+}
+
 @Composable
 private fun PilotToggleChip(
     label: String,
@@ -880,7 +994,7 @@ private fun PilotToggleChip(
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall.copy(
-                fontSize = 10.5.sp,
+                fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
             ),
             color = if (highlighted) Color.White else Color(0xFFD1DDEA),
@@ -888,7 +1002,7 @@ private fun PilotToggleChip(
             maxLines = 1,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = 9.dp),
+                .padding(horizontal = 5.dp, vertical = 9.dp),
         )
     }
 }
@@ -902,13 +1016,13 @@ private fun InteractiveArBeaconPill(
     onTap: () -> Unit,
 ) {
     val accent = if (isRecorded) Color(0xFF4ADE80) else Color(milestone.accentHex)
-    val pulse = 0.94f + 0.08f * sin(pulsePhase * 5.2f)
+    val pulse = 0.95f + 0.07f * sin(pulsePhase * 5.2f)
     Surface(
         color = Color(0xD9070B14),
         shape = RoundedCornerShape(50),
         border = BorderStroke(if (isFocused) 2.dp else 1.4.dp, accent),
         modifier = Modifier
-            .widthIn(min = 165.dp, max = 210.dp)
+            .widthIn(min = 172.dp, max = 224.dp)
             .graphicsLayer {
                 scaleX = if (isRecorded) 1f else pulse
                 scaleY = if (isRecorded) 1f else pulse
@@ -936,7 +1050,7 @@ private fun InteractiveArBeaconPill(
             }
             Column {
                 Text(
-                    text = if (isRecorded) "RECORDED ✓" else "TAP TO SCAN",
+                    text = if (isRecorded) "ERA CAPTURED ✓" else "TAP TO RECORD ERA",
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontFamily = FontFamily.Monospace,
                         fontSize = 8.5.sp,
@@ -1024,11 +1138,14 @@ private fun RecordedEvolutionCard(
 }
 
 @Composable
-private fun DroneAtmosphereAndArCanvas(
-    flightProgress: Float,
+private fun CityFpvAtmosphereAndArCanvas(
+    eraIdx: Int,
+    uInEra: Float,
+    morphProgress: Float,
+    morphPeak: Float,
     elapsedSec: Float,
     rollDeg: Float,
-    turboBoost: Boolean,
+    speedFactor: Float,
     accentColor: Color,
     shutterFlash: Float,
     inFinale: Boolean,
@@ -1037,127 +1154,117 @@ private fun DroneAtmosphereAndArCanvas(
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
-        val cx = w * 0.5f
-        val cy = h * 0.46f
+        val vpX = w * 0.50f
+        val vpY = h * 0.48f
+        val maxDiag = hypot(w, h) * 0.68f
 
-        // 1) Faster-parallax drifting aerial mist / cloud wisps for genuine 3D altitude sensation
-        val mistTint = when {
-            flightProgress < 0.35f -> Color(0xFFFFD892)
-            flightProgress < 0.55f -> Color(0xFFFFB27A)
-            flightProgress < 0.85f -> Color(0xFF72D8FF)
-            else -> Color(0xFF4EA8FF)
-        }
-        for (i in 0 until 5) {
-            val seed = i * 1.37f
-            val py = ((flightProgress * 3.8f + i * 0.21f + elapsedSec * 0.03f) % 1.2f) * h - h * 0.1f
-            val px = w * (0.18f + 0.64f * (0.5f + 0.5f * sin(seed + elapsedSec * 0.18f)))
-            val rx = w * (0.28f + (i % 3) * 0.08f)
-            drawOval(
-                brush = Brush.radialGradient(
-                    colors = listOf(mistTint.copy(alpha = 0.11f), Color.Transparent),
-                    center = Offset(px, py),
-                    radius = rx,
-                ),
-                topLeft = Offset(px - rx, py - rx * 0.42f),
-                size = Size(rx * 2f, rx * 0.84f),
-            )
-        }
-
-        // 2) Kinetic airflow speed streaks during 2x Turbo boost
-        if (turboBoost && !inFinale) {
-            for (i in 0 until 18) {
-                val angle = (i / 18f) * 2f * PI.toFloat()
-                val phase = (elapsedSec * 2.4f + i * 0.27f) % 1f
-                val r0 = w * (0.26f + phase * 0.34f)
-                val r1 = r0 + w * 0.14f
+        // 1) Continuous Forward Radial Speed-Streaks radiating from the City FPV vanishing point!
+        if (!inFinale) {
+            val streakCount = if (speedFactor > 1.3f) 24 else 14
+            for (i in 0 until streakCount) {
+                val angle = (i / streakCount.toFloat()) * 2f * PI.toFloat() + (eraIdx * 0.19f)
+                val phase = (elapsedSec * (1.15f * speedFactor) + i * 0.31f) % 1f
+                val r0 = maxDiag * (0.24f + phase * 0.46f)
+                val len = maxDiag * (0.08f + 0.14f * morphPeak + 0.06f * (speedFactor - 1f))
+                val r1 = r0 + len
+                val alpha = ((1f - phase) * (0.14f + 0.24f * morphPeak + 0.16f * (speedFactor - 1f).coerceAtLeast(0f)))
+                    .coerceIn(0f, 0.55f)
                 drawLine(
-                    color = accentColor.copy(alpha = (1f - phase) * 0.36f),
-                    start = Offset(cx + cos(angle) * r0, cy + sin(angle) * r0 * 1.25f),
-                    end = Offset(cx + cos(angle) * r1, cy + sin(angle) * r1 * 1.25f),
-                    strokeWidth = 2.4f,
+                    color = accentColor.copy(alpha = alpha),
+                    start = Offset(vpX + cos(angle) * r0, vpY + sin(angle) * r0),
+                    end = Offset(vpX + cos(angle) * r1, vpY + sin(angle) * r1),
+                    strokeWidth = 2.0f + 1.5f * morphPeak,
                     cap = StrokeCap.Round,
                 )
             }
         }
 
-        // 3) Live Olympic Stadium Broadcast AR: Crowd Camera Flashes + Animated Hawk-Eye Cyan Arc!
-        if (flightProgress in 0.54f..0.77f) {
-            val env = (1f - abs(flightProgress - 0.66f) / 0.12f).coerceIn(0f, 1f)
-            // Sparkling crowd camera flashes
-            for (i in 0 until 14) {
-                val ph = sin(elapsedSec * 14f + i * 2.9f)
-                if (ph > 0.78f) {
-                    val fx = w * (0.08f + ((i * 73) % 84) / 100f)
-                    val fy = h * (0.26f + ((i * 41) % 38) / 100f)
-                    drawCircle(
-                        color = Color.White.copy(alpha = 0.72f * env),
-                        radius = 4.5f,
-                        center = Offset(fx, fy),
-                    )
-                }
-            }
-            // Parabolic Hawk-Eye laser arc sweeping across the floodlit stadium pitch
-            val sweep = (elapsedSec * 0.65f) % 1f
+        // 2) Luminous Advancing Time-Evolution Wavefront Ring right along the expanding radial morph edge!
+        if (morphPeak > 0.02f && !inFinale) {
+            val waveR = maxDiag * (0.06f + 1.04f * morphProgress)
+            val waveTint = if (eraIdx < 2) Color(0xFFFFD88A) else Color(0xFF5AE8FF)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    0.78f to Color.Transparent,
+                    0.92f to waveTint.copy(alpha = 0.34f * morphPeak),
+                    1.00f to Color.Transparent,
+                    center = Offset(vpX, vpY),
+                    radius = (waveR + 44f).coerceAtLeast(24f),
+                ),
+                radius = (waveR + 44f).coerceAtLeast(24f),
+                center = Offset(vpX, vpY),
+            )
+            drawCircle(
+                color = waveTint.copy(alpha = 0.52f * morphPeak),
+                radius = waveR.coerceAtLeast(8f),
+                center = Offset(vpX, vpY),
+                style = Stroke(width = 4.5f * morphPeak),
+            )
+        }
+
+        // 3) Live Olympic City Arena Broadcast AR: Animated Cyan Hawk-Eye Arc across the 8-Lane Track!
+        if (eraIdx == 3 && !inFinale) {
+            val env = (1f - abs(uInEra - 0.45f) / 0.45f).coerceIn(0.25f, 1f)
+            val sweep = (elapsedSec * 0.72f) % 1f
             val path = Path()
-            val steps = 24
-            var tip = Offset(w * 0.18f, h * 0.56f)
+            val steps = 22
+            var tip = Offset(w * 0.18f, h * 0.66f)
             for (k in 0..steps) {
                 val s = (k / steps.toFloat()) * sweep.coerceAtLeast(0.08f)
-                val px = w * (0.16f + 0.68f * s)
-                val py = h * (0.56f - 0.15f * sin(s * PI.toFloat()))
+                val px = w * (0.18f + 0.64f * s)
+                val py = h * (0.68f - 0.14f * sin(s * PI.toFloat()))
                 if (k == 0) path.moveTo(px, py) else path.lineTo(px, py)
                 tip = Offset(px, py)
             }
-            drawPath(path, color = Color(0xFF00E5FF).copy(alpha = 0.72f * env), style = Stroke(width = 7f, cap = StrokeCap.Round))
-            drawPath(path, color = Color.White.copy(alpha = 0.88f * env), style = Stroke(width = 2.5f, cap = StrokeCap.Round))
-            drawCircle(Color(0xFF00E5FF).copy(alpha = 0.32f * env), radius = 18f, center = tip)
-            drawCircle(Color(0xFFFFD54F).copy(alpha = 0.95f * env), radius = 6f, center = tip)
+            drawPath(path, color = Color(0xFF00E5FF).copy(alpha = 0.74f * env), style = Stroke(width = 6.5f, cap = StrokeCap.Round))
+            drawPath(path, color = Color.White.copy(alpha = 0.90f * env), style = Stroke(width = 2.4f, cap = StrokeCap.Round))
+            drawCircle(Color(0xFF00E5FF).copy(alpha = 0.32f * env), radius = 16f, center = tip)
+            drawCircle(Color(0xFFFFD54F).copy(alpha = 0.95f * env), radius = 5.5f, center = tip)
         }
 
-        // 4) Live 2027 Smart Arena AR: Pulsing Biometric Radar Rings & Autonomous Drone Blips!
-        if (flightProgress in 0.76f..0.93f) {
-            val env = (1f - abs(flightProgress - 0.85f) / 0.10f).coerceIn(0f, 1f)
-            val pulse = (elapsedSec * 0.9f) % 1f
-            val ringCenter = Offset(w * 0.62f, h * 0.56f)
+        // 4) Live 2027 Smart City AR: Pulsing Biometric Radar Rings over the Smart-Glass Boulevard!
+        if (eraIdx == 4 && !inFinale) {
+            val pulse = (elapsedSec * 0.95f) % 1f
+            val ringCenter = Offset(w * 0.50f, h * 0.68f)
             drawOval(
-                color = Color(0xFF00E5FF).copy(alpha = (1f - pulse) * 0.75f * env),
-                topLeft = Offset(ringCenter.x - (34f + pulse * 66f), ringCenter.y - (16f + pulse * 30f)),
-                size = Size((34f + pulse * 66f) * 2f, (16f + pulse * 30f) * 2f),
+                color = Color(0xFF00E5FF).copy(alpha = (1f - pulse) * 0.72f),
+                topLeft = Offset(ringCenter.x - (38f + pulse * 72f), ringCenter.y - (16f + pulse * 30f)),
+                size = Size((38f + pulse * 72f) * 2f, (16f + pulse * 30f) * 2f),
                 style = Stroke(width = 2.6f),
             )
             drawOval(
-                color = Color(0xFFFF9A2A).copy(alpha = 0.65f * env),
-                topLeft = Offset(ringCenter.x - 28f, ringCenter.y - 13f),
-                size = Size(56f, 26f),
+                color = Color(0xFFFF9A2A).copy(alpha = 0.64f),
+                topLeft = Offset(ringCenter.x - 32f, ringCenter.y - 13f),
+                size = Size(64f, 26f),
                 style = Stroke(width = 2f),
             )
         }
 
-        // 5) Banking Artificial Horizon Crosshair & Viewfinder Framing Brackets
+        // 5) FPV Banking Artificial Horizon Reticle centered directly on the Avenue Vanishing Point
         if (!inFinale) {
             val rad = rollDeg * PI.toFloat() / 180f
             val rc = cos(rad)
             val rs = sin(rad)
-            val innerR = 36f
-            val outerR = 62f
+            val innerR = 34f
+            val outerR = 58f
             for (side in listOf(-1f, 1f)) {
                 drawLine(
-                    color = Color.White.copy(alpha = 0.42f),
-                    start = Offset(cx + side * innerR * rc, cy + side * innerR * rs),
-                    end = Offset(cx + side * outerR * rc, cy + side * outerR * rs),
+                    color = Color.White.copy(alpha = 0.44f),
+                    start = Offset(vpX + side * innerR * rc, vpY + side * innerR * rs),
+                    end = Offset(vpX + side * outerR * rc, vpY + side * outerR * rs),
                     strokeWidth = 2.2f,
                     cap = StrokeCap.Round,
                 )
             }
             drawCircle(
-                color = accentColor.copy(alpha = 0.58f),
+                color = accentColor.copy(alpha = 0.62f),
                 radius = 4.5f,
-                center = Offset(cx, cy),
+                center = Offset(vpX, vpY),
                 style = Stroke(width = 2f),
             )
         }
 
-        // 6) Crisp Camera Shutter Flash on Milestone Capture
+        // 6) Crisp Camera Shutter Flash on Era Capture
         if (shutterFlash > 0.01f) {
             drawRect(color = Color.White.copy(alpha = shutterFlash * 0.45f))
         }
@@ -1165,7 +1272,7 @@ private fun DroneAtmosphereAndArCanvas(
 }
 
 @Composable
-private fun DroneFinaleOverlay(
+private fun CityFpvFinaleOverlay(
     recordedCount: Int,
     totalScannable: Int,
     aerialBonusClaimed: Boolean,
@@ -1179,13 +1286,12 @@ private fun DroneFinaleOverlay(
             .background(
                 Brush.verticalGradient(
                     0f to Color(0xB8060812),
-                    0.46f to Color(0x55060812),
-                    0.75f to Color(0x22060812),
-                    1f to Color(0xD905070E),
+                    0.46f to Color(0x52060812),
+                    0.75f to Color(0x20060812),
+                    1f to Color(0xDC05070E),
                 ),
             ),
     ) {
-        // Upper starry-sky crest + title (leaves the glowing TIET Patiala stadium cleanly visible below!)
         Column(
             modifier = Modifier
                 .align(Alignment.TopCenter)
@@ -1213,7 +1319,7 @@ private fun DroneFinaleOverlay(
                 textAlign = TextAlign.Center,
             )
             Text(
-                text = "FROM VILLAGES TO SMART ARENAS",
+                text = "CITY FPV  •  EVOLUTION OF SPORTS",
                 style = MaterialTheme.typography.labelLarge.copy(
                     fontFamily = FontFamily.Monospace,
                     letterSpacing = 1.6.sp,
@@ -1231,7 +1337,6 @@ private fun DroneFinaleOverlay(
             )
         }
 
-        // Bottom Finale Launch Controls
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -1249,9 +1354,9 @@ private fun DroneFinaleOverlay(
             ) {
                 Text(
                     text = if (aerialBonusClaimed) {
-                        "AERIAL SCOUT UNLOCKED  •  +$DRONE_SCOUT_BONUS_POINTS URJA PTS ✓"
+                        "CITY FPV SCOUT UNLOCKED  •  +$DRONE_SCOUT_BONUS_POINTS URJA PTS ✓"
                     } else {
-                        "RECORDED $recordedCount/$totalScannable ERAS  •  FLY AGAIN TO SCAN ALL 5"
+                        "CAPTURED $recordedCount/$totalScannable ERAS  •  FLY AGAIN TO SCAN ALL 5"
                     },
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontFamily = FontFamily.Monospace,
@@ -1344,7 +1449,7 @@ private fun CalmCrestFallbackView() {
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "From Villages to Smart Arenas\nAADI  •  VIRASAT  •  UDAAN  •  VIJAY",
+                text = "City FPV • Evolution of Sports\nAADI  •  VIRASAT  •  UDAAN  •  VIJAY",
                 style = MaterialTheme.typography.bodyLarge,
                 color = Color(0xFF00E5FF),
                 textAlign = TextAlign.Center,
