@@ -1,0 +1,82 @@
+name: Feature or ticket
+description: A piece of the app with acceptance criteria. Check docs/BACKLOG.md for an existing ticket before opening a new one.
+title: "[Era] Short imperative title"
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        One ticket = one PR. Titles follow `[<Era>] <imperative title>`, for example `[UDAAN] Schedule with day tabs and sport filters`.
+        Use `[Core]` for work that spans eras and `[QA]` for release work.
+        If this ticket comes from the backlog, its ID (E3.2 …) is listed in docs/BACKLOG.md.
+  - type: input
+    id: summary
+    attributes:
+      label: Summary
+      description: What this builds, in one or two sentences.
+    validations:
+      required: true
+  - type: input
+    id: backlog-id
+    attributes:
+      label: Backlog ID
+      description: Optional. For example E3.2 if this ticket comes from docs/BACKLOG.md.
+      placeholder: "E3.2"
+  - type: dropdown
+    id: era
+    attributes:
+      label: Era
+      options:
+        - AADI — The Origin
+        - VIRASAT — The Legacy
+        - UDAAN — The Transformation
+        - VIJAY — The Future
+        - Core — spans eras
+        - QA — release work
+    validations:
+      required: true
+  - type: input
+    id: part-of
+    attributes:
+      label: Part of
+      description: The epic issue number, if any.
+      placeholder: "#12"
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope
+      description: What is in this ticket.
+    validations:
+      required: true
+  - type: textarea
+    id: criteria
+    attributes:
+      label: Acceptance criteria
+      description: One checklist item per line.
+      value: |
+        - [ ] 
+    validations:
+      required: true
+  - type: textarea
+    id: out-of-scope
+    attributes:
+      label: Out of scope
+      description: What belongs in a separate ticket.
+  - type: input
+    id: depends-on
+    attributes:
+      label: Depends on
+      description: Issue numbers this is blocked by, or "none".
+      placeholder: "none"
+  - type: checkboxes
+    id: platforms
+    attributes:
+      label: Platforms
+      options:
+        - label: Android
+        - label: iOS
+  - type: textarea
+    id: notes
+    attributes:
+      label: Design notes and assets
+      description: Links to designs, fonts, icons or data the work depends on.

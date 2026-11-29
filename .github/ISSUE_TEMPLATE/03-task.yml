@@ -1,0 +1,43 @@
+name: Task, design or content
+description: "Work with no feature behaviour: tooling, assets, copy, sample data, research."
+title: "[Core] Short imperative title"
+labels: ["task"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this for chores, design assets, content and time-boxed research. Add the `design`, `content` or `spike` label if it fits.
+  - type: input
+    id: summary
+    attributes:
+      label: Summary
+      description: What needs doing, in one or two sentences.
+    validations:
+      required: true
+  - type: input
+    id: backlog-id
+    attributes:
+      label: Backlog ID
+      description: Optional. For example E0.9 if this task comes from docs/BACKLOG.md.
+      placeholder: "E0.9"
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      description: One checklist item per line.
+      value: |
+        - [ ] 
+    validations:
+      required: true
+  - type: input
+    id: depends-on
+    attributes:
+      label: Depends on
+      description: Issue numbers this is blocked by, or "none".
+      placeholder: "none"

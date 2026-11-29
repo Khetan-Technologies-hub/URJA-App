@@ -1,0 +1,59 @@
+name: Bug report
+description: Something in the app is not working.
+title: "[Bug] What is wrong, and where"
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        One bug per issue. Say which screen and which era's theme was active.
+  - type: input
+    id: where
+    attributes:
+      label: Where
+      description: The screen, and the ticket or PR that introduced it if you know.
+    validations:
+      required: true
+  - type: dropdown
+    id: era
+    attributes:
+      label: Era whose theme was active
+      options:
+        - AADI — The Origin
+        - VIRASAT — The Legacy
+        - UDAAN — The Transformation
+        - VIJAY — The Future
+        - Not sure
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      value: |
+        1. 
+        2. 
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What should happen
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happens instead
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device and OS version
+      placeholder: "Pixel 7, Android 14  /  iPhone 14, iOS 18"
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Screenshots or logs
+      description: Drag images here, or paste log output.
