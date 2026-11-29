@@ -84,10 +84,20 @@ import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.painterResource
 import urjaapp.shared.generated.resources.Res
 import urjaapp.shared.generated.resources.city_fpv_01
+import urjaapp.shared.generated.resources.city_fpv_01_b
+import urjaapp.shared.generated.resources.city_fpv_01_c
 import urjaapp.shared.generated.resources.city_fpv_02
+import urjaapp.shared.generated.resources.city_fpv_02_b
+import urjaapp.shared.generated.resources.city_fpv_02_c
 import urjaapp.shared.generated.resources.city_fpv_03
+import urjaapp.shared.generated.resources.city_fpv_03_b
+import urjaapp.shared.generated.resources.city_fpv_03_c
 import urjaapp.shared.generated.resources.city_fpv_04
+import urjaapp.shared.generated.resources.city_fpv_04_b
+import urjaapp.shared.generated.resources.city_fpv_04_c
 import urjaapp.shared.generated.resources.city_fpv_05
+import urjaapp.shared.generated.resources.city_fpv_05_b
+import urjaapp.shared.generated.resources.city_fpv_05_c
 import urjaapp.shared.generated.resources.city_fpv_06
 import kotlin.math.PI
 import kotlin.math.abs
@@ -125,7 +135,7 @@ fun CinematicIntroScreen(
     onIntroFinished: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var cinemaFilmMode by rememberSaveable { mutableStateOf(false) }
+    var cinemaFilmMode by rememberSaveable { mutableStateOf(true) }
     var muted by rememberSaveable { mutableStateOf(false) }
     var useCalmFallback by remember { mutableStateOf(reducedMotion) }
     var skipVisible by remember { mutableStateOf(isReplayTour) }
@@ -305,6 +315,15 @@ fun CinematicIntroScreen(
                     val viewportW = constraints.maxWidth.toFloat().coerceAtLeast(1f)
                     val viewportH = constraints.maxHeight.toFloat().coerceAtLeast(1f)
 
+                    val eraActionSequences = remember {
+                        listOf(
+                            listOf(Res.drawable.city_fpv_01, Res.drawable.city_fpv_01_b, Res.drawable.city_fpv_01_c),
+                            listOf(Res.drawable.city_fpv_02, Res.drawable.city_fpv_02_b, Res.drawable.city_fpv_02_c),
+                            listOf(Res.drawable.city_fpv_03, Res.drawable.city_fpv_03_b, Res.drawable.city_fpv_03_c),
+                            listOf(Res.drawable.city_fpv_04, Res.drawable.city_fpv_04_b, Res.drawable.city_fpv_04_c),
+                            listOf(Res.drawable.city_fpv_05, Res.drawable.city_fpv_05_b, Res.drawable.city_fpv_05_c),
+                        )
+                    }
                     val cityPlates = remember {
                         listOf(
                             Res.drawable.city_fpv_01,
@@ -365,25 +384,45 @@ fun CinematicIntroScreen(
                             },
                     ) {
                         if (!inFinale) {
-                            // LAYER A: Active City Avenue rushing forward past camera edges from (50%, 48%)!
-                            val curZoom = (1.14f + 0.62f * uInEra + 0.28f * morphU * morphU) * lensScale
+                            // LAYER A: Active City Avenue with LIVE multi-pose moving athletes (Pose A -> B -> C)!
+                            val curZoom = (1.10f + 0.46f * uInEra + 0.28f * morphU * morphU) * lensScale
+                            val seq = eraActionSequences[eraIdx]
+                            // Continuously animate athlete poses across A -> B -> C (even gently looping while hovering!)
+                            val actionPos = if (isPaused) {
+                                (sin(elapsedSec * 1.6f) * 0.5f + 0.5f) * 2f
+                            } else {
+                                (uInEra * 2.15f).coerceIn(0f, 2f)
+                            }
+                            val poseAIdx = actionPos.toInt().coerceIn(0, 1)
+                            val poseBIdx = (poseAIdx + 1).coerceIn(0, 2)
+                            val poseBlend = (actionPos - poseAIdx).coerceIn(0f, 1f)
+
+                            val fpvLayerMod = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    transformOrigin = vpOrigin
+                                    scaleX = curZoom
+                                    scaleY = curZoom
+                                    translationX = swayX
+                                    translationY = swayY
+                                    rotationZ = effectiveRollDeg
+                                    rotationY = effectiveYawDeg
+                                    cameraDistance = 14f * density.density
+                                }
                             Image(
-                                painter = painterResource(cityPlates[eraIdx]),
+                                painter = painterResource(seq[poseAIdx]),
                                 contentDescription = activeMilestone.locationTitle,
                                 contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .graphicsLayer {
-                                        transformOrigin = vpOrigin
-                                        scaleX = curZoom
-                                        scaleY = curZoom
-                                        translationX = swayX
-                                        translationY = swayY
-                                        rotationZ = effectiveRollDeg
-                                        rotationY = effectiveYawDeg
-                                        cameraDistance = 14f * density.density
-                                    },
+                                modifier = fpvLayerMod,
                             )
+                            if (poseBlend > 0.02f) {
+                                Image(
+                                    painter = painterResource(seq[poseBIdx]),
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = fpvLayerMod.graphicsLayer { alpha = poseBlend },
+                                )
+                            }
 
                             // LAYER B: Next Century erupting straight out of the avenue vanishing point!
                             if (inMorph) {
