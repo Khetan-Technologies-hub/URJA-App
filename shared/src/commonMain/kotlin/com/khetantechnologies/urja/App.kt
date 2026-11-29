@@ -91,6 +91,9 @@ import kotlinx.coroutines.delay
 fun App() {
     val store = remember { UrjaAppStore() }
 
+    // Repository reads are suspend, so the snapshot loads once behind the intro.
+    LaunchedEffect(store) { store.loadInitialData() }
+
     // When SignIn/SignUp is opened over an active screen (e.g. Guest prompting auth),
     // keep the underlying screen live behind a smoked scrim and pop up the Login Card over it.
     val isModalAuthCard = (store.currentRoute == UrjaRoute.SignIn || store.currentRoute == UrjaRoute.SignUp) &&
@@ -118,7 +121,7 @@ fun App() {
         is UrjaRoute.LegendDetail -> UrjaEra.VIRASAT
         is UrjaRoute.SportDetail -> {
             val id = baseRoute.sportId
-            store.catalogRepo.getSportById(id)?.era ?: store.activeEra
+            store.sportById(id)?.era ?: store.activeEra
         }
         UrjaRoute.Hub, UrjaRoute.Profile -> store.activeEra
     }

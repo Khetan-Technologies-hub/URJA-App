@@ -85,8 +85,8 @@ fun UdaanTabScreen(
 ) {
     val tokens = LocalEraTokens.current
     val layout = LocalUrjaLayoutInfo.current
-    val milestones = remember { store.catalogRepo.getUdaanMilestones() }
-    val venues = remember { store.catalogRepo.getVenues() }
+    val milestones = store.udaanMilestones
+    val venues = store.venues
 
     val activeSubTab = UdaanSubTab.entries.getOrElse(store.udaanSubTabIndex) { UdaanSubTab.HUB }
     var selectedDay by remember { mutableIntStateOf(0) } // 0 = All Days, 1..3 = Day 1..3

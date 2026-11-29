@@ -79,8 +79,8 @@ fun AadiTabScreen(
 ) {
     val tokens = LocalEraTokens.current
     val layout = LocalUrjaLayoutInfo.current
-    val originSports = remember { store.catalogRepo.getAadiOriginSports() }
-    val allEvents = remember { store.catalogRepo.getEvents() }
+    val originSports = store.aadiSports
+    val allEvents = store.events
     var selectedCategory by remember { mutableStateOf(SportCategory.ALL) }
     var activeRegistrationEvent by remember { mutableStateOf<SportEvent?>(null) }
 

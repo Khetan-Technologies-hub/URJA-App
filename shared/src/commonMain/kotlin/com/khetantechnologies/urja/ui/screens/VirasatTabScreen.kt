@@ -75,9 +75,9 @@ fun VirasatTabScreen(
     modifier: Modifier = Modifier,
 ) {
     val layout = LocalUrjaLayoutInfo.current
-    val traditionalSports = remember { store.catalogRepo.getVirasatTraditionalSports() }
-    val legends = remember { store.catalogRepo.getLegends() }
-    val editions = remember { store.catalogRepo.getPastEditions() }
+    val traditionalSports = store.virasatSports
+    val legends = store.legends
+    val editions = store.pastEditions
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),

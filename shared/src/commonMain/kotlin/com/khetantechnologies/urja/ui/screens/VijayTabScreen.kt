@@ -98,7 +98,7 @@ fun VijayTabScreen(
 ) {
     val tokens = LocalEraTokens.current
     val layout = LocalUrjaLayoutInfo.current
-    val futureStars = remember { store.catalogRepo.getVijayFutureChampions() }
+    val futureStars = store.futureChampions
     val activeSection = VijaySection.entries.getOrElse(store.vijaySubTabIndex) { VijaySection.PREDICT }
     var leaderboardMode by remember { mutableStateOf("Individual") }
 

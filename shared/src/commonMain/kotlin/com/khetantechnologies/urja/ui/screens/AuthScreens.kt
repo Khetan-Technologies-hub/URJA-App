@@ -61,6 +61,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -288,6 +289,8 @@ fun UrjaLoginPopupCard(
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
+    // Auth is suspend (repository contracts), so button handlers launch into composition scope.
+    val coroutineScope = rememberCoroutineScope()
     var modeName by rememberSaveable(initialMode.name) { mutableStateOf(initialMode.name) }
     val mode = if (modeName == UrjaAuthCardMode.SIGN_UP.name) {
         UrjaAuthCardMode.SIGN_UP
@@ -297,7 +300,8 @@ fun UrjaLoginPopupCard(
 
     // Sign In fields
     var signInEmail by rememberSaveable { mutableStateOf("") }
-    var signInPassword by rememberSaveable { mutableStateOf("") }
+    // Credentials are deliberately NOT rememberSaveable: saved instance state is persisted by the OS.
+    var signInPassword by remember { mutableStateOf("") }
     var signInShowPassword by rememberSaveable { mutableStateOf(false) }
     var signInError by remember { mutableStateOf<String?>(null) }
     var showForgotDialog by remember { mutableStateOf(false) }
@@ -305,7 +309,7 @@ fun UrjaLoginPopupCard(
     // Create Pass (Sign Up) fields
     var fullName by rememberSaveable { mutableStateOf("") }
     var signUpEmail by rememberSaveable { mutableStateOf("") }
-    var signUpPassword by rememberSaveable { mutableStateOf("") }
+    var signUpPassword by remember { mutableStateOf("") }
     var signUpShowPassword by rememberSaveable { mutableStateOf(false) }
     var rollNumber by rememberSaveable { mutableStateOf("") }
     var selectedCollege by rememberSaveable { mutableStateOf(store.authRepo.participatingColleges.first()) }
@@ -383,9 +387,11 @@ fun UrjaLoginPopupCard(
         when {
             !trimmedEmail.contains("@") -> signInError = "Enter a valid college email address."
             signInPassword.isEmpty() -> signInError = "Enter your password."
-            else -> {
-                store.signIn(trimmedEmail, signInPassword).onFailure { err ->
-                    signInError = err.message ?: "Invalid email or password."
+            else -> coroutineScope.launch {
+                signInError = null
+                store.signIn(trimmedEmail, signInPassword).onFailure {
+                    // Generic message: never reveal whether the email or the password was wrong.
+                    signInError = "Email or password is incorrect."
                 }
             }
         }
@@ -406,15 +412,18 @@ fun UrjaLoginPopupCard(
             valid = false
         }
         if (valid) {
-            store.signUp(
-                name = fullName,
-                email = signUpEmail,
-                password = signUpPassword,
-                college = selectedCollege,
-                rollNumber = rollNumber,
-                sports = selectedSports.toList(),
-            ).onFailure { err ->
-                signUpSubmitError = err.message ?: "Unable to create pass right now."
+            coroutineScope.launch {
+                signUpSubmitError = null
+                store.signUp(
+                    name = fullName,
+                    email = signUpEmail,
+                    password = signUpPassword,
+                    college = selectedCollege,
+                    rollNumber = rollNumber,
+                    sports = selectedSports.toList(),
+                ).onFailure { err ->
+                    signUpSubmitError = err.message ?: "Unable to create pass right now."
+                }
             }
         }
     }
@@ -700,7 +709,7 @@ fun UrjaLoginPopupCard(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             OutlinedButton(
-                                onClick = { store.signInWithDemoAccount() },
+                                onClick = { coroutineScope.launch { store.signInWithDemoAccount() } },
                                 border = BorderStroke(1.2.dp, SapphireAccent.copy(alpha = 0.85f)),
                                 shape = RoundedCornerShape(13.dp),
                                 modifier = Modifier

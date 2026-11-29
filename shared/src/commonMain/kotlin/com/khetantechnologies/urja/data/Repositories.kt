@@ -15,13 +15,21 @@ import com.khetantechnologies.urja.model.VenueInfo
 
 /**
  * Clean domain repository contracts (E0.6).
- * UI screens depend only on these contracts and the state store so M4 can swap in
- * real Ktor / Firebase / backend APIs with zero screen rewrites.
+ *
+ * Every method that reaches a backend is `suspend`, so an asynchronous implementation
+ * (Firebase Auth / Firestore, Ktor, a REST API) drops in behind these interfaces without
+ * changing a single screen. The store loads these once and publishes the result as Compose
+ * snapshot state; the UI never awaits a repository directly.
+ *
+ * The only synchronous members are the ones that are pure by nature: the reference lists on
+ * [AuthRepository], the demo live-score simulation on [MatchRepository], and [PredictionGrader]
+ * (deterministic rules, no I/O).
  */
 interface AuthRepository {
     val participatingColleges: List<String>
     val sportsInterests: List<String>
-    fun signUp(
+
+    suspend fun signUp(
         name: String,
         email: String,
         password: String,
@@ -30,29 +38,35 @@ interface AuthRepository {
         sports: List<String>,
     ): Result<UserProfile>
 
-    fun signIn(email: String, password: String): Result<UserProfile>
-    fun demoUser(): UserProfile
+    suspend fun signIn(email: String, password: String): Result<UserProfile>
+    suspend fun demoUser(): UserProfile
 }
 
 interface CatalogRepository {
-    fun getAadiOriginSports(): List<HeritageSport>
-    fun getVirasatTraditionalSports(): List<HeritageSport>
-    fun getSportById(id: String): HeritageSport?
-    fun getLegends(): List<LegendProfile>
-    fun getLegendById(id: String): LegendProfile?
-    fun getPastEditions(): List<PastEdition>
-    fun getUdaanMilestones(): List<TransformationMilestone>
-    fun getVijayFutureChampions(): List<FutureChampion>
-    fun getEvents(): List<SportEvent>
-    fun getVenues(): List<VenueInfo>
-    fun getVenueById(id: String): VenueInfo?
+    suspend fun getAadiOriginSports(): List<HeritageSport>
+    suspend fun getVirasatTraditionalSports(): List<HeritageSport>
+    suspend fun getSportById(id: String): HeritageSport?
+    suspend fun getLegends(): List<LegendProfile>
+    suspend fun getLegendById(id: String): LegendProfile?
+    suspend fun getPastEditions(): List<PastEdition>
+    suspend fun getUdaanMilestones(): List<TransformationMilestone>
+    suspend fun getVijayFutureChampions(): List<FutureChampion>
+    suspend fun getEvents(): List<SportEvent>
+    suspend fun getVenues(): List<VenueInfo>
+    suspend fun getVenueById(id: String): VenueInfo?
 }
 
 interface MatchRepository {
-    fun getInitialMatches(): List<FestMatch>
+    suspend fun getInitialMatches(): List<FestMatch>
+
+    /**
+     * Demo-only, pure transform used by the offline score ticker. A real backend pushes score
+     * updates instead, which is why this one stays synchronous while [getInitialMatches] does not.
+     */
     fun simulateLiveScoreTick(match: FestMatch, tickCount: Int): FestMatch
 }
 
+/** Pure prediction rules — no I/O, no suspending. */
 interface PredictionGrader {
     fun canPredict(match: FestMatch): Boolean
     fun gradePrediction(
@@ -64,6 +78,6 @@ interface PredictionGrader {
 }
 
 interface EngagementCatalogRepository {
-    fun getGoodies(): List<GoodieItem>
-    fun getSeedLeaderboard(): List<LeaderboardEntry>
+    suspend fun getGoodies(): List<GoodieItem>
+    suspend fun getSeedLeaderboard(): List<LeaderboardEntry>
 }

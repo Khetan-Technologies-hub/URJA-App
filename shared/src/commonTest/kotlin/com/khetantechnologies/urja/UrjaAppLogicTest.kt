@@ -12,6 +12,7 @@ import com.khetantechnologies.urja.model.formatPoints
 import com.khetantechnologies.urja.state.UrjaAppStore
 import com.khetantechnologies.urja.ui.theme.UrjaWindowSizeClass
 import com.khetantechnologies.urja.ui.theme.computeUrjaLayoutInfo
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -20,29 +21,35 @@ import kotlin.test.assertTrue
 
 class UrjaAppLogicTest {
 
+    /** The repository contracts are suspend, so tests await the snapshot like the app does. */
+    private suspend fun loadedStore(): UrjaAppStore = UrjaAppStore().also { it.loadInitialData() }
+
     @Test
-    fun fourErasFollowEvolutionOrderAndBacklogContentCounts() {
+    fun fourErasFollowEvolutionOrderAndBacklogContentCounts() = runTest {
         assertEquals(
             listOf(UrjaEra.AADI, UrjaEra.VIRASAT, UrjaEra.UDAAN, UrjaEra.VIJAY),
             UrjaEra.entries,
         )
-        val store = UrjaAppStore()
-        assertEquals(4, store.catalogRepo.getAadiOriginSports().size)
-        assertEquals(5, store.catalogRepo.getVirasatTraditionalSports().size)
-        assertTrue(store.catalogRepo.getLegends().size >= 8, "VIRASAT Legends Wall requires at least 8 legends")
-        assertTrue(store.catalogRepo.getPastEditions().size >= 4)
-        assertTrue(store.catalogRepo.getEvents().size >= 6)
-        assertTrue(store.catalogRepo.getVenues().size >= 4)
+        val store = loadedStore()
+        assertTrue(store.isDataLoaded)
+        assertEquals(4, store.aadiSports.size)
+        assertEquals(5, store.virasatSports.size)
+        assertTrue(store.legends.size >= 8, "VIRASAT Legends Wall requires at least 8 legends")
+        assertTrue(store.pastEditions.size >= 4)
+        assertTrue(store.events.size >= 6)
+        assertTrue(store.venues.size >= 4)
+        assertNotNull(store.sportById("sport_wrestling_aadi"))
+        assertNotNull(store.venueById(store.venues.first().id))
     }
 
     @Test
-    fun pointsLedgerBalanceAlwaysEqualsSumOfTransactions() {
-        val store = UrjaAppStore()
+    fun pointsLedgerBalanceAlwaysEqualsSumOfTransactions() = runTest {
+        val store = loadedStore()
         store.signInWithDemoAccount()
         assertEquals(store.transactions.sumOf { it.pointsDelta }, store.pointsBalance)
 
         // Register for an event (+50)
-        val archeryEvent = store.catalogRepo.getEvents().first { it.id == "ev_archery" }
+        val archeryEvent = store.events.first { it.id == "ev_archery" }
         val regResult = store.registerTeamForEvent(
             eventId = archeryEvent.id,
             teamName = "Dhanur Arrow",
@@ -62,8 +69,8 @@ class UrjaAppLogicTest {
     }
 
     @Test
-    fun predictionLocksOnStartAndAutoGradesPerfectSweep() {
-        val store = UrjaAppStore()
+    fun predictionLocksOnStartAndAutoGradesPerfectSweep() = runTest {
+        val store = loadedStore()
         store.signInWithDemoAccount()
         val balanceBefore = store.pointsBalance
 
@@ -116,9 +123,9 @@ class UrjaAppLogicTest {
     }
 
     @Test
-    fun predictionGraderHandlesPartialAndWrongPicks() {
+    fun predictionGraderHandlesPartialAndWrongPicks() = runTest {
         val grader = DefaultPredictionGrader
-        val store = UrjaAppStore()
+        val store = loadedStore()
         val match = store.getMatchById("m_bball_up")!!.copy(status = MatchStatus.COMPLETED)
         val officialBonus = match.bonusQuestions.associate { it.id to it.options.first() }
 
@@ -141,8 +148,8 @@ class UrjaAppLogicTest {
     }
 
     @Test
-    fun venueCheckInEnforcesLiveStatusGeofenceAndSingleClaim() {
-        val store = UrjaAppStore()
+    fun venueCheckInEnforcesLiveStatusGeofenceAndSingleClaim() = runTest {
+        val store = loadedStore()
         store.signInWithDemoAccount()
         val balanceBefore = store.pointsBalance
 
@@ -169,8 +176,8 @@ class UrjaAppLogicTest {
     }
 
     @Test
-    fun teamRegistrationValidatesSquadSizeRules() {
-        val store = UrjaAppStore()
+    fun teamRegistrationValidatesSquadSizeRules() = runTest {
+        val store = loadedStore()
         store.signInWithDemoAccount()
 
         // Kabaddi requires 7..12 players
@@ -192,8 +199,8 @@ class UrjaAppLogicTest {
     }
 
     @Test
-    fun boomLoginCardCanAuthenticateDirectlyFromIntro() {
-        val store = UrjaAppStore()
+    fun boomLoginCardCanAuthenticateDirectlyFromIntro() = runTest {
+        val store = loadedStore()
         assertEquals(UrjaRoute.Intro, store.currentRoute)
         assertFalse(store.hasFinishedIntro)
 
@@ -212,8 +219,8 @@ class UrjaAppLogicTest {
     }
 
     @Test
-    fun guestModePromptsSignInAndResumesPendingDestination() {
-        val store = UrjaAppStore()
+    fun guestModePromptsSignInAndResumesPendingDestination() = runTest {
+        val store = loadedStore()
         store.finishIntro()
         store.continueAsGuest()
         assertFalse(store.isSignedIn)
@@ -230,6 +237,24 @@ class UrjaAppLogicTest {
     }
 
     @Test
+    fun signInErrorsDoNotRevealWhetherAnAccountExists() = runTest {
+        val store = loadedStore()
+        val unknownEmail = store.signIn("nobody@urja2027.edu", "urja2027")
+        val wrongPassword = store.signIn("demo@urja2027.edu", "not-the-password")
+        assertTrue(unknownEmail.isFailure)
+        assertTrue(wrongPassword.isFailure)
+        assertEquals(
+            "Email or password is incorrect.",
+            unknownEmail.exceptionOrNull()?.message,
+        )
+        assertEquals(
+            unknownEmail.exceptionOrNull()?.message,
+            wrongPassword.exceptionOrNull()?.message,
+            "Account enumeration: both failures must be indistinguishable",
+        )
+    }
+
+    @Test
     fun pointsFormattingAddsCommasCleanly() {
         assertEquals("0", formatPoints(0))
         assertEquals("750", formatPoints(750))
@@ -238,8 +263,8 @@ class UrjaAppLogicTest {
     }
 
     @Test
-    fun quickJumpNavigationAndFestCelebrationWorkEffortlessly() {
-        val store = UrjaAppStore()
+    fun quickJumpNavigationAndFestCelebrationWorkEffortlessly() = runTest {
+        val store = loadedStore()
         store.signInWithDemoAccount()
         val initialCelebrations = store.celebrationTick
         val initialHype = store.campusHypeCount
