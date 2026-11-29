@@ -5,9 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
@@ -35,8 +33,7 @@ import kotlinx.coroutines.delay
 /**
  * Full-screen Video Splash Screen for URJA 2027 ("The Evolution of Indian Sports").
  *
- * - Plays bundled hardware-accelerated MP4 (`urja_intro.mp4`) edge-to-edge on Android & iOS
- *   featuring all 4 chapters (AADI -> VIRASAT -> UDAAN -> VIJAY -> URJA 2027).
+ * - Plays bundled hardware-accelerated MP4 (`urja_intro.mp4`) edge-to-edge on Android & iOS.
  * - Automatically transitions into AADI Welcome when the video completes.
  * - Honors Reduced Motion accessibility setting with a calm 1.9s crest reveal.
  */
@@ -65,7 +62,7 @@ fun CinematicIntroScreen(
                 delay(1_900L)
                 finishOnce()
             } else {
-                delay(12_000L)
+                delay(9_000L)
                 finishOnce()
             }
         }
@@ -74,7 +71,7 @@ fun CinematicIntroScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF07070B)),
+            .background(Color(0xFF06070B)),
     ) {
         if (!useCalmFallback) {
             NativeSplashVideoPlayer(
@@ -93,7 +90,7 @@ fun CinematicIntroScreen(
                             colors = listOf(
                                 Color(0xFF3E180B),
                                 Color(0xFF170B12),
-                                Color(0xFF07070B),
+                                Color(0xFF06070B),
                             ),
                         ),
                     ),
@@ -130,28 +127,6 @@ fun CinematicIntroScreen(
                     )
                 }
             }
-        }
-
-        // Subtle bottom fest ribbon
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color.Transparent, Color(0xCC07070B)),
-                    ),
-                )
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 14.dp),
-        ) {
-            Text(
-                text = "THE EVOLUTION OF INDIAN SPORTS  •  FOUR ERAS. ONE ARENA.",
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                color = Color.White.copy(alpha = 0.72f),
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(),
-            )
         }
     }
 }
