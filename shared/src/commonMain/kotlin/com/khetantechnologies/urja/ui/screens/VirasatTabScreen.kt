@@ -46,6 +46,8 @@ import com.khetantechnologies.urja.ui.components.EmptyStateCard
 import com.khetantechnologies.urja.ui.components.EraCard
 import com.khetantechnologies.urja.ui.components.EraHeroBanner
 import com.khetantechnologies.urja.ui.components.EraJourneyRail
+import com.khetantechnologies.urja.ui.components.FestQuickJumpBar
+import com.khetantechnologies.urja.ui.components.KineticEraMarquee
 import com.khetantechnologies.urja.ui.components.NextEraJourneyCard
 import com.khetantechnologies.urja.ui.components.PillTag
 import com.khetantechnologies.urja.ui.components.SectionHeader
@@ -71,6 +73,10 @@ fun VirasatTabScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
+            FestQuickJumpBar(store = store)
+        }
+
+        item {
             EraJourneyRail(activeEra = store.activeEra, onSelectEra = store::selectEra)
         }
 
@@ -79,9 +85,13 @@ fun VirasatTabScreen(
                 era = UrjaEra.VIRASAT,
                 pointsBalance = store.pointsBalance,
                 isGuest = !store.isSignedIn,
-                onPointsClick = { store.selectEra(UrjaEra.VIJAY) },
+                onPointsClick = { store.jumpToPoints() },
                 onProfileClick = { store.navigate(UrjaRoute.Profile) },
             )
+        }
+
+        item {
+            KineticEraMarquee(era = UrjaEra.VIRASAT)
         }
 
         // Section 1: Traditional Sports (Kabaddi, Kho-Kho, Mallakhamb, Kushti, Hockey Golden Era)

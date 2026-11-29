@@ -66,7 +66,9 @@ import com.khetantechnologies.urja.ui.components.EmptyStateCard
 import com.khetantechnologies.urja.ui.components.EraCard
 import com.khetantechnologies.urja.ui.components.EraHeroBanner
 import com.khetantechnologies.urja.ui.components.EraJourneyRail
+import com.khetantechnologies.urja.ui.components.FestQuickJumpBar
 import com.khetantechnologies.urja.ui.components.FilterChipsBar
+import com.khetantechnologies.urja.ui.components.KineticEraMarquee
 import com.khetantechnologies.urja.ui.components.MatchStatusBadge
 import com.khetantechnologies.urja.ui.components.PillTag
 import com.khetantechnologies.urja.ui.components.SectionHeader
@@ -93,7 +95,7 @@ fun VijayTabScreen(
 ) {
     val tokens = LocalEraTokens.current
     val futureStars = remember { store.catalogRepo.getVijayFutureChampions() }
-    var activeSection by remember { mutableStateOf(VijaySection.PREDICT) }
+    val activeSection = VijaySection.entries.getOrElse(store.vijaySubTabIndex) { VijaySection.PREDICT }
     var leaderboardMode by remember { mutableStateOf("Individual") }
 
     val openMatches = store.matches.filter { it.status == MatchStatus.UPCOMING }
@@ -112,6 +114,10 @@ fun VijayTabScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item {
+                FestQuickJumpBar(store = store)
+            }
+
+            item {
                 EraJourneyRail(activeEra = store.activeEra, onSelectEra = store::selectEra)
             }
 
@@ -120,9 +126,13 @@ fun VijayTabScreen(
                     era = UrjaEra.VIJAY,
                     pointsBalance = store.pointsBalance,
                     isGuest = !store.isSignedIn,
-                    onPointsClick = { activeSection = VijaySection.POINTS },
+                    onPointsClick = { store.setVijaySubTab(2) },
                     onProfileClick = { store.navigate(UrjaRoute.Profile) },
                 )
+            }
+
+            item {
+                KineticEraMarquee(era = UrjaEra.VIJAY)
             }
 
             // Next-Gen Champions Spotlight (Neeraj Chopra, Gukesh, Chess Olympiad, Asian Games, URJA Stars)
@@ -142,7 +152,10 @@ fun VijayTabScreen(
                 FilterChipsBar(
                     options = VijaySection.entries.map { it.label },
                     selected = activeSection.label,
-                    onSelect = { lbl -> activeSection = VijaySection.entries.first { it.label == lbl } },
+                    onSelect = { lbl ->
+                        val idx = VijaySection.entries.indexOfFirst { it.label == lbl }
+                        if (idx >= 0) store.setVijaySubTab(idx)
+                    },
                 )
             }
 
@@ -366,7 +379,7 @@ fun VijayTabScreen(
                                         )
                                     }
                                     Button(
-                                        onClick = { activeSection = VijaySection.GOODIES },
+                                        onClick = { store.setVijaySubTab(3) },
                                         colors = ButtonDefaults.buttonColors(
                                             containerColor = tokens.secondary,
                                             contentColor = tokens.onPrimary,

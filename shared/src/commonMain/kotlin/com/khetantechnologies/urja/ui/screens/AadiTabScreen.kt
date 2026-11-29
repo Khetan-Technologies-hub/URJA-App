@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -31,6 +32,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,7 +54,10 @@ import com.khetantechnologies.urja.state.UrjaAppStore
 import com.khetantechnologies.urja.ui.components.EraCard
 import com.khetantechnologies.urja.ui.components.EraHeroBanner
 import com.khetantechnologies.urja.ui.components.EraJourneyRail
+import com.khetantechnologies.urja.ui.components.FestQuickJumpBar
 import com.khetantechnologies.urja.ui.components.FilterChipsBar
+import com.khetantechnologies.urja.ui.components.HoloAthletePassCard
+import com.khetantechnologies.urja.ui.components.KineticEraMarquee
 import com.khetantechnologies.urja.ui.components.NextEraJourneyCard
 import com.khetantechnologies.urja.ui.components.PillTag
 import com.khetantechnologies.urja.ui.components.SectionHeader
@@ -78,12 +83,25 @@ fun AadiTabScreen(
     val filteredEvents = remember(selectedCategory, allEvents) {
         if (selectedCategory == SportCategory.ALL) allEvents else allEvents.filter { it.category == selectedCategory }
     }
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(store.aadiScrollToEventsTick) {
+        if (store.aadiScrollToEventsTick > 0) {
+            // Jump cleanly straight to the Sports & Events Catalogue section
+            listState.animateScrollToItem(index = 9)
+        }
+    }
 
     LazyColumn(
+        state = listState,
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
+        item {
+            FestQuickJumpBar(store = store)
+        }
+
         item {
             EraJourneyRail(activeEra = store.activeEra, onSelectEra = store::selectEra)
         }
@@ -93,66 +111,27 @@ fun AadiTabScreen(
                 era = UrjaEra.AADI,
                 pointsBalance = store.pointsBalance,
                 isGuest = !store.isSignedIn,
-                onPointsClick = { store.selectEra(UrjaEra.VIJAY) },
+                onPointsClick = { store.jumpToPoints() },
                 onProfileClick = { store.navigate(UrjaRoute.Profile) },
             )
         }
 
-        // Athlete Pass or Guest Callout
+        item {
+            KineticEraMarquee(era = UrjaEra.AADI)
+        }
+
+        // Holographic Shimmer Athlete Pass or Guest Callout
         item {
             val user = store.currentUser
             if (user != null) {
-                EraCard(highlightBorder = true, onClick = { store.navigate(UrjaRoute.Profile) }) {
-                    Column(
-                        modifier = Modifier
-                            .background(Brush.horizontalGradient(listOf(tokens.surfaceElevated, tokens.surface)))
-                            .padding(16.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "URJA 2027 ATHLETE PASS",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = tokens.primary,
-                                )
-                                Spacer(Modifier.height(3.dp))
-                                Text(
-                                    text = user.name,
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = tokens.onBackground,
-                                )
-                                Text(
-                                    text = "${user.college}  •  ID ${user.rollNumber}",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = tokens.onSurfaceMuted,
-                                )
-                            }
-                            PillTag(text = user.passCode, color = tokens.primary)
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        HorizontalDivider(color = tokens.border.copy(alpha = 0.5f))
-                        Spacer(Modifier.height(8.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(
-                                text = "Events Registered: ${store.registrations.size}",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = tokens.onBackground,
-                            )
-                            Text(
-                                text = "Rank #${store.currentUserRank}  •  Tap for Profile →",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = tokens.primary,
-                            )
-                        }
-                    }
-                }
+                HoloAthletePassCard(
+                    user = user,
+                    registrationsCount = store.registrations.size,
+                    rank = store.currentUserRank,
+                    hypeCount = store.campusHypeCount,
+                    onTapHype = { store.tapCampusHype() },
+                    onOpenProfile = { store.navigate(UrjaRoute.Profile) },
+                )
             } else {
                 EraCard(highlightBorder = true) {
                     Row(

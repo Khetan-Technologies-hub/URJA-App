@@ -2,15 +2,21 @@ package com.khetantechnologies.urja.ui.components
 
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,9 +36,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -40,9 +48,11 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import org.jetbrains.compose.resources.painterResource
 import androidx.compose.ui.unit.sp
 import com.khetantechnologies.urja.model.FestMatch
 import com.khetantechnologies.urja.model.MatchStatus
@@ -117,15 +127,32 @@ fun EraCard(
 ) {
     val tokens = LocalEraTokens.current
     val shape = RoundedCornerShape(tokens.cardRadius)
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && onClick != null) 0.975f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium,
+        ),
+        label = "card_spring",
+    )
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier),
-        color = tokens.surface,
+            .scale(scale)
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(interactionSource = interactionSource, indication = null) { onClick() }
+                } else {
+                    Modifier
+                },
+            ),
+        color = tokens.surface.copy(alpha = 0.94f),
         shape = shape,
         border = BorderStroke(
-            width = if (highlightBorder) 1.5.dp else 1.dp,
-            color = if (highlightBorder) tokens.primary.copy(alpha = 0.8f) else tokens.border.copy(alpha = 0.7f),
+            width = if (highlightBorder) 1.6.dp else 1.dp,
+            color = if (highlightBorder) tokens.primary.copy(alpha = 0.85f) else tokens.border.copy(alpha = 0.72f),
         ),
     ) {
         content()
@@ -195,84 +222,73 @@ fun EraHeroBanner(
     modifier: Modifier = Modifier,
 ) {
     val tokens = LocalEraTokens.current
+    val infinite = rememberInfiniteTransition(label = "hero_breathe")
+    val zoom by infinite.animateFloat(
+        initialValue = 1.0f,
+        targetValue = 1.08f,
+        animationSpec = infiniteRepeatable(tween(7200, easing = LinearEasing), RepeatMode.Reverse),
+        label = "hero_zoom",
+    )
+
     Box(
         modifier = modifier
             .fillMaxWidth()
+            .height(216.dp)
             .clip(RoundedCornerShape(tokens.cardRadius))
-            .background(
-                Brush.linearGradient(
-                    listOf(tokens.eraAnchorColor.copy(alpha = 0.42f), tokens.surface, tokens.backgroundAlt),
-                ),
-            )
             .border(
-                1.2.dp,
-                Brush.linearGradient(listOf(tokens.primary.copy(alpha = 0.75f), tokens.border)),
+                1.6.dp,
+                Brush.linearGradient(listOf(tokens.primary, tokens.secondary.copy(alpha = 0.75f), tokens.border)),
                 RoundedCornerShape(tokens.cardRadius),
             ),
     ) {
-        Canvas(modifier = Modifier.matchParentSize()) {
-            val w = size.width
-            val h = size.height
-            when (era) {
-                UrjaEra.AADI -> {
-                    for (i in 1..3) {
-                        drawCircle(
-                            color = tokens.primary.copy(alpha = 0.09f),
-                            radius = h * (0.42f * i),
-                            center = Offset(w * 0.92f, h * 0.5f),
-                            style = Stroke(width = 2f),
-                        )
-                    }
-                }
-                UrjaEra.VIRASAT -> {
-                    for (i in 0..3) {
-                        val x = w * (0.68f + i * 0.08f)
-                        drawLine(
-                            color = tokens.primary.copy(alpha = 0.11f),
-                            start = Offset(x, 0f),
-                            end = Offset(x - 42f, h),
-                            strokeWidth = 2.5f,
-                        )
-                    }
-                }
-                UrjaEra.UDAAN -> {
-                    drawLine(
-                        color = tokens.primary.copy(alpha = 0.15f),
-                        start = Offset(w * 0.84f, 0f),
-                        end = Offset(w * 0.34f, h),
-                        strokeWidth = 34f,
-                    )
-                    drawLine(
-                        color = tokens.secondary.copy(alpha = 0.11f),
-                        start = Offset(w * 0.97f, 0f),
-                        end = Offset(w * 0.60f, h),
-                        strokeWidth = 22f,
-                    )
-                }
-                UrjaEra.VIJAY -> {
-                    drawCircle(
-                        color = tokens.secondary.copy(alpha = 0.13f),
-                        radius = h * 0.78f,
-                        center = Offset(w * 0.9f, h * 0.2f),
-                        style = Stroke(width = 2.5f),
-                    )
-                    drawCircle(
-                        color = tokens.primary.copy(alpha = 0.16f),
-                        radius = h * 0.44f,
-                        center = Offset(w * 0.9f, h * 0.2f),
-                        style = Stroke(width = 2f),
-                    )
-                }
-            }
-        }
+        // Full-bleed cinematic era artwork with gentle Ken Burns breathing zoom
+        Image(
+            painter = painterResource(eraArtworkResource(era)),
+            contentDescription = "${era.title} — ${era.subtitle}",
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .matchParentSize()
+                .scale(zoom),
+        )
 
-        Column(modifier = Modifier.padding(16.dp)) {
+        // Rich atmospheric gradient scrim so artwork shines while typography pops
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color(0xAA09090F),
+                            tokens.eraAnchorColor.copy(alpha = 0.34f),
+                            Color(0xEB090910),
+                        ),
+                    ),
+                ),
+        )
+
+        Column(
+            modifier = Modifier
+                .matchParentSize()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                PillTag(text = "${era.chapterLabel}  •  ${era.subtitle.uppercase()}", color = tokens.primary)
+                Surface(
+                    color = Color(0xCC0D0E14),
+                    shape = RoundedCornerShape(50),
+                    border = BorderStroke(1.dp, tokens.primary.copy(alpha = 0.85f)),
+                ) {
+                    Text(
+                        text = "${eraDevanagari(era)}  •  ${era.subtitle.uppercase()}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                        color = tokens.primary,
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
+                    )
+                }
 
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -285,44 +301,49 @@ fun EraHeroBanner(
                     ) {
                         Text(
                             text = if (isGuest) "Guest Mode" else "${formatPoints(pointsBalance)} pts",
-                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
+                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp, fontWeight = FontWeight.ExtraBold),
                             color = tokens.onPrimary,
                             modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
                         )
                     }
 
                     Surface(
-                        color = tokens.background.copy(alpha = 0.7f),
+                        color = Color(0xCC0D0E14),
                         shape = CircleShape,
-                        border = BorderStroke(1.dp, tokens.border),
+                        border = BorderStroke(1.dp, tokens.primary.copy(alpha = 0.7f)),
                         modifier = Modifier
-                            .size(32.dp)
+                            .size(34.dp)
                             .clickable { onProfileClick() },
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = UrjaIcons.ProfileUser,
                                 contentDescription = "Open Profile",
-                                tint = tokens.onBackground,
-                                modifier = Modifier.size(17.dp),
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp),
                             )
                         }
                     }
                 }
             }
 
-            Spacer(Modifier.height(12.dp))
-            Text(
-                text = "${era.title} — ${era.subtitle}",
-                style = MaterialTheme.typography.headlineMedium,
-                color = tokens.onBackground,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = era.tagline,
-                style = MaterialTheme.typography.bodyMedium,
-                color = tokens.onSurfaceMuted,
-            )
+            Column {
+                Text(
+                    text = "${era.title} — ${era.subtitle}",
+                    style = MaterialTheme.typography.headlineLarge.copy(
+                        fontSize = 27.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                    ),
+                    color = Color.White,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = era.tagline,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color(0xFFEAE6DF),
+                    maxLines = 2,
+                )
+            }
         }
     }
 }
