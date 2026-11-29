@@ -23,6 +23,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -99,7 +100,7 @@ enum class UrjaAuthCardMode {
 }
 
 private val ObsidianBg = Color(0xFF06070B)
-private val CardSurface = Color(0xF6111018)
+private val CardSurface = Color(0xD80E0E16)
 private val FieldFill = Color(0xFF191724)
 private val FieldBorderMuted = Color(0xFF342E42)
 private val GoldPrimary = Color(0xFFF3BA4E)
@@ -147,16 +148,14 @@ fun UrjaObsidianEmblemBackdrop(
             .fillMaxSize()
             .background(ObsidianBg),
     ) {
-        // Exact pixel-matched glowing molten-gold & sapphire crater floor from the splash boom finale.
-        // Adapts framing cleanly across tall portrait phones, 3:4/4:5 portrait tablets, and wide landscape viewports.
+        // Exact pixel-matched glowing molten-gold & sapphire crater floor from the splash boom finale
+        // (full 1.0 brightness + identical aspect rule as NativeSplashVideoPlayer so handoff is 100% invisible!).
         Image(
             painter = painterResource(Res.drawable.urja_crater_backdrop),
             contentDescription = null,
-            contentScale = if (layout.isLandscape) ContentScale.Fit else ContentScale.Crop,
-            alignment = if (viewRatio > 0.64f) Alignment.BottomCenter else Alignment.Center,
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer { alpha = 0.86f },
+            contentScale = if (viewRatio > 0.62f) ContentScale.Fit else ContentScale.Crop,
+            alignment = Alignment.Center,
+            modifier = Modifier.fillMaxSize(),
         )
 
         // Seamless horizontal obsidian edge blend on wide tablets & landscape screens
@@ -178,28 +177,6 @@ fun UrjaObsidianEmblemBackdrop(
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
-
-            // Warm terracotta-gold aura on upper left (matching bow side of URJA'27)
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(Color(0x2AE68038), Color.Transparent),
-                    center = Offset(w * 0.26f, h * 0.20f),
-                    radius = w * 0.65f,
-                ),
-                center = Offset(w * 0.26f, h * 0.20f),
-                radius = w * 0.65f,
-            )
-
-            // Cool stadium-sapphire aura on upper right (matching '27 floodlights side)
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(Color(0x266AB0FF), Color.Transparent),
-                    center = Offset(w * 0.74f, h * 0.18f),
-                    radius = w * 0.62f,
-                ),
-                center = Offset(w * 0.74f, h * 0.18f),
-                radius = w * 0.62f,
-            )
 
             // Gently rising molten-gold & sapphire embers from the shattered ground crater
             val emberCount = 26
@@ -1048,20 +1025,17 @@ fun UrjaResponsiveAuthStageContent(
     val layout = LocalUrjaLayoutInfo.current
     val useLandscapeSplit = layout.isLandscape && layout.screenWidth >= 560.dp
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .displayCutoutPadding()
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .imePadding()
-            .padding(
-                horizontal = layout.horizontalPadding,
-                vertical = if (useLandscapeSplit) 10.dp else 10.dp,
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (useLandscapeSplit) {
+    if (useLandscapeSplit) {
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .displayCutoutPadding()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(horizontal = layout.horizontalPadding, vertical = 10.dp),
+            contentAlignment = Alignment.Center,
+        ) {
             val landscapeEmblemHeight = (layout.screenHeight * 0.44f).coerceIn(112.dp, 224.dp)
             Row(
                 modifier = Modifier
@@ -1132,53 +1106,65 @@ fun UrjaResponsiveAuthStageContent(
                     )
                 }
             }
-        } else {
-            val emblemHeight = (layout.screenHeight * 0.20f).coerceIn(104.dp, 196.dp)
-            val emblemMaxWidth = if (layout.isTablet) 380.dp else 310.dp
+        }
+    } else {
+        // Portrait (phones, foldables, portrait tablets):
+        // Lock the transparent RGBA URJA'27 emblem to the EXACT pixel size & vertical center
+        // of the settled crest in `urja_intro.mp4` (height = 22.42% of full screen height,
+        // centerY = 19.5% of full screen height, aspect = 1032 / 633) so the handoff from
+        // video to live stage has ZERO logo shrink, ZERO shift, and ZERO black background!
+        BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+            val logoAspect = 1032f / 633f
+            val videoEmblemHeight = maxHeight * 0.2242f
+            val emblemWidth = (videoEmblemHeight * logoAspect)
+                .coerceAtMost((maxWidth - 20.dp).coerceAtLeast(180.dp))
+            val emblemHeight = emblemWidth / logoAspect
+            val emblemTopOffset = (maxHeight * 0.195f - emblemHeight / 2f).coerceAtLeast(12.dp)
 
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Spacer(Modifier.height(6.dp))
-
+            if (crestAlpha > 0.01f) {
                 Box(
                     modifier = Modifier
-                        .widthIn(max = emblemMaxWidth)
-                        .fillMaxWidth(0.76f)
+                        .align(Alignment.TopCenter)
+                        .padding(top = emblemTopOffset)
+                        .width(emblemWidth)
                         .height(emblemHeight),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (crestAlpha > 0.01f) {
-                        Image(
-                            painter = painterResource(Res.drawable.urja_logo_2027),
-                            contentDescription = "URJA '27 — Ignite The Spirit",
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer { alpha = crestAlpha },
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(10.dp))
-
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    UrjaLoginPopupCard(
-                        store = store,
-                        visible = cardVisible,
-                        initialMode = initialMode,
-                        reducedMotion = reducedMotion,
-                        showGuestOption = showGuestOption,
-                        onDismiss = onDismiss,
-                        onReplayIntro = onReplayIntro,
+                    Image(
+                        painter = painterResource(Res.drawable.urja_logo_2027),
+                        contentDescription = "URJA '27 — Ignite The Spirit",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { alpha = crestAlpha },
                     )
                 }
+            }
+
+            // Floating Login Card centered in the glowing crater space directly beneath the crest
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .displayCutoutPadding()
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .padding(
+                        start = layout.horizontalPadding,
+                        end = layout.horizontalPadding,
+                        top = emblemTopOffset + emblemHeight + 6.dp,
+                        bottom = 12.dp,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                UrjaLoginPopupCard(
+                    store = store,
+                    visible = cardVisible,
+                    initialMode = initialMode,
+                    reducedMotion = reducedMotion,
+                    showGuestOption = showGuestOption,
+                    onDismiss = onDismiss,
+                    onReplayIntro = onReplayIntro,
+                )
             }
         }
     }

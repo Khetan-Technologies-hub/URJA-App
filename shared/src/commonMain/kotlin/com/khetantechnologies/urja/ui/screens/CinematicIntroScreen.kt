@@ -76,6 +76,8 @@ fun CinematicIntroScreen(
     var boomTriggered by remember(replayNonce) { mutableStateOf(false) }
     var cardPoppedUp by remember(replayNonce) { mutableStateOf(false) }
     var videoCompleted by remember(replayNonce) { mutableStateOf(false) }
+    var crestHandedOff by remember(replayNonce) { mutableStateOf(false) }
+    var videoFadingOut by remember(replayNonce) { mutableStateOf(false) }
     var videoMounted by remember(replayNonce) { mutableStateOf(!reducedMotion) }
     var replayCompleted by remember(replayNonce) { mutableStateOf(false) }
 
@@ -103,10 +105,16 @@ fun CinematicIntroScreen(
         }
     }
 
-    // Smoothly unmount the video layer right after its crossfade completes
+    // Two-phase zero-blink handoff once the video finishes on its frozen final crater+logo frame:
+    // 1) Fade in the exact pixel-matched transparent Compose URJA'27 emblem over the frozen video logo.
+    // 2) Dissolve the frozen video layer onto the pixel-identical full-brightness crater backdrop.
+    // 3) Unmount & release the native player only after videoAlpha reaches 0f (zero black flash!).
     LaunchedEffect(videoCompleted, replayNonce) {
         if (videoCompleted) {
-            delay(400L)
+            crestHandedOff = true
+            delay(170L)
+            videoFadingOut = true
+            delay(380L)
             videoMounted = false
         }
     }
@@ -145,22 +153,22 @@ fun CinematicIntroScreen(
 
     val videoAlpha by animateFloatAsState(
         targetValue = when {
-            videoCompleted && showLoginCardAfterBoom -> 0f
+            videoFadingOut && showLoginCardAfterBoom -> 0f
             useLandscapeSplit && cardPoppedUp && showLoginCardAfterBoom -> 0.25f
             else -> 1f
         },
-        animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
         label = "splash_video_fadeout",
     )
 
     val crestAlpha by animateFloatAsState(
         targetValue = when {
             useCalmFallback -> 1f
-            videoCompleted && showLoginCardAfterBoom -> 1f
+            crestHandedOff && showLoginCardAfterBoom -> 1f
             useLandscapeSplit && cardPoppedUp && showLoginCardAfterBoom -> 1f
             else -> 0f
         },
-        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing),
         label = "splash_crest_fadein",
     )
 
@@ -184,6 +192,7 @@ fun CinematicIntroScreen(
             key(replayNonce) {
                 NativeSplashVideoPlayer(
                     muted = false,
+                    alpha = videoAlpha,
                     cuePointMs = SPLASH_BOOM_CUE_MS,
                     onCuePointReached = {
                         if (showLoginCardAfterBoom) {
@@ -202,9 +211,7 @@ fun CinematicIntroScreen(
                         videoMounted = false
                         useCalmFallback = true
                     },
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer { alpha = videoAlpha },
+                    modifier = Modifier.fillMaxSize(),
                 )
             }
         }

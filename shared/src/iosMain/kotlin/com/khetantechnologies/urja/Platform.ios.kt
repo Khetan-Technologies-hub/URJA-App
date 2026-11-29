@@ -63,7 +63,8 @@ private class UrjaVideoContainerView(
     private val playerLayer: AVPlayerLayer,
 ) : UIView(frame = CGRectZero.readValue()) {
     init {
-        backgroundColor = UIColor.blackColor
+        backgroundColor = UIColor.clearColor
+        opaque = false
         playerLayer.videoGravity = AVLayerVideoGravityResizeAspectFill
         layer.addSublayer(playerLayer)
     }
@@ -86,6 +87,7 @@ private class UrjaVideoContainerView(
 @Composable
 actual fun NativeSplashVideoPlayer(
     muted: Boolean,
+    alpha: Float,
     cuePointMs: Int,
     onCuePointReached: () -> Unit,
     onCompleted: () -> Unit,
@@ -201,10 +203,13 @@ actual fun NativeSplashVideoPlayer(
     UIKitView(
         modifier = modifier,
         factory = {
-            UrjaVideoContainerView(playerLayer)
+            UrjaVideoContainerView(playerLayer).apply {
+                this.alpha = alpha.toDouble()
+            }
         },
-        update = { _ ->
+        update = { container ->
             player.muted = muted
+            container.alpha = alpha.toDouble()
         },
     )
 }
