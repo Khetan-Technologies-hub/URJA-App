@@ -749,10 +749,10 @@ fun GlobalFestSearchOverlay(
     var query by remember { mutableStateOf("") }
     val q = query.trim().lowercase()
 
-    val events = remember { store.catalogRepo.getEvents() }
-    val sports = remember { store.catalogRepo.getAadiOriginSports() + store.catalogRepo.getVirasatTraditionalSports() }
-    val legends = remember { store.catalogRepo.getLegends() }
-    val venues = remember { store.catalogRepo.getVenues() }
+    val events = store.events
+    val sports = store.aadiSports + store.virasatSports
+    val legends = store.legends
+    val venues = store.venues
 
     val matchingMatches = store.matches.filter {
         q.isEmpty() || it.teamA.lowercase().contains(q) || it.teamB.lowercase().contains(q) || it.sport.lowercase().contains(q)

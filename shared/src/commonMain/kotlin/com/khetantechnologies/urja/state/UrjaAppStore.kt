@@ -15,8 +15,12 @@ import com.khetantechnologies.urja.model.CheckInStatus
 import com.khetantechnologies.urja.model.CollegeStanding
 import com.khetantechnologies.urja.model.EventRegistration
 import com.khetantechnologies.urja.model.FestMatch
+import com.khetantechnologies.urja.model.FutureChampion
 import com.khetantechnologies.urja.model.GoodieItem
+import com.khetantechnologies.urja.model.HeritageSport
 import com.khetantechnologies.urja.model.LeaderboardEntry
+import com.khetantechnologies.urja.model.LegendProfile
+import com.khetantechnologies.urja.model.PastEdition
 import com.khetantechnologies.urja.model.MatchStatus
 import com.khetantechnologies.urja.model.NotificationPrefs
 import com.khetantechnologies.urja.model.PointSource
@@ -24,11 +28,14 @@ import com.khetantechnologies.urja.model.PointTransaction
 import com.khetantechnologies.urja.model.PointsConfig
 import com.khetantechnologies.urja.model.RedeemedVoucher
 import com.khetantechnologies.urja.model.RegistrationStatus
+import com.khetantechnologies.urja.model.SportEvent
+import com.khetantechnologies.urja.model.TransformationMilestone
 import com.khetantechnologies.urja.model.UrjaEra
 import com.khetantechnologies.urja.model.UrjaRoute
 import com.khetantechnologies.urja.model.UserPrediction
 import com.khetantechnologies.urja.model.UserProfile
 import com.khetantechnologies.urja.model.VenueCheckInRecord
+import com.khetantechnologies.urja.model.VenueInfo
 
 /**
  * Central application state & typed route stack manager (E0.5, E1.6, E2–E4).
@@ -37,9 +44,10 @@ import com.khetantechnologies.urja.model.VenueCheckInRecord
  */
 class UrjaAppStore(
     val authRepo: AuthRepository = DemoUrjaRepository(),
-    val catalogRepo: CatalogRepository = (authRepo as? CatalogRepository) ?: DemoUrjaRepository(),
-    val matchRepo: MatchRepository = (authRepo as? MatchRepository) ?: DemoUrjaRepository(),
-    val engagementRepo: EngagementCatalogRepository = (authRepo as? EngagementCatalogRepository) ?: DemoUrjaRepository(),
+    private val catalogRepo: CatalogRepository = (authRepo as? CatalogRepository) ?: DemoUrjaRepository(),
+    private val matchRepo: MatchRepository = (authRepo as? MatchRepository) ?: DemoUrjaRepository(),
+    private val engagementRepo: EngagementCatalogRepository =
+        (authRepo as? EngagementCatalogRepository) ?: DemoUrjaRepository(),
     val grader: PredictionGrader = DefaultPredictionGrader,
 ) {
     // Typed navigation stack (E0.5)
@@ -70,8 +78,8 @@ class UrjaAppStore(
     val isSignedIn: Boolean
         get() = currentUser != null
 
-    // Live fest data
-    var matches by mutableStateOf(matchRepo.getInitialMatches())
+    // Live fest data (populated by loadInitialData, which is suspend)
+    var matches by mutableStateOf<List<FestMatch>>(emptyList())
         private set
     var liveTickCount by mutableIntStateOf(0)
         private set
@@ -153,7 +161,7 @@ class UrjaAppStore(
         private set
 
     // Goodies & vouchers (E4.6)
-    var goodies by mutableStateOf(engagementRepo.getGoodies())
+    var goodies by mutableStateOf<List<GoodieItem>>(emptyList())
         private set
     var redeemedVouchers by mutableStateOf<List<RedeemedVoucher>>(emptyList())
         private set
@@ -218,6 +226,55 @@ class UrjaAppStore(
 
     private var seqCounter = 500
 
+    // --- Async catalogue snapshot (E0.6) ---
+    // Every repository read is suspend, so the store loads once and exposes plain state that
+    // composables read synchronously. A real backend (Firebase, Ktor) only changes loadInitialData.
+    var aadiSports by mutableStateOf<List<HeritageSport>>(emptyList())
+        private set
+    var virasatSports by mutableStateOf<List<HeritageSport>>(emptyList())
+        private set
+    var legends by mutableStateOf<List<LegendProfile>>(emptyList())
+        private set
+    var pastEditions by mutableStateOf<List<PastEdition>>(emptyList())
+        private set
+    var udaanMilestones by mutableStateOf<List<TransformationMilestone>>(emptyList())
+        private set
+    var futureChampions by mutableStateOf<List<FutureChampion>>(emptyList())
+        private set
+    var events by mutableStateOf<List<SportEvent>>(emptyList())
+        private set
+    var venues by mutableStateOf<List<VenueInfo>>(emptyList())
+        private set
+    private var seedLeaderboard by mutableStateOf<List<LeaderboardEntry>>(emptyList())
+
+    var isDataLoaded by mutableStateOf(false)
+        private set
+
+    /** Loads every repository into snapshot state. Safe to call more than once. */
+    suspend fun loadInitialData() {
+        if (isDataLoaded) return
+        aadiSports = catalogRepo.getAadiOriginSports()
+        virasatSports = catalogRepo.getVirasatTraditionalSports()
+        legends = catalogRepo.getLegends()
+        pastEditions = catalogRepo.getPastEditions()
+        udaanMilestones = catalogRepo.getUdaanMilestones()
+        futureChampions = catalogRepo.getVijayFutureChampions()
+        events = catalogRepo.getEvents()
+        venues = catalogRepo.getVenues()
+        matches = matchRepo.getInitialMatches()
+        goodies = engagementRepo.getGoodies()
+        seedLeaderboard = engagementRepo.getSeedLeaderboard()
+        isDataLoaded = true
+    }
+
+    // Synchronous lookups over the loaded snapshot, for route-driven screens.
+    fun sportById(sportId: String): HeritageSport? =
+        (aadiSports + virasatSports).firstOrNull { it.id == sportId }
+
+    fun legendById(legendId: String): LegendProfile? = legends.firstOrNull { it.id == legendId }
+
+    fun venueById(venueId: String): VenueInfo? = venues.firstOrNull { it.id == venueId }
+
     /**
      * Exact E4.4 invariant: points balance ALWAYS equals the sum of all ledger entries.
      */
@@ -256,7 +313,7 @@ class UrjaAppStore(
                 accuracyPercent = computePredictionAccuracy(),
                 isCurrentUser = true,
             )
-            return (engagementRepo.getSeedLeaderboard() + me).sortedByDescending { it.points }
+            return (seedLeaderboard + me).sortedByDescending { it.points }
         }
 
     val currentUserRank: Int
@@ -445,7 +502,7 @@ class UrjaAppStore(
         feedbackMessage = "Exploring URJA 2027 as Guest. Sign in anytime to predict, check in & redeem goodies."
     }
 
-    fun signUp(
+    suspend fun signUp(
         name: String,
         email: String,
         password: String,
@@ -460,7 +517,7 @@ class UrjaAppStore(
         return result
     }
 
-    fun signIn(email: String, password: String): Result<UserProfile> {
+    suspend fun signIn(email: String, password: String): Result<UserProfile> {
         val result = authRepo.signIn(email, password)
         result.onSuccess { profile ->
             completeSignIn(profile, "Welcome back, ${profile.name}!")
@@ -468,7 +525,7 @@ class UrjaAppStore(
         return result
     }
 
-    fun signInWithDemoAccount() {
+    suspend fun signInWithDemoAccount() {
         val demo = authRepo.demoUser()
         completeSignIn(demo, "Signed in with Demo Athlete Pass (${demo.name} · ${demo.college}).")
     }
@@ -616,7 +673,7 @@ class UrjaAppStore(
         captainContact: String,
         members: List<String>,
     ): Result<EventRegistration> {
-        val event = catalogRepo.getEvents().firstOrNull { it.id == eventId }
+        val event = events.firstOrNull { it.id == eventId }
             ?: return Result.failure(IllegalArgumentException("Event not found."))
         if (!event.registrationOpen) {
             return Result.failure(IllegalArgumentException("Registration deadline has passed for ${event.name}."))

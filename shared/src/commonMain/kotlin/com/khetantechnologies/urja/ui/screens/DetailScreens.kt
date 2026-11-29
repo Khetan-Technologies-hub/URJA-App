@@ -88,7 +88,7 @@ fun SportDetailScreen(
     onBack: () -> Unit,
 ) {
     val tokens = LocalEraTokens.current
-    val sport = remember(sportId) { store.catalogRepo.getSportById(sportId) }
+    val sport = store.sportById(sportId)
 
     Column(
         modifier = Modifier
@@ -207,7 +207,7 @@ fun LegendDetailScreen(
     onBack: () -> Unit,
 ) {
     val tokens = LocalEraTokens.current
-    val legend = remember(legendId) { store.catalogRepo.getLegendById(legendId) }
+    val legend = store.legendById(legendId)
 
     Column(
         modifier = Modifier
@@ -488,7 +488,7 @@ fun VenueDetailScreen(
     onBack: () -> Unit,
 ) {
     val tokens = LocalEraTokens.current
-    val venue = remember(venueId) { store.catalogRepo.getVenueById(venueId) }
+    val venue = store.venueById(venueId)
 
     Column(
         modifier = Modifier
@@ -931,7 +931,7 @@ fun VenueCheckInScreen(
 ) {
     val tokens = LocalEraTokens.current
     val match = store.getMatchById(matchId)
-    val venue = match?.let { store.catalogRepo.getVenueById(it.venueId) }
+    val venue = match?.let { store.venueById(it.venueId) }
 
     var photoChoice by remember { mutableStateOf("Camera · Live Stadium Selfie") }
     var simulatedDistance by remember { mutableIntStateOf(venue?.demoDistanceMeters ?: 62) }

@@ -6,10 +6,6 @@
 	<true/>
 	<key>CFBundleDisplayName</key>
 	<string>URJA 2027</string>
-	<key>NSCameraUsageDescription</key>
-	<string>URJA 2027 uses your camera to capture a live match photo and verify venue attendance points.</string>
-	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>URJA 2027 checks your campus venue proximity so you can earn attendance points for watching matches live.</string>
 	<key>UIStatusBarStyle</key>
 	<string>UIStatusBarStyleLightContent</string>
 </dict>

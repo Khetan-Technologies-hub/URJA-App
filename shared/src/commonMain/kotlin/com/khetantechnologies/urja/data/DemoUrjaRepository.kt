@@ -139,7 +139,7 @@ class DemoUrjaRepository :
         "Badminton",
     )
 
-    override fun signUp(
+    override suspend fun signUp(
         name: String,
         email: String,
         password: String,
@@ -166,17 +166,18 @@ class DemoUrjaRepository :
         return Result.success(profile)
     }
 
-    override fun signIn(email: String, password: String): Result<UserProfile> {
+    override suspend fun signIn(email: String, password: String): Result<UserProfile> {
         val key = email.trim().lowercase()
         val entry = registeredUsers[key]
-            ?: return Result.failure(IllegalArgumentException("No account found for $email. Check your email or create a new pass."))
-        if (entry.first != password) {
-            return Result.failure(IllegalArgumentException("Incorrect password. Please try again or use Demo Sign In."))
+        // One generic message for both unknown email and wrong password, so the form cannot be
+        // used to discover which accounts exist. Real auth must do the same.
+        if (entry == null || entry.first != password) {
+            return Result.failure(IllegalArgumentException("Email or password is incorrect."))
         }
         return Result.success(entry.second)
     }
 
-    override fun demoUser(): UserProfile = registeredUsers["demo@urja2027.edu"]!!.second
+    override suspend fun demoUser(): UserProfile = registeredUsers["demo@urja2027.edu"]!!.second
 
     private val aadiSports: List<HeritageSport> = listOf(
         HeritageSport(
@@ -750,7 +751,7 @@ class DemoUrjaRepository :
         ),
     )
 
-    override fun getInitialMatches(): List<FestMatch> = listOf(
+    override suspend fun getInitialMatches(): List<FestMatch> = listOf(
         FestMatch(
             id = "m_cric_live",
             sport = "Cricket",
@@ -1045,7 +1046,7 @@ class DemoUrjaRepository :
         }
     }
 
-    override fun getGoodies(): List<GoodieItem> = listOf(
+    override suspend fun getGoodies(): List<GoodieItem> = listOf(
         GoodieItem(
             id = "g_cafe",
             name = "Arena Energy Fuel Combo",
@@ -1102,7 +1103,7 @@ class DemoUrjaRepository :
         ),
     )
 
-    override fun getSeedLeaderboard(): List<LeaderboardEntry> = listOf(
+    override suspend fun getSeedLeaderboard(): List<LeaderboardEntry> = listOf(
         LeaderboardEntry("u_1", "Ananya Sharma", "PEC Chandigarh", 1250, 86),
         LeaderboardEntry("u_2", "Rohan Deshmukh", "TIET Patiala", 1120, 81),
         LeaderboardEntry("u_3", "Mehakpreet Kaur", "NIT Jalandhar", 980, 77),
@@ -1112,15 +1113,16 @@ class DemoUrjaRepository :
         LeaderboardEntry("u_7", "Sanya Verma", "LNMIIT Jaipur", 510, 61),
     )
 
-    override fun getAadiOriginSports(): List<HeritageSport> = aadiSports
-    override fun getVirasatTraditionalSports(): List<HeritageSport> = virasatSports
-    override fun getSportById(id: String): HeritageSport? = (aadiSports + virasatSports).firstOrNull { it.id == id }
-    override fun getLegends(): List<LegendProfile> = legendsList
-    override fun getLegendById(id: String): LegendProfile? = legendsList.firstOrNull { it.id == id }
-    override fun getPastEditions(): List<PastEdition> = editionsList
-    override fun getUdaanMilestones(): List<TransformationMilestone> = milestonesList
-    override fun getVijayFutureChampions(): List<FutureChampion> = futureChampionsList
-    override fun getEvents(): List<SportEvent> = eventsList
-    override fun getVenues(): List<VenueInfo> = venuesList
-    override fun getVenueById(id: String): VenueInfo? = venuesList.firstOrNull { it.id == id }
+    override suspend fun getAadiOriginSports(): List<HeritageSport> = aadiSports
+    override suspend fun getVirasatTraditionalSports(): List<HeritageSport> = virasatSports
+    override suspend fun getSportById(id: String): HeritageSport? =
+        (aadiSports + virasatSports).firstOrNull { it.id == id }
+    override suspend fun getLegends(): List<LegendProfile> = legendsList
+    override suspend fun getLegendById(id: String): LegendProfile? = legendsList.firstOrNull { it.id == id }
+    override suspend fun getPastEditions(): List<PastEdition> = editionsList
+    override suspend fun getUdaanMilestones(): List<TransformationMilestone> = milestonesList
+    override suspend fun getVijayFutureChampions(): List<FutureChampion> = futureChampionsList
+    override suspend fun getEvents(): List<SportEvent> = eventsList
+    override suspend fun getVenues(): List<VenueInfo> = venuesList
+    override suspend fun getVenueById(id: String): VenueInfo? = venuesList.firstOrNull { it.id == id }
 }
