@@ -8,8 +8,9 @@ const val DRONE_SCOUT_BONUS_ID = "drone_aerial_scout"
 const val DRONE_SCOUT_BONUS_POINTS = 40
 
 /**
- * Real-world aerial sports & technology evolution milestone along URJA 2027's
- * seamless continuous travelling drone corridor (Village -> Town -> City -> Stadium -> 2027 -> Patiala Campus).
+ * Real-world City FPV time-evolution milestone along URJA 2027's forward-flying
+ * one-point-perspective avenue transformation (3000 BCE -> 1950-1983 -> 2000-2015 ->
+ * 2018-2024 -> 2027 Smart City -> TIET Patiala Night Skyline).
  */
 data class DroneMilestone(
     val id: String,
@@ -21,84 +22,87 @@ data class DroneMilestone(
     val techEvolution: String,
     val telemetryMetric: String,
     val gpsLabel: String,
-    /** Normalized position along the continuous 6-tile world corridor (0f = bottom start, 1f = top finale). */
+    /** Normalized time-evolution position along the City FPV journey (0f = 3000 BCE, 1f = Patiala Finale). */
     val flightProgress: Float,
-    /** Horizontal anchor fraction (0.25..0.75) where the live AR beacon hovers over the real-world sport. */
+    /** Horizontal anchor fraction (0.25..0.75) where the live AR target hovers down the avenue. */
     val beaconAnchorX: Float,
     val accentHex: Long,
     val scannable: Boolean = true,
 )
 
 object DroneJourneyCatalog {
+    /** Progress threshold where the 5 forward-flying city eras transition into the Patiala Night Skyline finale. */
+    const val CITY_EVOLUTION_END: Float = 0.925f
+
     val milestones: List<DroneMilestone> = listOf(
         DroneMilestone(
-            id = "village_akhada",
-            eraTag = "01 · AADI  •  RURAL ROOTS",
-            shortLabel = "Village",
-            locationTitle = "Village Akhada",
+            id = "ancient_avenue",
+            eraTag = "01 · AADI  •  ANCIENT AVENUE",
+            shortLabel = "3000 BCE",
+            locationTitle = "Ancient City Akhada",
             yearRange = "3000 BCE",
             sportsLabel = "Kushti Wrestling & Kabaddi",
-            techEvolution = "Mud Akhada • Barefoot Agility • Community Torchlight",
-            telemetryMetric = "SURFACE: RED CLAY  •  CROWD RING: 360°",
-            gpsLabel = "30.33°N  •  PUNJAB VILLAGE",
-            flightProgress = 0.06f,
-            beaconAnchorX = 0.56f,
+            techEvolution = "Sandstone Colonnades • Torchlit Mud Arena • Barefoot Mastery",
+            telemetryMetric = "ERA 01  •  CLAY AKHADA  •  TORCHLIT COURTYARD",
+            gpsLabel = "30.33°N  •  ANCIENT AVENUE",
+            flightProgress = 0.08f,
+            beaconAnchorX = 0.50f,
             accentHex = 0xFFFFB248,
         ),
         DroneMilestone(
-            id = "town_maidan",
-            eraTag = "02 · VIRASAT  •  HERITAGE GROUNDS",
-            shortLabel = "Town",
-            locationTitle = "Town Maidans",
-            yearRange = "1928–1983",
+            id = "heritage_avenue",
+            eraTag = "02 · VIRASAT  •  HERITAGE AVENUE",
+            shortLabel = "1950s",
+            locationTitle = "Heritage Town Maidan",
+            yearRange = "1950–1983",
             sportsLabel = "Field Hockey & Cricket",
-            techEvolution = "Mowed Grass Turf • Heritage Pavilion • Manual Scoreboard",
-            telemetryMetric = "TURF: NATURAL GRASS  •  LEGACY: 1983 GOLD",
-            gpsLabel = "28.61°N  •  TOWN MAIDAN",
-            flightProgress = 0.25f,
-            beaconAnchorX = 0.44f,
+            techEvolution = "Brick Verandas • Mowed Grass Maidan • Wooden Scoreboard Pavilion",
+            telemetryMetric = "ERA 02  •  NATURAL TURF  •  1983 GOLDEN LEGACY",
+            gpsLabel = "28.61°N  •  HERITAGE MAIDAN",
+            flightProgress = 0.27f,
+            beaconAnchorX = 0.48f,
             accentHex = 0xFFF6D268,
         ),
         DroneMilestone(
-            id = "city_rooftops",
-            eraTag = "URBAN PULSE  •  STREETS TO SKYLINE",
-            shortLabel = "City",
-            locationTitle = "City Rooftops & Gullys",
-            yearRange = "1990s–2010s",
-            sportsLabel = "Rooftop Futsal • Street Hoops • Gully Cricket",
-            techEvolution = "Floodlit Modular Turf Cages • Night Urban Courts",
-            telemetryMetric = "COURTS: ROOFTOP LED  •  TRAFFIC: DUSK PULSE",
-            gpsLabel = "19.07°N  •  METRO ROOFTOPS",
+            id = "metro_streets",
+            eraTag = "URBAN PULSE  •  STREET CANYON",
+            shortLabel = "2000s",
+            locationTitle = "Metro City Streets",
+            yearRange = "2000–2015",
+            sportsLabel = "Street Cricket • Urban Futsal • Hoops",
+            techEvolution = "Twilight Apartment Canyon • Floodlit Turf Cages • Gully Courts",
+            telemetryMetric = "ERA 03  •  FLOODLIT CAGES  •  METRO DUSK PULSE",
+            gpsLabel = "19.07°N  •  METRO AVENUE",
             flightProgress = 0.46f,
             beaconAnchorX = 0.52f,
             accentHex = 0xFFFF9248,
         ),
         DroneMilestone(
-            id = "olympic_stadium",
-            eraTag = "03 · UDAAN  •  MODERN ARENA",
-            shortLabel = "Stadium",
-            locationTitle = "Olympic Stadium",
-            yearRange = "2008–2024",
-            sportsLabel = "8-Lane Athletics & Championship Football",
-            techEvolution = "Synthetic Track • 4K Spider-Cam • Hawk-Eye Tracking",
-            telemetryMetric = "HAWK-EYE AR: 148 KM/H  •  SPIDER-CAM: LIVE",
-            gpsLabel = "28.58°N  •  NATIONAL ARENA",
-            flightProgress = 0.67f,
+            id = "olympic_boulevard",
+            eraTag = "03 · UDAAN  •  STADIUM BOULEVARD",
+            shortLabel = "2022",
+            locationTitle = "Olympic City Arena",
+            yearRange = "2018–2024",
+            sportsLabel = "8-Lane Sprint Track & Night Arena",
+            techEvolution = "Cantilevered Stadium Roofs • 4K Spider-Cam • Hawk-Eye Tracking",
+            telemetryMetric = "ERA 04  •  HAWK-EYE AR  •  4K SPIDER-CAM LIVE",
+            gpsLabel = "28.58°N  •  STADIUM BOULEVARD",
+            flightProgress = 0.65f,
             beaconAnchorX = 0.50f,
             accentHex = 0xFF48E0FF,
         ),
         DroneMilestone(
-            id = "smart_arena_2027",
-            eraTag = "04 · VIJAY  •  FUTURE OF SPORT",
+            id = "smart_city_2027",
+            eraTag = "04 · VIJAY  •  2027 SMART CITY",
             shortLabel = "2027",
-            locationTitle = "2027 Smart Arena",
+            locationTitle = "Smart City Boulevard",
             yearRange = "2027",
-            sportsLabel = "Smart-Glass Track & AI Multi-Sport Dome",
-            techEvolution = "Smart-Glass Courts • Autonomous Drone Cams • AI Biometrics",
-            telemetryMetric = "AI BIOMETRICS: 98.4% SYNC  •  DRONE SWARM: 3",
-            gpsLabel = "30.35°N  •  SMART COMPLEX",
-            flightProgress = 0.85f,
-            beaconAnchorX = 0.58f,
+            sportsLabel = "Smart-Glass Track & Holo Courts",
+            techEvolution = "Neon City Arches • Autonomous Camera Drones • AI Biometrics",
+            telemetryMetric = "ERA 05  •  AI BIOMETRICS 98.4%  •  SWARM CAMS",
+            gpsLabel = "30.35°N  •  SMART BOULEVARD",
+            flightProgress = 0.84f,
+            beaconAnchorX = 0.50f,
             accentHex = 0xFFFF9A2A,
         ),
         DroneMilestone(
@@ -107,9 +111,9 @@ object DroneJourneyCatalog {
             shortLabel = "URJA",
             locationTitle = "TIET Patiala Arena",
             yearRange = "FEB 19–21, 2027",
-            sportsLabel = "From Villages to Smart Arenas",
+            sportsLabel = "City FPV • Evolution of Sports",
             techEvolution = "Four Eras. One National Sports-Tech Arena.",
-            telemetryMetric = "ALTITUDE LOCK  •  READY FOR LAUNCH",
+            telemetryMetric = "SKYLINE LOCK  •  READY FOR URJA 2027",
             gpsLabel = "30.354°N  •  TIET PATIALA",
             flightProgress = 0.99f,
             beaconAnchorX = 0.50f,
@@ -120,29 +124,97 @@ object DroneJourneyCatalog {
 
     val scannableMilestones: List<DroneMilestone> = milestones.filter { it.scannable }
 
-    fun resolveActiveMilestone(progress: Float): DroneMilestone {
+    /** Resolves which City FPV era index (0..5) is currently active along [0f..1f]. */
+    fun resolveEraIndex(progress: Float): Int {
         val p = progress.coerceIn(0f, 1f)
-        return milestones.minByOrNull { abs(it.flightProgress - p) } ?: milestones.first()
+        if (p >= CITY_EVOLUTION_END) return 5
+        val seg = (p / CITY_EVOLUTION_END) * 5f
+        return seg.toInt().coerceIn(0, 4)
     }
 
-    fun computeAltitudeMeters(progress: Float, topDownView: Boolean): Int {
+    fun resolveActiveMilestone(progress: Float): DroneMilestone {
+        val idx = resolveEraIndex(progress)
+        return milestones.getOrElse(idx) { milestones.first() }
+    }
+
+    /**
+     * Smoothly rolls the live City FPV time-evolution chronometer year from 3000 BCE -> 2027,
+     * tightly synchronized to each of the 5 street-level era corridors & their vanishing-point morphs.
+     */
+    fun formatChronometerYear(progress: Float): String {
         val p = progress.coerceIn(0f, 1f)
-        val base = 24f + 34f * (0.5f + 0.5f * sin(p * 9.4f)) + 76f * p * p
-        val cameraOffset = if (topDownView) 48f else 0f
-        return (base + cameraOffset).roundToInt().coerceIn(18, 220)
+        if (p >= CITY_EVOLUTION_END) return "2027"
+        val cityP = (p / CITY_EVOLUTION_END).coerceIn(0f, 1f)
+        return when {
+            cityP < 0.142f -> {
+                val u = cityP / 0.142f
+                "${(3000f - u * 1500f).roundToInt()} BCE"
+            }
+            cityP < 0.174f -> {
+                val u = (cityP - 0.142f) / 0.032f
+                "${(1500f - u * 1490f).roundToInt().coerceAtLeast(10)} BCE"
+            }
+            cityP < 0.200f -> {
+                val u = (cityP - 0.174f) / 0.026f
+                "${(1925f + u * 25f).roundToInt()}"
+            }
+            cityP < 0.342f -> {
+                val u = (cityP - 0.200f) / 0.142f
+                "${(1950f + u * 33f).roundToInt()}"
+            }
+            cityP < 0.400f -> {
+                val u = (cityP - 0.342f) / 0.058f
+                "${(1983f + u * 17f).roundToInt()}"
+            }
+            cityP < 0.542f -> {
+                val u = (cityP - 0.400f) / 0.142f
+                "${(2000f + u * 15f).roundToInt()}"
+            }
+            cityP < 0.600f -> {
+                val u = (cityP - 0.542f) / 0.058f
+                "${(2015f + u * 3f).roundToInt()}"
+            }
+            cityP < 0.742f -> {
+                val u = (cityP - 0.600f) / 0.142f
+                "${(2018f + u * 6f).roundToInt()}"
+            }
+            cityP < 0.800f -> {
+                val u = (cityP - 0.742f) / 0.058f
+                "${(2024f + u * 1f).roundToInt()}"
+            }
+            else -> {
+                val u = (cityP - 0.800f) / 0.200f
+                "${(2025f + u * 2f).roundToInt()}"
+            }
+        }
+    }
+
+    /** Street-level City FPV altitude (low 6–28m down the avenues, climbing to 118m over Patiala skyline). */
+    fun computeAltitudeMeters(progress: Float, hyperFov: Boolean): Int {
+        val p = progress.coerceIn(0f, 1f)
+        if (p >= CITY_EVOLUTION_END) {
+            val u = ((p - CITY_EVOLUTION_END) / (1f - CITY_EVOLUTION_END)).coerceIn(0f, 1f)
+            return (34f + 84f * u).roundToInt()
+        }
+        val base = 9f + 9f * (0.5f + 0.5f * sin(p * 11.5f)) + 11f * p
+        val lensOffset = if (hyperFov) -3f else 0f
+        return (base + lensOffset).roundToInt().coerceIn(5, 130)
     }
 
     fun computeSpeedKmh(progress: Float, isPaused: Boolean, turboBoost: Boolean): Int {
         if (isPaused) return 0
         val p = progress.coerceIn(0f, 1f)
-        if (p >= 0.96f) return 18
-        val cruise = 74f + 98f * p
+        if (p >= 0.96f) return 22
+        val cruise = 94f + 128f * p
         val mult = if (turboBoost) 1.65f else 1.0f
-        return (cruise * mult).roundToInt().coerceIn(0, 295)
+        return (cruise * mult).roundToInt().coerceIn(0, 340)
     }
 
     fun computeCompassHeading(steerNormalized: Float): Int {
         val raw = (360 + (steerNormalized.coerceIn(-1f, 1f) * 24f).roundToInt()) % 360
         return if (raw < 0) raw + 360 else raw
     }
+
+    fun nearestMilestoneDistance(progress: Float, milestone: DroneMilestone): Float =
+        abs(milestone.flightProgress - progress.coerceIn(0f, 1f))
 }
