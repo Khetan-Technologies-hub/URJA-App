@@ -329,8 +329,8 @@ fun FestQuickJumpBar(
         )
 
         BouncyPillChip(
-            label = "City FPV",
-            badge = "FPV",
+            label = "Time Film",
+            badge = "PLAY",
             accent = Color(0xFF00E5FF),
             highlighted = false,
             onClick = { store.replayIntro() },
