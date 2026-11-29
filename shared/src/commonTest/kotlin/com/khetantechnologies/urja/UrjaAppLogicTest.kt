@@ -3,6 +3,9 @@ package com.khetantechnologies.urja
 import androidx.compose.ui.unit.dp
 import com.khetantechnologies.urja.data.DefaultPredictionGrader
 import com.khetantechnologies.urja.model.CheckInStatus
+import com.khetantechnologies.urja.model.DRONE_SCOUT_BONUS_ID
+import com.khetantechnologies.urja.model.DRONE_SCOUT_BONUS_POINTS
+import com.khetantechnologies.urja.model.DroneJourneyCatalog
 import com.khetantechnologies.urja.model.MatchStatus
 import com.khetantechnologies.urja.model.PointsConfig
 import com.khetantechnologies.urja.model.UrjaEra
@@ -295,5 +298,49 @@ class UrjaAppLogicTest {
         assertTrue(landscapePhone.useNavigationRail)
         // Hero banner height clamps in short landscape windows so content remains visible
         assertTrue(landscapePhone.heroBannerHeight <= 170.dp)
+    }
+
+    @Test
+    fun interactiveDroneJourneyTelemetryAndAerialBonusWork() {
+        assertEquals(6, DroneJourneyCatalog.milestones.size)
+        assertEquals(5, DroneJourneyCatalog.scannableMilestones.size)
+
+        assertEquals("village_akhada", DroneJourneyCatalog.resolveActiveMilestone(0.02f).id)
+        assertEquals("town_maidan", DroneJourneyCatalog.resolveActiveMilestone(0.24f).id)
+        assertEquals("city_rooftops", DroneJourneyCatalog.resolveActiveMilestone(0.45f).id)
+        assertEquals("olympic_stadium", DroneJourneyCatalog.resolveActiveMilestone(0.66f).id)
+        assertEquals("smart_arena_2027", DroneJourneyCatalog.resolveActiveMilestone(0.84f).id)
+        assertEquals("tiet_campus_finale", DroneJourneyCatalog.resolveActiveMilestone(0.99f).id)
+
+        // Top-down camera flies higher than FPV view
+        val fpvAlt = DroneJourneyCatalog.computeAltitudeMeters(0.40f, topDownView = false)
+        val topAlt = DroneJourneyCatalog.computeAltitudeMeters(0.40f, topDownView = true)
+        assertTrue(topAlt > fpvAlt)
+
+        // Speed responds cleanly to pause and 2x turbo boost
+        assertEquals(0, DroneJourneyCatalog.computeSpeedKmh(0.40f, isPaused = true, turboBoost = false))
+        val cruise = DroneJourneyCatalog.computeSpeedKmh(0.40f, isPaused = false, turboBoost = false)
+        val turbo = DroneJourneyCatalog.computeSpeedKmh(0.40f, isPaused = false, turboBoost = true)
+        assertTrue(turbo > cruise)
+
+        // Compass heading wraps neatly in [0, 359]
+        assertEquals(0, DroneJourneyCatalog.computeCompassHeading(0f))
+        assertTrue(DroneJourneyCatalog.computeCompassHeading(-1f) in 330..359)
+        assertTrue(DroneJourneyCatalog.computeCompassHeading(1f) in 1..30)
+
+        // Aerial scout bonus integrates with store ledger once only
+        val store = UrjaAppStore()
+        store.signInWithDemoAccount()
+        val before = store.pointsBalance
+        assertTrue(
+            store.claimInteractiveBonus(
+                bonusId = DRONE_SCOUT_BONUS_ID,
+                title = "Aerial Evolution Scout",
+                detail = "Scanned 3+ real-world sports & tech eras",
+                points = DRONE_SCOUT_BONUS_POINTS,
+            ),
+        )
+        assertEquals(before + DRONE_SCOUT_BONUS_POINTS, store.pointsBalance)
+        assertEquals(store.transactions.sumOf { it.pointsDelta }, store.pointsBalance)
     }
 }
