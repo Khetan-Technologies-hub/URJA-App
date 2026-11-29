@@ -42,6 +42,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.khetantechnologies.urja.NativeSplashVideoPlayer
 import com.khetantechnologies.urja.ui.components.UrjaCrestEmblem
 import com.khetantechnologies.urja.ui.components.UrjaIcons
@@ -62,6 +65,7 @@ fun CinematicIntroScreen(
     onIntroFinished: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val lifecycleOwner = LocalLifecycleOwner.current
     var muted by rememberSaveable { mutableStateOf(false) }
     var useCalmFallback by remember { mutableStateOf(reducedMotion) }
     var skipVisible by remember { mutableStateOf(false) }
@@ -80,14 +84,17 @@ fun CinematicIntroScreen(
         skipVisible = true
     }
 
-    // Safety timer for reduced-motion or fallback mode (plus 12s max watchdog for video)
-    LaunchedEffect(useCalmFallback) {
-        if (useCalmFallback) {
-            delay(1_900L)
-            finishOnce()
-        } else {
-            delay(12_000L)
-            finishOnce()
+    // Lifecycle-aware safety timer: only ticks while app is RESUMED in the foreground,
+    // so backgrounding/closing pauses cleanly without burning or firing behind the scenes.
+    LaunchedEffect(useCalmFallback, lifecycleOwner) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            if (useCalmFallback) {
+                delay(1_900L)
+                finishOnce()
+            } else {
+                delay(12_000L)
+                finishOnce()
+            }
         }
     }
 
