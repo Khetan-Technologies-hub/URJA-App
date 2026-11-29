@@ -589,7 +589,7 @@ fun LiveStreamScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF050A14))
+            .background(tokens.background)
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
