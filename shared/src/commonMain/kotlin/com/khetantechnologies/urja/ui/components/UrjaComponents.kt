@@ -5,6 +5,7 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
@@ -222,6 +223,11 @@ fun EraHeroBanner(
     modifier: Modifier = Modifier,
 ) {
     val tokens = LocalEraTokens.current
+    val animatedPoints by animateIntAsState(
+        targetValue = pointsBalance,
+        animationSpec = tween(durationMillis = 650),
+        label = "points_roll",
+    )
     val infinite = rememberInfiniteTransition(label = "hero_breathe")
     val zoom by infinite.animateFloat(
         initialValue = 1.0f,
@@ -300,7 +306,7 @@ fun EraHeroBanner(
                         modifier = Modifier.clickable { onPointsClick() },
                     ) {
                         Text(
-                            text = if (isGuest) "Guest Mode" else "${formatPoints(pointsBalance)} pts",
+                            text = if (isGuest) "Guest Mode" else "${formatPoints(animatedPoints)} pts",
                             style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp, fontWeight = FontWeight.ExtraBold),
                             color = tokens.onPrimary,
                             modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),

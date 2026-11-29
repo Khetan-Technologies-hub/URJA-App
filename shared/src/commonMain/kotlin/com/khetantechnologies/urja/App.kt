@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -24,11 +25,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.khetantechnologies.urja.model.MatchStatus
 import com.khetantechnologies.urja.model.UrjaEra
 import com.khetantechnologies.urja.model.UrjaRoute
 import com.khetantechnologies.urja.state.UrjaAppStore
@@ -273,17 +276,29 @@ private fun UrjaHubScaffold(
                 contentColor = tokens.onBackground,
                 tonalElevation = 0.dp,
             ) {
+                val hasLiveNow = store.matches.any { it.status == MatchStatus.LIVE }
                 UrjaEra.entries.forEach { era ->
                     val selected = store.activeEra == era
                     NavigationBarItem(
                         selected = selected,
                         onClick = { store.selectEra(era) },
                         icon = {
-                            Icon(
-                                imageVector = eraTabIcon(era),
-                                contentDescription = "${era.title} — ${era.subtitle}",
-                                modifier = Modifier.size(21.dp),
-                            )
+                            Box {
+                                Icon(
+                                    imageVector = eraTabIcon(era),
+                                    contentDescription = "${era.title} — ${era.subtitle}",
+                                    modifier = Modifier.size(21.dp),
+                                )
+                                if (era == UrjaEra.UDAAN && hasLiveNow) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(tokens.liveRed),
+                                    )
+                                }
+                            }
                         },
                         label = {
                             Text(

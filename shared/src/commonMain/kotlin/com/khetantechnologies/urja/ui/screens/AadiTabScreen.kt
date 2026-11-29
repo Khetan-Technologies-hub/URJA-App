@@ -51,12 +51,13 @@ import com.khetantechnologies.urja.model.SportEvent
 import com.khetantechnologies.urja.model.UrjaEra
 import com.khetantechnologies.urja.model.UrjaRoute
 import com.khetantechnologies.urja.state.UrjaAppStore
+import com.khetantechnologies.urja.ui.components.AadiArcheryMiniGameCard
 import com.khetantechnologies.urja.ui.components.EraCard
 import com.khetantechnologies.urja.ui.components.EraHeroBanner
 import com.khetantechnologies.urja.ui.components.EraJourneyRail
 import com.khetantechnologies.urja.ui.components.FestQuickJumpBar
 import com.khetantechnologies.urja.ui.components.FilterChipsBar
-import com.khetantechnologies.urja.ui.components.HoloAthletePassCard
+import com.khetantechnologies.urja.ui.components.FlippableHoloPassCard
 import com.khetantechnologies.urja.ui.components.KineticEraMarquee
 import com.khetantechnologies.urja.ui.components.NextEraJourneyCard
 import com.khetantechnologies.urja.ui.components.PillTag
@@ -88,7 +89,7 @@ fun AadiTabScreen(
     LaunchedEffect(store.aadiScrollToEventsTick) {
         if (store.aadiScrollToEventsTick > 0) {
             // Jump cleanly straight to the Sports & Events Catalogue section
-            listState.animateScrollToItem(index = 9)
+            listState.animateScrollToItem(index = 10)
         }
     }
 
@@ -120,11 +121,11 @@ fun AadiTabScreen(
             KineticEraMarquee(era = UrjaEra.AADI)
         }
 
-        // Holographic Shimmer Athlete Pass or Guest Callout
+        // 3D Flippable Holographic Shimmer Athlete Pass or Guest Callout
         item {
             val user = store.currentUser
             if (user != null) {
-                HoloAthletePassCard(
+                FlippableHoloPassCard(
                     user = user,
                     registrationsCount = store.registrations.size,
                     rank = store.currentUserRank,
@@ -167,6 +168,11 @@ fun AadiTabScreen(
                     }
                 }
             }
+        }
+
+        // Playable Dhanurvidya Precision Mini-Game
+        item {
+            AadiArcheryMiniGameCard(store = store)
         }
 
         // Section 1: Ancient Origins
