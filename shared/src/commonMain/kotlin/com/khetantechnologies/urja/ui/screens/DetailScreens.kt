@@ -1125,7 +1125,7 @@ fun ProfileScreen(
                         ) {
                             Icon(UrjaIcons.Film, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("Watch URJA 2027 Time-Travel Film & FPV", style = MaterialTheme.typography.labelLarge)
+                            Text("Replay URJA 2027 Sporty Intro Movie", style = MaterialTheme.typography.labelLarge)
                         }
 
                         Row(
