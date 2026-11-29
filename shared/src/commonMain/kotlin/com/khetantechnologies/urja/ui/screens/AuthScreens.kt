@@ -85,6 +85,8 @@ import com.khetantechnologies.urja.ui.components.eraDevanagari
 import com.khetantechnologies.urja.ui.theme.LocalEraTokens
 import com.khetantechnologies.urja.ui.theme.tokensForEra
 import org.jetbrains.compose.resources.painterResource
+import urjaapp.shared.generated.resources.Res
+import urjaapp.shared.generated.resources.urja_logo_2027
 
 /**
  * E1.3 — AADI Welcome Screen popping up cleanly right after the sporty intro movie.
@@ -190,10 +192,30 @@ fun AadiWelcomeScreen(
                     }
                 }
 
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(12.dp))
+
+                // Official URJA'27 Sculpted Brand Emblem Lockup
+                Surface(
+                    color = Color(0xFF06070B),
+                    shape = RoundedCornerShape(20.dp),
+                    border = BorderStroke(1.2.dp, previewTokens.primary.copy(alpha = 0.55f)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Image(
+                        painter = painterResource(Res.drawable.urja_logo_2027),
+                        contentDescription = "URJA '27 — Ignite The Spirit",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(if (layout.screenWidth < 360.dp) 132.dp else 156.dp)
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                    )
+                }
+
+                Spacer(Modifier.height(12.dp))
 
                 // Full-bleed Interactive Era Showcase Hero Card (adapts height across compact phones & tablets)
-                val welcomeArtHeight = (layout.screenHeight * 0.34f).coerceIn(190.dp, 290.dp)
+                val welcomeArtHeight = (layout.screenHeight * 0.28f).coerceIn(168.dp, 240.dp)
                 AnimatedVisibility(
                     visible = appeared,
                     enter = fadeIn(tween(420)) + slideInVertically(tween(460)) { it / 6 },

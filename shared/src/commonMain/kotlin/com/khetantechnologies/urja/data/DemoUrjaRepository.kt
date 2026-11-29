@@ -441,7 +441,7 @@ class DemoUrjaRepository :
     private val editionsList: List<PastEdition> = listOf(
         PastEdition(
             year = 2026,
-            tagline = "Ignite Beyond Limits",
+            tagline = "Ignite The Spirit · Greek Mythology Edition",
             championCollege = "TIET Patiala",
             runnerUpCollege = "PEC Chandigarh",
             collegesCount = 42,
@@ -454,7 +454,7 @@ class DemoUrjaRepository :
         ),
         PastEdition(
             year = 2025,
-            tagline = "Rise of the Arena",
+            tagline = "Ignite The Spirit · Rise of the Arena",
             championCollege = "PEC Chandigarh",
             runnerUpCollege = "DTU Delhi",
             collegesCount = 38,

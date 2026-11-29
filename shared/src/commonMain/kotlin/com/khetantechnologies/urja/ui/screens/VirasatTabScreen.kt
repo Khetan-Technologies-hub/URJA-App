@@ -1,6 +1,7 @@
 package com.khetantechnologies.urja.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -31,10 +32,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.jetbrains.compose.resources.painterResource
+import urjaapp.shared.generated.resources.Res
+import urjaapp.shared.generated.resources.urja_logo_2025
+import urjaapp.shared.generated.resources.urja_logo_2026
 import com.khetantechnologies.urja.model.HeritageSport
 import com.khetantechnologies.urja.model.LegendProfile
 import com.khetantechnologies.urja.model.PastEdition
@@ -250,62 +257,91 @@ private fun VirasatSportCard(
 @Composable
 private fun PastEditionCard(edition: PastEdition) {
     val tokens = LocalEraTokens.current
+    val archiveLogo = when (edition.year) {
+        2026 -> Res.drawable.urja_logo_2026
+        2025 -> Res.drawable.urja_logo_2025
+        else -> null
+    }
     EraCard(highlightBorder = edition.year == 2026) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Surface(
-                color = tokens.primary,
-                shape = RoundedCornerShape(12.dp),
-            ) {
-                Column(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
+            if (archiveLogo != null) {
+                Surface(
+                    color = if (edition.year == 2026) Color(0xFFF3EAD8) else Color(0xFFF6F2EA),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, tokens.primary.copy(alpha = 0.65f)),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text(
-                        text = "URJA",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                        color = tokens.onPrimary,
-                    )
-                    Text(
-                        text = "${edition.year}",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = tokens.onPrimary,
-                        fontWeight = FontWeight.ExtraBold,
+                    Image(
+                        painter = painterResource(archiveLogo),
+                        contentDescription = "Official URJA ${edition.year} Logo",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(if (edition.year == 2026) 118.dp else 86.dp)
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
                     )
                 }
             }
 
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = edition.tagline,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = tokens.onBackground,
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = "Champions: ${edition.championCollege}  (Runners-up: ${edition.runnerUpCollege})",
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Surface(
                     color = tokens.primary,
-                )
-                Text(
-                    text = "${edition.collegesCount} Colleges  •  ${formatPoints(edition.athletesCount)} Athletes",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = tokens.onSurfaceMuted,
-                )
-                Spacer(Modifier.height(8.dp))
-                HorizontalDivider(color = tokens.border.copy(alpha = 0.45f))
-                Spacer(Modifier.height(6.dp))
-                edition.highlights.forEach { hl ->
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            text = "URJA",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                            color = tokens.onPrimary,
+                        )
+                        Text(
+                            text = "${edition.year}",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = tokens.onPrimary,
+                            fontWeight = FontWeight.ExtraBold,
+                        )
+                    }
+                }
+
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "•  $hl",
-                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
-                        color = tokens.onBackground.copy(alpha = 0.9f),
-                        modifier = Modifier.padding(vertical = 1.dp),
+                        text = edition.tagline,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = tokens.onBackground,
                     )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = "Champions: ${edition.championCollege}  (Runners-up: ${edition.runnerUpCollege})",
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = tokens.primary,
+                    )
+                    Text(
+                        text = "${edition.collegesCount} Colleges  •  ${formatPoints(edition.athletesCount)} Athletes",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = tokens.onSurfaceMuted,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    HorizontalDivider(color = tokens.border.copy(alpha = 0.45f))
+                    Spacer(Modifier.height(6.dp))
+                    edition.highlights.forEach { hl ->
+                        Text(
+                            text = "•  $hl",
+                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
+                            color = tokens.onBackground.copy(alpha = 0.9f),
+                            modifier = Modifier.padding(vertical = 1.dp),
+                        )
+                    }
                 }
             }
         }
