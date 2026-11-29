@@ -71,8 +71,10 @@ private class UrjaVideoContainerView(
     override fun layoutSubviews() {
         super.layoutSubviews()
         playerLayer.frame = bounds
-        val isWide = bounds.useContents { size.width > size.height }
-        playerLayer.videoGravity = if (isWide) {
+        val useAspectFit = bounds.useContents {
+            size.height > 0.0 && (size.width / size.height) > 0.62
+        }
+        playerLayer.videoGravity = if (useAspectFit) {
             AVLayerVideoGravityResizeAspect
         } else {
             AVLayerVideoGravityResizeAspectFill

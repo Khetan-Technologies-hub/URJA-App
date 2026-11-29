@@ -8,14 +8,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -144,8 +140,14 @@ fun CinematicIntroScreen(
         }
     }
 
+    val useLandscapeSplit = layout.isLandscape && layout.screenWidth >= 560.dp
+
     val videoAlpha by animateFloatAsState(
-        targetValue = if (videoCompleted && showLoginCardAfterBoom) 0f else 1f,
+        targetValue = when {
+            videoCompleted && showLoginCardAfterBoom -> 0f
+            useLandscapeSplit && cardPoppedUp && showLoginCardAfterBoom -> 0.25f
+            else -> 1f
+        },
         animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
         label = "splash_video_fadeout",
     )
@@ -154,6 +156,7 @@ fun CinematicIntroScreen(
         targetValue = when {
             useCalmFallback -> 1f
             videoCompleted && showLoginCardAfterBoom -> 1f
+            useLandscapeSplit && cardPoppedUp && showLoginCardAfterBoom -> 1f
             else -> 0f
         },
         animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
@@ -166,8 +169,6 @@ fun CinematicIntroScreen(
         animationSpec = tween(durationMillis = if (reducedMotion) 220 else 440, easing = FastOutSlowInEasing),
         label = "fallback_emblem_glide",
     )
-
-    val emblemHeight = (layout.screenHeight * 0.21f).coerceIn(112.dp, 178.dp)
 
     Box(
         modifier = modifier
@@ -254,62 +255,21 @@ fun CinematicIntroScreen(
             )
         }
 
-        // Layer 5: Post-Boom Stage (Upper Sculpted Emblem Crest + Popped-Up Floating Login Card)
+        // Layer 5: Adaptive Post-Boom Stage (Portrait stacked crest + card; Landscape split emblem + card)
         if (showLoginCardAfterBoom && (boomTriggered || videoCompleted)) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .displayCutoutPadding()
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .imePadding()
-                    .padding(horizontal = layout.horizontalPadding, vertical = 10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Spacer(Modifier.height(6.dp))
-
-                // Top emblem slot reserves exact crest height so Login Card NEVER jumps when video finishes
-                Box(
-                    modifier = Modifier
-                        .widthIn(max = 310.dp)
-                        .fillMaxWidth(0.74f)
-                        .height(emblemHeight),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (crestAlpha > 0.01f) {
-                        Image(
-                            painter = painterResource(Res.drawable.urja_logo_2027),
-                            contentDescription = "URJA '27 — Ignite The Spirit",
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer { alpha = crestAlpha },
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(10.dp))
-
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    UrjaLoginPopupCard(
-                        store = store,
-                        visible = cardPoppedUp,
-                        initialMode = UrjaAuthCardMode.SIGN_IN,
-                        reducedMotion = reducedMotion,
-                        showGuestOption = true,
-                        onDismiss = null,
-                        onReplayIntro = {
-                            replayNonce += 1
-                            videoMounted = !reducedMotion
-                        },
-                    )
-                }
-            }
+            UrjaResponsiveAuthStageContent(
+                store = store,
+                cardVisible = cardPoppedUp,
+                crestAlpha = crestAlpha,
+                initialMode = UrjaAuthCardMode.SIGN_IN,
+                reducedMotion = reducedMotion,
+                showGuestOption = true,
+                onDismiss = null,
+                onReplayIntro = {
+                    replayNonce += 1
+                    videoMounted = !reducedMotion
+                },
+            )
         }
     }
 }

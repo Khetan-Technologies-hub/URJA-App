@@ -121,6 +121,12 @@ fun UrjaObsidianEmblemBackdrop(
     reducedMotion: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
+    val layout = LocalUrjaLayoutInfo.current
+    val viewRatio = if (layout.screenHeight.value > 0f) {
+        layout.screenWidth.value / layout.screenHeight.value
+    } else {
+        0.56f
+    }
     val drift = if (reducedMotion) {
         0.5f
     } else {
@@ -141,15 +147,33 @@ fun UrjaObsidianEmblemBackdrop(
             .fillMaxSize()
             .background(ObsidianBg),
     ) {
-        // Exact pixel-matched glowing molten-gold & sapphire crater floor from the splash boom finale
+        // Exact pixel-matched glowing molten-gold & sapphire crater floor from the splash boom finale.
+        // Adapts framing cleanly across tall portrait phones, 3:4/4:5 portrait tablets, and wide landscape viewports.
         Image(
             painter = painterResource(Res.drawable.urja_crater_backdrop),
             contentDescription = null,
-            contentScale = ContentScale.Crop,
+            contentScale = if (layout.isLandscape) ContentScale.Fit else ContentScale.Crop,
+            alignment = if (viewRatio > 0.64f) Alignment.BottomCenter else Alignment.Center,
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer { alpha = 0.86f },
         )
+
+        // Seamless horizontal obsidian edge blend on wide tablets & landscape screens
+        if (layout.isLandscape) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.horizontalGradient(
+                            0.00f to ObsidianBg,
+                            0.24f to Color.Transparent,
+                            0.76f to Color.Transparent,
+                            1.00f to ObsidianBg,
+                        ),
+                    ),
+            )
+        }
 
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
@@ -1003,8 +1027,166 @@ fun UrjaLoginPopupCard(
 }
 
 /**
- * Full obsidian emblem stage with the sculpted URJA'27 emblem at the top crest and the
- * floating Login Card popped right beneath it (used for Welcome / post-sign-out / root auth).
+ * Shared adaptive container for the sculpted URJA'27 emblem + popped-up floating Login Card:
+ * - Portrait (compact phones, standard phones, foldables, portrait tablets): Emblem crest on top,
+ *   floating Login Card centered below over the glowing shattered crater.
+ * - Landscape (phone landscape & tablet landscape): Split 2-column showcase with gleaming emblem
+ *   on the left and full-height floating Login Card on the right so nothing ever feels cramped.
+ */
+@Composable
+fun UrjaResponsiveAuthStageContent(
+    store: UrjaAppStore,
+    cardVisible: Boolean,
+    crestAlpha: Float,
+    initialMode: UrjaAuthCardMode = UrjaAuthCardMode.SIGN_IN,
+    reducedMotion: Boolean = store.reducedMotionEnabled,
+    showGuestOption: Boolean = true,
+    onDismiss: (() -> Unit)? = null,
+    onReplayIntro: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    val layout = LocalUrjaLayoutInfo.current
+    val useLandscapeSplit = layout.isLandscape && layout.screenWidth >= 560.dp
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .displayCutoutPadding()
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .imePadding()
+            .padding(
+                horizontal = layout.horizontalPadding,
+                vertical = if (useLandscapeSplit) 10.dp else 10.dp,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (useLandscapeSplit) {
+            val landscapeEmblemHeight = (layout.screenHeight * 0.44f).coerceIn(112.dp, 224.dp)
+            Row(
+                modifier = Modifier
+                    .widthIn(max = 980.dp)
+                    .fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(if (layout.isTablet) 28.dp else 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // Left pane: Gleaming URJA'27 sculpted emblem (+ prestige caption on landscape tablets)
+                Column(
+                    modifier = Modifier.weight(0.90f),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .widthIn(max = 360.dp)
+                            .fillMaxWidth(0.92f)
+                            .height(landscapeEmblemHeight),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (crestAlpha > 0.01f) {
+                            Image(
+                                painter = painterResource(Res.drawable.urja_logo_2027),
+                                contentDescription = "URJA '27 — Ignite The Spirit",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer { alpha = crestAlpha },
+                            )
+                        }
+                    }
+
+                    if (layout.screenHeight >= 520.dp && crestAlpha > 0.01f) {
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            text = "THE EVOLUTION OF INDIAN SPORTS",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 2.2.sp,
+                            ),
+                            color = GoldBright.copy(alpha = 0.90f * crestAlpha),
+                            textAlign = TextAlign.Center,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "AADI  •  VIRASAT  •  UDAAN  •  VIJAY",
+                            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.6.sp),
+                            color = TextMuted.copy(alpha = 0.85f * crestAlpha),
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+
+                // Right pane: Floating Login Card with full vertical room
+                Box(
+                    modifier = Modifier.weight(1.10f),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    UrjaLoginPopupCard(
+                        store = store,
+                        visible = cardVisible,
+                        initialMode = initialMode,
+                        reducedMotion = reducedMotion,
+                        showGuestOption = showGuestOption,
+                        onDismiss = onDismiss,
+                        onReplayIntro = onReplayIntro,
+                    )
+                }
+            }
+        } else {
+            val emblemHeight = (layout.screenHeight * 0.20f).coerceIn(104.dp, 196.dp)
+            val emblemMaxWidth = if (layout.isTablet) 380.dp else 310.dp
+
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Spacer(Modifier.height(6.dp))
+
+                Box(
+                    modifier = Modifier
+                        .widthIn(max = emblemMaxWidth)
+                        .fillMaxWidth(0.76f)
+                        .height(emblemHeight),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (crestAlpha > 0.01f) {
+                        Image(
+                            painter = painterResource(Res.drawable.urja_logo_2027),
+                            contentDescription = "URJA '27 — Ignite The Spirit",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer { alpha = crestAlpha },
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(10.dp))
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    UrjaLoginPopupCard(
+                        store = store,
+                        visible = cardVisible,
+                        initialMode = initialMode,
+                        reducedMotion = reducedMotion,
+                        showGuestOption = showGuestOption,
+                        onDismiss = onDismiss,
+                        onReplayIntro = onReplayIntro,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Full obsidian emblem stage with the sculpted URJA'27 emblem and floating Login Card
+ * (adapts cleanly across phones, foldables, portrait tablets, and landscape tablets).
  */
 @Composable
 fun UrjaEmblemLoginCardStage(
@@ -1013,59 +1195,25 @@ fun UrjaEmblemLoginCardStage(
     onReplayIntro: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    val layout = LocalUrjaLayoutInfo.current
     var cardVisible by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         cardVisible = true
     }
 
-    val emblemHeight = (layout.screenHeight * 0.21f).coerceIn(112.dp, 178.dp)
-
     Box(modifier = modifier.fillMaxSize()) {
         UrjaObsidianEmblemBackdrop(reducedMotion = store.reducedMotionEnabled)
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .displayCutoutPadding()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .imePadding()
-                .padding(horizontal = layout.horizontalPadding, vertical = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Spacer(Modifier.height(6.dp))
-
-            Image(
-                painter = painterResource(Res.drawable.urja_logo_2027),
-                contentDescription = "URJA '27 — Ignite The Spirit",
-                contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .widthIn(max = 310.dp)
-                    .fillMaxWidth(0.74f)
-                    .height(emblemHeight),
-            )
-
-            Spacer(Modifier.height(10.dp))
-
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                contentAlignment = Alignment.Center,
-            ) {
-                UrjaLoginPopupCard(
-                    store = store,
-                    visible = cardVisible,
-                    initialMode = initialMode,
-                    reducedMotion = store.reducedMotionEnabled,
-                    showGuestOption = true,
-                    onDismiss = null,
-                    onReplayIntro = onReplayIntro,
-                )
-            }
-        }
+        UrjaResponsiveAuthStageContent(
+            store = store,
+            cardVisible = cardVisible,
+            crestAlpha = 1f,
+            initialMode = initialMode,
+            reducedMotion = store.reducedMotionEnabled,
+            showGuestOption = true,
+            onDismiss = null,
+            onReplayIntro = onReplayIntro,
+        )
     }
 }
 
@@ -1095,39 +1243,56 @@ fun UrjaModalLoginCardOverlay(
                 indication = null,
                 interactionSource = remember { MutableInteractionSource() },
                 onClick = onDismiss,
-            )
-            .displayCutoutPadding()
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .imePadding()
-            .padding(horizontal = layout.horizontalPadding, vertical = 16.dp),
+            ),
         contentAlignment = Alignment.Center,
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Image(
-                painter = painterResource(Res.drawable.urja_logo_2027),
-                contentDescription = "URJA '27 — Ignite The Spirit",
-                contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .widthIn(max = 220.dp)
-                    .fillMaxWidth(0.56f)
-                    .height(92.dp),
-            )
-
-            Spacer(Modifier.height(8.dp))
-
-            UrjaLoginPopupCard(
+        val showStackedMiniEmblem = !layout.isLandscape && layout.screenHeight >= 560.dp
+        if (layout.isLandscape && layout.screenWidth >= 600.dp) {
+            UrjaResponsiveAuthStageContent(
                 store = store,
-                visible = cardVisible,
+                cardVisible = cardVisible,
+                crestAlpha = 1f,
                 initialMode = initialMode,
                 reducedMotion = store.reducedMotionEnabled,
                 showGuestOption = false,
                 onDismiss = onDismiss,
                 onReplayIntro = null,
             )
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .displayCutoutPadding()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .padding(horizontal = layout.horizontalPadding, vertical = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                if (showStackedMiniEmblem) {
+                    Image(
+                        painter = painterResource(Res.drawable.urja_logo_2027),
+                        contentDescription = "URJA '27 — Ignite The Spirit",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .widthIn(max = 220.dp)
+                            .fillMaxWidth(0.56f)
+                            .height(86.dp),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
+
+                UrjaLoginPopupCard(
+                    store = store,
+                    visible = cardVisible,
+                    initialMode = initialMode,
+                    reducedMotion = store.reducedMotionEnabled,
+                    showGuestOption = false,
+                    onDismiss = onDismiss,
+                    onReplayIntro = null,
+                )
+            }
         }
     }
 }

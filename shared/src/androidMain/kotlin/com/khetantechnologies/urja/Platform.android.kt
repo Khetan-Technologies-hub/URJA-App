@@ -53,11 +53,12 @@ private fun applySmartAspectScale(view: TextureView, viewW: Int, viewH: Int, vid
     if (viewW <= 0 || viewH <= 0 || videoW <= 0 || videoH <= 0) return
     val viewRatio = viewW.toFloat() / viewH.toFloat()
     val videoRatio = videoW.toFloat() / videoH.toFloat()
-    val isLandscapeContainer = viewW > viewH
+    // Use AspectFit on landscape phones/tablets AND wide portrait tablets/foldables (e.g. 3:4, 4:5)
+    // so 9:16 vertical cinema never chops off the batsman, era captions, crater, or URJA'27 emblem.
+    val useAspectFit = viewRatio > 0.62f
     val scaleX: Float
     val scaleY: Float
-    if (isLandscapeContainer) {
-        // Fit full 9:16 portrait video on tablets / landscape without cropping titles
+    if (useAspectFit) {
         if (videoRatio > viewRatio) {
             scaleX = 1f
             scaleY = viewRatio / videoRatio
@@ -66,7 +67,7 @@ private fun applySmartAspectScale(view: TextureView, viewW: Int, viewH: Int, vid
             scaleY = 1f
         }
     } else {
-        // Edge-to-edge center-crop on portrait phones
+        // Edge-to-edge center-crop on portrait phones (9:16 .. 9:21) with zero vertical crop
         if (videoRatio > viewRatio) {
             scaleX = videoRatio / viewRatio
             scaleY = 1f
