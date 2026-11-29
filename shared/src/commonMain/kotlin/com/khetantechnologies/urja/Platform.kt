@@ -17,14 +17,14 @@ expect fun SystemBackHandler(enabled: Boolean, onBack: () -> Unit)
  * - Android: TextureView + MediaPlayer reading `res/raw/urja_intro.mp4` with center-crop scaling.
  * - iOS: UIKitView + AVPlayer / AVPlayerLayer reading bundled `urja_intro.mp4`.
  *
- * Fires [onCuePointReached] once playback crosses [cuePointMs] (synced right behind the 4.78s
+ * Fires [onCuePointReached] once playback crosses [cuePointMs] (synced right behind the 5.45s
  * ground-impact BOOM & emblem rise) so the floating Login Card springs straight out of the crater
  * while the seismic boom & triumphant URJA chord ring out cleanly.
  */
 @Composable
 expect fun NativeSplashVideoPlayer(
     muted: Boolean,
-    cuePointMs: Int = 5_120,
+    cuePointMs: Int = 5_780,
     onCuePointReached: () -> Unit = {},
     onCompleted: () -> Unit,
     onFallbackNeeded: () -> Unit,

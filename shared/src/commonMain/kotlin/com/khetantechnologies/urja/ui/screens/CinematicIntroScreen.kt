@@ -42,17 +42,18 @@ import org.jetbrains.compose.resources.painterResource
 import urjaapp.shared.generated.resources.Res
 import urjaapp.shared.generated.resources.urja_logo_2027
 
-private const val SPLASH_BOOM_CUE_MS = 5_120
+private const val SPLASH_BOOM_CUE_MS = 5_780
 
 /**
  * Full-screen Cinematic Splash Video for URJA 2027 ("The Evolution of Indian Sports").
  *
  * Choreography:
- * - Plays bundled hardware-accelerated MP4 (`urja_intro.mp4`, 6.50s @ 60fps) edge-to-edge with zero top chrome.
- * - Opens in a floodlit stadium as a batsman smashes a monster six out over the floodlights; the spinning
- *   comet cricket ball blazes across all four URJA eras (AADI -> VIRASAT -> UDAAN -> VIJAY) and plunges
- *   straight into the ground with a seismic BOOM at 4.78s, shattering the arena floor as URJA'27 rises.
- * - At 5.12s (right as the ground shockwave blooms and the emblem locks into the upper crest), the floating
+ * - Plays bundled hardware-accelerated MP4 (`urja_intro.mp4`, 7.20s @ 60fps) edge-to-edge with zero top chrome.
+ * - Ball-Cam stays locked on the spinning stitched crimson cricket ball from the fast bowler's fingertips
+ *   (0.24s) -> hurtling down the pitch into the batsman's golden willow bat sweet spot (1.38s CRACK!) ->
+ *   hyper-speed flight across all four URJA eras (AADI -> VIRASAT -> UDAAN -> VIJAY) -> terminal-velocity
+ *   plunge into the arena floor with a seismic BOOM at 5.45s, shattering the floor as URJA'27 rises.
+ * - At 5.78s (right as the ground shockwaves bloom and the emblem locks into the upper crest), the floating
  *   [UrjaLoginPopupCard] springs straight out of the glowing crater instead of navigating to a login page.
  * - In Reduced Motion or video-fallback mode, reveals the sculpted emblem cleanly, fires the bundled
  *   `urja_boom.m4a` seismic boom sound, and pops up the Login Card seamlessly.
@@ -125,8 +126,8 @@ fun CinematicIntroScreen(
                     finishReplayOnce()
                 }
             } else {
-                // Watchdog in case a device decoder stalls before reaching the 5.45s boom cue
-                delay(9_500L)
+                // Watchdog in case a device decoder stalls before reaching the 5.78s boom cue
+                delay(10_500L)
                 if (!boomTriggered) {
                     useCalmFallback = true
                     if (showLoginCardAfterBoom) {
