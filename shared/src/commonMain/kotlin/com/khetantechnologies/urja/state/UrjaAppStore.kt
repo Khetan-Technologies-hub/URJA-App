@@ -192,6 +192,20 @@ class UrjaAppStore(
     var feedbackMessage by mutableStateOf<String?>(null)
         private set
 
+    // Effortless 1-tap Quick-Jump & Amusement state
+    var udaanSubTabIndex by mutableIntStateOf(0)
+        private set
+    var vijaySubTabIndex by mutableIntStateOf(0)
+        private set
+    var aadiScrollToEventsTick by mutableIntStateOf(0)
+        private set
+    var isGlobalSearchOpen by mutableStateOf(false)
+        private set
+    var celebrationTick by mutableIntStateOf(0)
+        private set
+    var campusHypeCount by mutableIntStateOf(2847)
+        private set
+
     private var seqCounter = 500
 
     /**
@@ -286,9 +300,76 @@ class UrjaAppStore(
 
     fun selectEra(era: UrjaEra) {
         activeEra = era
+        isGlobalSearchOpen = false
         if (currentRoute != UrjaRoute.Hub) {
             backStack = listOf(UrjaRoute.Hub)
         }
+    }
+
+    fun setUdaanSubTab(index: Int) {
+        udaanSubTabIndex = index.coerceIn(0, 2)
+    }
+
+    fun setVijaySubTab(index: Int) {
+        vijaySubTabIndex = index.coerceIn(0, 3)
+    }
+
+    fun openGlobalSearch() {
+        isGlobalSearchOpen = true
+    }
+
+    fun closeGlobalSearch() {
+        isGlobalSearchOpen = false
+    }
+
+    fun tapCampusHype() {
+        campusHypeCount += 1
+        celebrationTick += 1
+    }
+
+    fun triggerCelebration() {
+        celebrationTick += 1
+    }
+
+    // 1-Tap Quick-Jump Shortcuts (Effortless Fest Navigation)
+    fun jumpToEvents() {
+        selectEra(UrjaEra.AADI)
+        aadiScrollToEventsTick += 1
+    }
+
+    fun jumpToLive() {
+        udaanSubTabIndex = 0
+        selectEra(UrjaEra.UDAAN)
+    }
+
+    fun jumpToSchedule() {
+        udaanSubTabIndex = 0
+        selectEra(UrjaEra.UDAAN)
+    }
+
+    fun jumpToVenues() {
+        udaanSubTabIndex = 2
+        selectEra(UrjaEra.UDAAN)
+    }
+
+    fun jumpToPredict() {
+        vijaySubTabIndex = 0
+        selectEra(UrjaEra.VIJAY)
+    }
+
+    fun jumpToCheckIn() {
+        vijaySubTabIndex = 1
+        selectEra(UrjaEra.VIJAY)
+    }
+
+    fun jumpToPoints() {
+        vijaySubTabIndex = 2
+        selectEra(UrjaEra.VIJAY)
+    }
+
+    fun jumpToGoodies() {
+        vijaySubTabIndex = 3
+        selectEra(UrjaEra.VIJAY)
     }
 
     // --- Auth & Guest Flow (E1.3 – E1.6) ---
@@ -340,6 +421,7 @@ class UrjaAppStore(
             listOf(UrjaRoute.Hub)
         }
         feedbackMessage = toast
+        celebrationTick += 1
     }
 
     fun signOut() {
@@ -453,6 +535,7 @@ class UrjaAppStore(
                 )
                 transactions = listOf(tx) + transactions
                 feedbackMessage = "Final result posted! +${graded.pointsAwarded} prediction pts awarded automatically!"
+                celebrationTick += 1
             } else {
                 feedbackMessage = "Final result posted ($resolvedWinner won). Better luck on the next fixture!"
             }
@@ -520,6 +603,7 @@ class UrjaAppStore(
             transactions = listOf(tx) + transactions
         }
         feedbackMessage = "Team \"$cleanTeam\" submitted for ${event.name}! Status: Pending Review."
+        celebrationTick += 1
         return Result.success(registration)
     }
 
@@ -545,6 +629,7 @@ class UrjaAppStore(
         )
         predictions = predictions + (matchId to prediction)
         feedbackMessage = "Prediction saved for ${match.teamAShort} vs ${match.teamBShort} ($pickedWinner)!"
+        celebrationTick += 1
         return Result.success(prediction)
     }
 
@@ -609,6 +694,7 @@ class UrjaAppStore(
         )
         transactions = listOf(tx) + transactions
         feedbackMessage = "Check-in verified at ${match.venueName}! +${PointsConfig.VENUE_CHECKIN_POINTS} pts added."
+        celebrationTick += 1
         return Result.success(verified)
     }
 
@@ -655,6 +741,7 @@ class UrjaAppStore(
             ),
         ) + transactions
         feedbackMessage = "Redeemed ${item.name}! Show code $code at ${item.pickupDesk}."
+        celebrationTick += 1
         return Result.success(voucher)
     }
 

@@ -1,11 +1,21 @@
 package com.khetantechnologies.urja.ui.screens
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -46,8 +56,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -58,12 +70,17 @@ import com.khetantechnologies.urja.getPlatform
 import com.khetantechnologies.urja.model.UrjaEra
 import com.khetantechnologies.urja.state.UrjaAppStore
 import com.khetantechnologies.urja.ui.components.DetailTopBar
+import com.khetantechnologies.urja.ui.components.EraAmbientBackdrop
 import com.khetantechnologies.urja.ui.components.EraCard
+import com.khetantechnologies.urja.ui.components.KineticEraMarquee
 import com.khetantechnologies.urja.ui.components.PillTag
 import com.khetantechnologies.urja.ui.components.UrjaCrestEmblem
 import com.khetantechnologies.urja.ui.components.UrjaIcons
+import com.khetantechnologies.urja.ui.components.eraArtworkResource
+import com.khetantechnologies.urja.ui.components.eraDevanagari
 import com.khetantechnologies.urja.ui.theme.LocalEraTokens
 import com.khetantechnologies.urja.ui.theme.tokensForEra
+import org.jetbrains.compose.resources.painterResource
 
 /**
  * E1.3 — AADI Welcome Screen popping up cleanly right after the sporty intro movie.
@@ -79,6 +96,16 @@ fun AadiWelcomeScreen(
 ) {
     val tokens = LocalEraTokens.current
     var appeared by remember { mutableStateOf(false) }
+    var previewEra by remember { mutableStateOf(UrjaEra.AADI) }
+    val previewTokens = tokensForEra(previewEra)
+
+    val infinite = rememberInfiniteTransition(label = "welcome_art_zoom")
+    val artZoom by infinite.animateFloat(
+        initialValue = 1.0f,
+        targetValue = 1.08f,
+        animationSpec = infiniteRepeatable(tween(7500, easing = LinearEasing), RepeatMode.Reverse),
+        label = "welcome_zoom",
+    )
 
     LaunchedEffect(Unit) {
         appeared = true
@@ -87,153 +114,234 @@ fun AadiWelcomeScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(Color(0xFF2B180E), tokens.background, Color(0xFF120B08)),
-                ),
-            ),
+            .background(Color(0xFF0E0908)),
     ) {
+        EraAmbientBackdrop(era = previewEra)
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 14.dp),
+                .padding(horizontal = 18.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            // Top bar: TIET Patiala tag + Replay Splash Video pill
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                PillTag(text = "CHAPTER I  •  AADI — THE ORIGIN", color = tokens.primary)
+                Surface(
+                    color = previewTokens.primary.copy(alpha = 0.2f),
+                    shape = RoundedCornerShape(50),
+                    border = BorderStroke(1.dp, previewTokens.primary.copy(alpha = 0.7f)),
+                ) {
+                    Text(
+                        text = "ऊर्जा '27  •  TIET PATIALA",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                        color = previewTokens.primary,
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                    )
+                }
+
                 Surface(
                     color = tokens.surfaceElevated,
                     shape = RoundedCornerShape(50),
-                    border = BorderStroke(1.dp, tokens.border),
+                    border = BorderStroke(1.dp, previewTokens.primary.copy(alpha = 0.65f)),
                     modifier = Modifier.clickable { onReplayIntro() },
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
-                            imageVector = UrjaIcons.Film,
-                            contentDescription = "Replay Sporty Intro",
-                            tint = tokens.primary,
+                            imageVector = UrjaIcons.Play,
+                            contentDescription = "Replay Splash Video",
+                            tint = previewTokens.primary,
                             modifier = Modifier.size(14.dp),
                         )
                         Spacer(Modifier.width(5.dp))
                         Text(
-                            text = "Replay Intro",
+                            text = "Watch Intro Video",
                             style = MaterialTheme.typography.labelSmall,
-                            color = tokens.onBackground,
+                            color = Color.White,
                         )
                     }
                 }
             }
 
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(14.dp))
 
+            // Full-bleed Interactive Era Showcase Hero Card (changes live when tapping any era!)
             AnimatedVisibility(
                 visible = appeared,
-                enter = fadeIn(tween(420)) + slideInVertically(tween(460)) { it / 5 },
+                enter = fadeIn(tween(420)) + slideInVertically(tween(460)) { it / 6 },
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    UrjaCrestEmblem(
-                        modifier = Modifier.size(94.dp),
-                        primaryColor = tokens.primary,
-                        secondaryColor = tokens.secondary,
-                    )
-                    Spacer(Modifier.height(14.dp))
-                    Text(
-                        text = "URJA 2027",
-                        style = MaterialTheme.typography.headlineLarge.copy(letterSpacing = 4.sp),
-                        color = tokens.onBackground,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = "The Evolution of Indian Sports",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = tokens.primary,
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = "Journey through four chapters — from ancient mud arenas to futuristic floodlit championships.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = tokens.onSurfaceMuted,
-                        textAlign = TextAlign.Center,
-                    )
-                }
-            }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(276.dp)
+                        .clip(RoundedCornerShape(24.dp))
+                        .border(
+                            1.8.dp,
+                            Brush.linearGradient(listOf(previewTokens.primary, previewTokens.secondary, tokens.border)),
+                            RoundedCornerShape(24.dp),
+                        ),
+                ) {
+                    AnimatedContent(
+                        targetState = previewEra,
+                        transitionSpec = { fadeIn(tween(380)) togetherWith fadeOut(tween(260)) },
+                        label = "welcome_era_art",
+                    ) { era ->
+                        Image(
+                            painter = painterResource(eraArtworkResource(era)),
+                            contentDescription = "${era.title} artwork",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .scale(artZoom),
+                        )
+                    }
 
-            Spacer(Modifier.height(20.dp))
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(Color(0x5508080D), Color(0x4408080D), Color(0xF00B090C)),
+                                ),
+                            ),
+                    )
 
-            // 4-chapter evolution teaser strip (in exact order)
-            AnimatedVisibility(
-                visible = appeared,
-                enter = fadeIn(tween(520)) + slideInVertically(tween(520)) { it / 4 },
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    UrjaEra.entries.forEach { era ->
-                        val eraTokens = tokensForEra(era)
-                        Surface(
-                            color = tokens.surface,
-                            shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, eraTokens.eraAnchorColor.copy(alpha = 0.65f)),
+                    Column(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .padding(18.dp),
+                        verticalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(
                             modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
+                            Surface(
+                                color = Color(0xCC0A0B10),
+                                shape = RoundedCornerShape(50),
+                                border = BorderStroke(1.dp, previewTokens.primary),
                             ) {
-                                Surface(
-                                    color = eraTokens.primary.copy(alpha = 0.18f),
-                                    shape = RoundedCornerShape(8.dp),
-                                ) {
-                                    Text(
-                                        text = "0${era.chapterNumber}",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = eraTokens.primary,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                    )
-                                }
-                                Spacer(Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "${era.title} — ${era.subtitle}",
-                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = tokens.onBackground,
-                                    )
-                                    Text(
-                                        text = era.tagline,
-                                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
-                                        color = tokens.onSurfaceMuted,
-                                    )
-                                }
+                                Text(
+                                    text = "${eraDevanagari(previewEra)}  •  ${previewEra.title}",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                    color = previewTokens.primary,
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
+                                )
                             }
+                            UrjaCrestEmblem(
+                                modifier = Modifier.size(46.dp),
+                                primaryColor = previewTokens.primary,
+                                secondaryColor = previewTokens.secondary,
+                            )
+                        }
+
+                        Column {
+                            Text(
+                                text = "URJA 2027",
+                                style = MaterialTheme.typography.displayLarge.copy(
+                                    fontSize = 40.sp,
+                                    letterSpacing = 3.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                ),
+                                color = Color.White,
+                            )
+                            Text(
+                                text = "The Evolution of Indian Sports",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = previewTokens.primary,
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = "${previewEra.title} (${previewEra.subtitle}): ${previewEra.tagline}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Color(0xFFEAE6DF),
+                                maxLines = 2,
+                            )
                         }
                     }
                 }
             }
 
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(12.dp))
 
+            // Playful Kinetic Marquee Ticker
+            KineticEraMarquee(era = previewEra)
+
+            Spacer(Modifier.height(12.dp))
+
+            // Interactive 4-Era Tap-to-Preview Portal Strip!
+            Text(
+                text = "TAP AN ERA TO PREVIEW THE EVOLUTION",
+                style = MaterialTheme.typography.labelSmall,
+                color = tokens.onSurfaceMuted,
+            )
+            Spacer(Modifier.height(8.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                UrjaEra.entries.forEach { era ->
+                    val et = tokensForEra(era)
+                    val active = era == previewEra
+                    Surface(
+                        color = if (active) et.primary else tokens.surface,
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(
+                            if (active) 1.6.dp else 1.dp,
+                            if (active) et.secondary else et.eraAnchorColor.copy(alpha = 0.7f),
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable { previewEra = era },
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(
+                                text = "0${era.chapterNumber}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                color = if (active) et.onPrimary else et.primary,
+                            )
+                            Text(
+                                text = era.title,
+                                style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold),
+                                color = if (active) et.onPrimary else Color.White,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(18.dp))
+
+            // Bold Festive CTAs
             Button(
                 onClick = onSignUpClick,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = tokens.primary,
-                    contentColor = tokens.onPrimary,
+                    containerColor = previewTokens.primary,
+                    contentColor = previewTokens.onPrimary,
                 ),
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(16.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(50.dp),
+                    .height(54.dp),
             ) {
                 Text(
-                    text = "Sign Up — Claim Athlete Pass (+100 pts)",
-                    style = MaterialTheme.typography.labelLarge,
+                    text = "Claim URJA Athlete Pass (+100 Welcome Pts)",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
                 )
             }
 
@@ -244,25 +352,25 @@ fun AadiWelcomeScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 OutlinedButton(
-                    onClick = onSignInClick,
-                    border = BorderStroke(1.2.dp, tokens.primary),
+                    onClick = onDemoSignIn,
+                    border = BorderStroke(1.4.dp, previewTokens.secondary),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp),
                 ) {
-                    Text("Sign In", style = MaterialTheme.typography.labelLarge, color = tokens.primary)
+                    Text("Instant Demo Pass", style = MaterialTheme.typography.labelLarge, color = previewTokens.secondary)
                 }
 
                 OutlinedButton(
-                    onClick = onDemoSignIn,
-                    border = BorderStroke(1.2.dp, tokens.secondary),
+                    onClick = onSignInClick,
+                    border = BorderStroke(1.2.dp, previewTokens.primary),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp),
                 ) {
-                    Text("Demo Pass", style = MaterialTheme.typography.labelLarge, color = tokens.secondary)
+                    Text("Sign In", style = MaterialTheme.typography.labelLarge, color = previewTokens.primary)
                 }
             }
 
@@ -270,18 +378,18 @@ fun AadiWelcomeScreen(
 
             TextButton(onClick = onExploreAsGuest) {
                 Text(
-                    text = "Explore as Guest (personal predictions & goodies locked)",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = tokens.onSurfaceMuted,
+                    text = "Jump Straight to Live Hub (Guest Mode) →",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = Color.White.copy(alpha = 0.85f),
                     textAlign = TextAlign.Center,
                 )
             }
 
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(4.dp))
             Text(
-                text = "Kotlin Multiplatform • ${getPlatform().name}",
+                text = "Feb 19–21, 2027  •  TIET Patiala  •  ${getPlatform().name}",
                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal),
-                color = tokens.onSurfaceMuted.copy(alpha = 0.65f),
+                color = tokens.onSurfaceMuted.copy(alpha = 0.7f),
             )
         }
     }

@@ -32,7 +32,10 @@ import androidx.compose.ui.unit.sp
 import com.khetantechnologies.urja.model.UrjaEra
 import com.khetantechnologies.urja.model.UrjaRoute
 import com.khetantechnologies.urja.state.UrjaAppStore
+import com.khetantechnologies.urja.ui.components.EraAmbientBackdrop
 import com.khetantechnologies.urja.ui.components.FeedbackToastBanner
+import com.khetantechnologies.urja.ui.components.FestConfettiBurst
+import com.khetantechnologies.urja.ui.components.GlobalFestSearchOverlay
 import com.khetantechnologies.urja.ui.components.eraTabIcon
 import com.khetantechnologies.urja.ui.screens.AadiSignInScreen
 import com.khetantechnologies.urja.ui.screens.AadiSignUpScreen
@@ -90,9 +93,13 @@ fun App() {
         UrjaRoute.Hub, UrjaRoute.Profile -> store.activeEra
     }
 
-    // Android hardware/gesture back pops the typed route stack cleanly (E0.5)
-    SystemBackHandler(enabled = store.backStack.size > 1) {
-        store.popBack()
+    // Android hardware/gesture back closes Search first, then pops the typed route stack cleanly (E0.5)
+    SystemBackHandler(enabled = store.isGlobalSearchOpen || store.backStack.size > 1) {
+        if (store.isGlobalSearchOpen) {
+            store.closeGlobalSearch()
+        } else {
+            store.popBack()
+        }
     }
 
     // Subtle simulated live match score updates while inside the fest hub (E0.6, E3.4)
@@ -216,6 +223,22 @@ fun App() {
                 }
             }
 
+            // Global Celebration Confetti Burst (Amusement by Design)
+            FestConfettiBurst(
+                triggerTick = store.celebrationTick,
+                era = displayEra,
+                modifier = Modifier.fillMaxSize(),
+            )
+
+            // Instant Global Search Overlay (Effortless Navigation)
+            AnimatedVisibility(
+                visible = store.isGlobalSearchOpen,
+                enter = fadeIn(tween(200)),
+                exit = fadeOut(tween(180)),
+            ) {
+                GlobalFestSearchOverlay(store = store)
+            }
+
             // Global non-intrusive feedback toast
             AnimatedVisibility(
                 visible = store.feedbackMessage != null,
@@ -289,6 +312,9 @@ private fun UrjaHubScaffold(
                 .statusBarsPadding()
                 .padding(bottom = innerPadding.calculateBottomPadding()),
         ) {
+            // Living animated era backdrop behind every chapter screen
+            EraAmbientBackdrop(era = store.activeEra)
+
             AnimatedContent(
                 targetState = store.activeEra,
                 transitionSpec = { fadeIn(tween(280)) togetherWith fadeOut(tween(180)) },

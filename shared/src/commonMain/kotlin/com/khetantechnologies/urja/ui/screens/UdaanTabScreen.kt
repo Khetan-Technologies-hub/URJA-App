@@ -52,13 +52,16 @@ import com.khetantechnologies.urja.ui.components.EmptyStateCard
 import com.khetantechnologies.urja.ui.components.EraCard
 import com.khetantechnologies.urja.ui.components.EraHeroBanner
 import com.khetantechnologies.urja.ui.components.EraJourneyRail
+import com.khetantechnologies.urja.ui.components.FestQuickJumpBar
 import com.khetantechnologies.urja.ui.components.FilterChipsBar
+import com.khetantechnologies.urja.ui.components.KineticEraMarquee
 import com.khetantechnologies.urja.ui.components.MatchStatusBadge
 import com.khetantechnologies.urja.ui.components.NextEraJourneyCard
 import com.khetantechnologies.urja.ui.components.PillTag
 import com.khetantechnologies.urja.ui.components.ScoreBugCard
 import com.khetantechnologies.urja.ui.components.SectionHeader
 import com.khetantechnologies.urja.ui.components.UrjaIcons
+import com.khetantechnologies.urja.ui.components.VestaboardLiveTicker
 import com.khetantechnologies.urja.ui.theme.LocalEraTokens
 
 private enum class UdaanSubTab(val label: String) {
@@ -81,7 +84,7 @@ fun UdaanTabScreen(
     val milestones = remember { store.catalogRepo.getUdaanMilestones() }
     val venues = remember { store.catalogRepo.getVenues() }
 
-    var activeSubTab by remember { mutableStateOf(UdaanSubTab.HUB) }
+    val activeSubTab = UdaanSubTab.entries.getOrElse(store.udaanSubTabIndex) { UdaanSubTab.HUB }
     var selectedDay by remember { mutableIntStateOf(0) } // 0 = All Days, 1..3 = Day 1..3
     var selectedSport by remember { mutableStateOf("All") }
     var searchQuery by remember { mutableStateOf("") }
@@ -111,6 +114,10 @@ fun UdaanTabScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
+            FestQuickJumpBar(store = store)
+        }
+
+        item {
             EraJourneyRail(activeEra = store.activeEra, onSelectEra = store::selectEra)
         }
 
@@ -119,8 +126,20 @@ fun UdaanTabScreen(
                 era = UrjaEra.UDAAN,
                 pointsBalance = store.pointsBalance,
                 isGuest = !store.isSignedIn,
-                onPointsClick = { store.selectEra(UrjaEra.VIJAY) },
+                onPointsClick = { store.jumpToPoints() },
                 onProfileClick = { store.navigate(UrjaRoute.Profile) },
+            )
+        }
+
+        item {
+            KineticEraMarquee(era = UrjaEra.UDAAN)
+        }
+
+        // Split-flap Vestaboard Arena Telemetry Strip across all campus venues
+        item {
+            VestaboardLiveTicker(
+                matches = store.matches,
+                onMatchClick = { match -> store.navigate(UrjaRoute.MatchDetail(match.id)) },
             )
         }
 
@@ -173,7 +192,10 @@ fun UdaanTabScreen(
             FilterChipsBar(
                 options = UdaanSubTab.entries.map { it.label },
                 selected = activeSubTab.label,
-                onSelect = { label -> activeSubTab = UdaanSubTab.entries.first { it.label == label } },
+                onSelect = { label ->
+                    val idx = UdaanSubTab.entries.indexOfFirst { it.label == label }
+                    if (idx >= 0) store.setUdaanSubTab(idx)
+                },
             )
         }
 

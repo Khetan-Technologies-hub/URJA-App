@@ -213,4 +213,33 @@ class UrjaAppLogicTest {
         assertEquals("1,250", formatPoints(1250))
         assertEquals("-1,500", formatPoints(-1500))
     }
+
+    @Test
+    fun quickJumpNavigationAndFestCelebrationWorkEffortlessly() {
+        val store = UrjaAppStore()
+        store.signInWithDemoAccount()
+        val initialCelebrations = store.celebrationTick
+        val initialHype = store.campusHypeCount
+
+        store.jumpToVenues()
+        assertEquals(UrjaEra.UDAAN, store.activeEra)
+        assertEquals(2, store.udaanSubTabIndex)
+
+        store.jumpToGoodies()
+        assertEquals(UrjaEra.VIJAY, store.activeEra)
+        assertEquals(3, store.vijaySubTabIndex)
+
+        store.jumpToEvents()
+        assertEquals(UrjaEra.AADI, store.activeEra)
+        assertTrue(store.aadiScrollToEventsTick > 0)
+
+        store.openGlobalSearch()
+        assertTrue(store.isGlobalSearchOpen)
+        store.closeGlobalSearch()
+        assertFalse(store.isGlobalSearchOpen)
+
+        store.tapCampusHype()
+        assertEquals(initialHype + 1, store.campusHypeCount)
+        assertEquals(initialCelebrations + 1, store.celebrationTick)
+    }
 }
