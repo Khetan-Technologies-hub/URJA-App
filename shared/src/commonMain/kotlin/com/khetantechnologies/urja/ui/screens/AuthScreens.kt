@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -32,6 +33,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.text.style.TextOverflow
+import com.khetantechnologies.urja.ui.theme.LocalUrjaLayoutInfo
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -95,6 +99,7 @@ fun AadiWelcomeScreen(
     modifier: Modifier = Modifier,
 ) {
     val tokens = LocalEraTokens.current
+    val layout = LocalUrjaLayoutInfo.current
     var appeared by remember { mutableStateOf(false) }
     var previewEra by remember { mutableStateOf(UrjaEra.AADI) }
     val previewTokens = tokensForEra(previewEra)
@@ -118,72 +123,86 @@ fun AadiWelcomeScreen(
     ) {
         EraAmbientBackdrop(era = previewEra)
 
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
+                .displayCutoutPadding()
                 .statusBarsPadding()
-                .navigationBarsPadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 18.dp, vertical = 12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+                .navigationBarsPadding(),
+            contentAlignment = Alignment.TopCenter,
         ) {
-            // Top bar: TIET Patiala tag + Replay Splash Video pill
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 640.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = layout.horizontalPadding, vertical = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Surface(
-                    color = previewTokens.primary.copy(alpha = 0.2f),
-                    shape = RoundedCornerShape(50),
-                    border = BorderStroke(1.dp, previewTokens.primary.copy(alpha = 0.7f)),
+                // Top bar: TIET Patiala tag + Replay Splash Video pill
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = "ऊर्जा '27  •  TIET PATIALA",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
-                        color = previewTokens.primary,
-                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
-                    )
-                }
-
-                Surface(
-                    color = tokens.surfaceElevated,
-                    shape = RoundedCornerShape(50),
-                    border = BorderStroke(1.dp, previewTokens.primary.copy(alpha = 0.65f)),
-                    modifier = Modifier.clickable { onReplayIntro() },
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                    Surface(
+                        color = previewTokens.primary.copy(alpha = 0.2f),
+                        shape = RoundedCornerShape(50),
+                        border = BorderStroke(1.dp, previewTokens.primary.copy(alpha = 0.7f)),
+                        modifier = Modifier.weight(1f, fill = false),
                     ) {
-                        Icon(
-                            imageVector = UrjaIcons.Play,
-                            contentDescription = "Replay Splash Video",
-                            tint = previewTokens.primary,
-                            modifier = Modifier.size(14.dp),
-                        )
-                        Spacer(Modifier.width(5.dp))
                         Text(
-                            text = "Watch Intro Video",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White,
+                            text = "ऊर्जा '27  •  TIET PATIALA",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                            color = previewTokens.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
                         )
                     }
+
+                    Spacer(Modifier.weight(0.01f))
+
+                    Surface(
+                        color = tokens.surfaceElevated,
+                        shape = RoundedCornerShape(50),
+                        border = BorderStroke(1.dp, previewTokens.primary.copy(alpha = 0.65f)),
+                        modifier = Modifier.clickable { onReplayIntro() },
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = UrjaIcons.Play,
+                                contentDescription = "Replay Splash Video",
+                                tint = previewTokens.primary,
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                text = if (layout.screenWidth < 360.dp) "Intro" else "Watch Intro Video",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White,
+                                maxLines = 1,
+                            )
+                        }
+                    }
                 }
-            }
 
-            Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(14.dp))
 
-            // Full-bleed Interactive Era Showcase Hero Card (changes live when tapping any era!)
-            AnimatedVisibility(
-                visible = appeared,
-                enter = fadeIn(tween(420)) + slideInVertically(tween(460)) { it / 6 },
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(276.dp)
-                        .clip(RoundedCornerShape(24.dp))
+                // Full-bleed Interactive Era Showcase Hero Card (adapts height across compact phones & tablets)
+                val welcomeArtHeight = (layout.screenHeight * 0.34f).coerceIn(190.dp, 290.dp)
+                AnimatedVisibility(
+                    visible = appeared,
+                    enter = fadeIn(tween(420)) + slideInVertically(tween(460)) { it / 6 },
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(welcomeArtHeight)
+                            .clip(RoundedCornerShape(24.dp))
                         .border(
                             1.8.dp,
                             Brush.linearGradient(listOf(previewTokens.primary, previewTokens.secondary, tokens.border)),
@@ -391,6 +410,7 @@ fun AadiWelcomeScreen(
                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal),
                 color = tokens.onSurfaceMuted.copy(alpha = 0.7f),
             )
+            }
         }
     }
 }
@@ -446,9 +466,11 @@ fun AadiSignUpScreen(
         modifier = modifier
             .fillMaxSize()
             .background(tokens.background)
+            .displayCutoutPadding()
             .statusBarsPadding()
             .navigationBarsPadding()
             .imePadding(),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         DetailTopBar(
             title = "Create Athlete Pass",
@@ -459,6 +481,8 @@ fun AadiSignUpScreen(
         Column(
             modifier = Modifier
                 .weight(1f)
+                .fillMaxWidth()
+                .widthIn(max = 540.dp)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -723,9 +747,11 @@ fun AadiSignInScreen(
         modifier = modifier
             .fillMaxSize()
             .background(tokens.background)
+            .displayCutoutPadding()
             .statusBarsPadding()
             .navigationBarsPadding()
             .imePadding(),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         DetailTopBar(
             title = "Sign In",
@@ -736,6 +762,8 @@ fun AadiSignInScreen(
         Column(
             modifier = Modifier
                 .weight(1f)
+                .fillMaxWidth()
+                .widthIn(max = 540.dp)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),

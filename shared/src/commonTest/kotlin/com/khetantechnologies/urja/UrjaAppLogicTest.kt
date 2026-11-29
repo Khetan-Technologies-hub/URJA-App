@@ -1,5 +1,6 @@
 package com.khetantechnologies.urja
 
+import androidx.compose.ui.unit.dp
 import com.khetantechnologies.urja.data.DefaultPredictionGrader
 import com.khetantechnologies.urja.model.CheckInStatus
 import com.khetantechnologies.urja.model.MatchStatus
@@ -9,6 +10,8 @@ import com.khetantechnologies.urja.model.UrjaRoute
 import com.khetantechnologies.urja.model.UserPrediction
 import com.khetantechnologies.urja.model.formatPoints
 import com.khetantechnologies.urja.state.UrjaAppStore
+import com.khetantechnologies.urja.ui.theme.UrjaWindowSizeClass
+import com.khetantechnologies.urja.ui.theme.computeUrjaLayoutInfo
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -260,5 +263,37 @@ class UrjaAppLogicTest {
         assertEquals(store.transactions.sumOf { it.pointsDelta }, store.pointsBalance)
         assertFalse(store.claimInteractiveBonus("test_bullseye", "Bullseye", "Duplicate", 25))
         assertEquals(balBefore + 25, store.pointsBalance)
+    }
+
+    @Test
+    fun responsiveLayoutAdaptsAcrossCompactPhonePhoneTabletAndLandscape() {
+        val compact = computeUrjaLayoutInfo(maxWidth = 340.dp, maxHeight = 640.dp)
+        assertEquals(UrjaWindowSizeClass.COMPACT_PHONE, compact.sizeClass)
+        assertFalse(compact.useNavigationRail)
+        assertEquals(1, compact.twoColOnTablet)
+        assertEquals(12.dp, compact.horizontalPadding)
+
+        val phone = computeUrjaLayoutInfo(maxWidth = 412.dp, maxHeight = 915.dp)
+        assertEquals(UrjaWindowSizeClass.PHONE, phone.sizeClass)
+        assertFalse(phone.useNavigationRail)
+        assertEquals(1, phone.catalogColumns)
+
+        val tabletPortrait = computeUrjaLayoutInfo(maxWidth = 768.dp, maxHeight = 1024.dp)
+        assertEquals(UrjaWindowSizeClass.MEDIUM_TABLET, tabletPortrait.sizeClass)
+        assertTrue(tabletPortrait.useNavigationRail)
+        assertEquals(2, tabletPortrait.twoColOnTablet)
+        assertEquals(2, tabletPortrait.catalogColumns)
+
+        val tabletLandscape = computeUrjaLayoutInfo(maxWidth = 1194.dp, maxHeight = 834.dp)
+        assertEquals(UrjaWindowSizeClass.EXPANDED_TABLET, tabletLandscape.sizeClass)
+        assertTrue(tabletLandscape.useNavigationRail)
+        assertEquals(2, tabletLandscape.twoColOnTablet)
+        assertEquals(3, tabletLandscape.catalogColumns)
+
+        val landscapePhone = computeUrjaLayoutInfo(maxWidth = 800.dp, maxHeight = 380.dp)
+        assertTrue(landscapePhone.isLandscape)
+        assertTrue(landscapePhone.useNavigationRail)
+        // Hero banner height clamps in short landscape windows so content remains visible
+        assertTrue(landscapePhone.heroBannerHeight <= 170.dp)
     }
 }

@@ -23,9 +23,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -73,7 +75,9 @@ import com.khetantechnologies.urja.model.UrjaRoute
 import com.khetantechnologies.urja.model.UserProfile
 import com.khetantechnologies.urja.model.formatPoints
 import com.khetantechnologies.urja.state.UrjaAppStore
+import com.khetantechnologies.urja.ui.theme.AdaptiveCenteredBox
 import com.khetantechnologies.urja.ui.theme.LocalEraTokens
+import com.khetantechnologies.urja.ui.theme.LocalUrjaLayoutInfo
 import org.jetbrains.compose.resources.DrawableResource
 import urjaapp.shared.generated.resources.Res
 import urjaapp.shared.generated.resources.era_aadi
@@ -446,6 +450,7 @@ fun HoloAthletePassCard(
     hypeCount: Int,
     onTapHype: () -> Unit,
     onOpenProfile: () -> Unit,
+    onFlipQr: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val tokens = LocalEraTokens.current
@@ -493,28 +498,54 @@ fun HoloAthletePassCard(
             Column(modifier = Modifier.padding(16.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.Top,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "ऊर्जा '27  •  OFFICIAL ATHLETE PASS",
                             style = MaterialTheme.typography.labelSmall,
                             color = tokens.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                         Spacer(Modifier.height(3.dp))
                         Text(
                             text = user.name,
                             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
                             color = tokens.onBackground,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = "${user.college}  •  ID ${user.rollNumber}",
                             style = MaterialTheme.typography.bodyMedium,
                             color = tokens.onSurfaceMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    PillTag(text = user.passCode, color = tokens.primary)
+                    Column(
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        PillTag(text = user.passCode, color = tokens.primary)
+                        if (onFlipQr != null) {
+                            Surface(
+                                color = tokens.background.copy(alpha = 0.85f),
+                                shape = RoundedCornerShape(50),
+                                border = BorderStroke(1.dp, tokens.secondary.copy(alpha = 0.85f)),
+                                modifier = Modifier.clickable { onFlipQr() },
+                            ) {
+                                Text(
+                                    text = "Flip QR ↻",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                                    color = tokens.secondary,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                )
+                            }
+                        }
+                    }
                 }
 
                 Spacer(Modifier.height(12.dp))
@@ -523,19 +554,23 @@ fun HoloAthletePassCard(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Events: $registrationsCount  •  Rank #$rank",
                             style = MaterialTheme.typography.labelLarge,
                             color = tokens.onBackground,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = "Tap card for Profile & Replay Video →",
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                             color = tokens.onSurfaceMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
 
@@ -738,17 +773,25 @@ fun GlobalFestSearchOverlay(
         q.isNotEmpty() && (it.name.lowercase().contains(q) || it.tag.lowercase().contains(q))
     }.take(4)
 
+    val layout = LocalUrjaLayoutInfo.current
     Surface(
         modifier = modifier.fillMaxSize(),
         color = tokens.background.copy(alpha = 0.97f),
     ) {
-        Column(
+        AdaptiveCenteredBox(
+            maxWidth = 760.dp,
             modifier = Modifier
                 .fillMaxSize()
+                .displayCutoutPadding()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .imePadding(),
         ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = layout.horizontalPadding, vertical = 12.dp),
+            ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -917,6 +960,7 @@ fun GlobalFestSearchOverlay(
                     }
                 }
             }
+        }
         }
     }
 }

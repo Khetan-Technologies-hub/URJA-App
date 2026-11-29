@@ -8,18 +8,30 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -39,6 +51,8 @@ import com.khetantechnologies.urja.ui.components.EraAmbientBackdrop
 import com.khetantechnologies.urja.ui.components.FeedbackToastBanner
 import com.khetantechnologies.urja.ui.components.FestConfettiBurst
 import com.khetantechnologies.urja.ui.components.GlobalFestSearchOverlay
+import com.khetantechnologies.urja.ui.components.UrjaCrestEmblem
+import com.khetantechnologies.urja.ui.components.UrjaIcons
 import com.khetantechnologies.urja.ui.components.eraTabIcon
 import com.khetantechnologies.urja.ui.screens.AadiSignInScreen
 import com.khetantechnologies.urja.ui.screens.AadiSignUpScreen
@@ -56,7 +70,10 @@ import com.khetantechnologies.urja.ui.screens.VenueCheckInScreen
 import com.khetantechnologies.urja.ui.screens.VenueDetailScreen
 import com.khetantechnologies.urja.ui.screens.VijayTabScreen
 import com.khetantechnologies.urja.ui.screens.VirasatTabScreen
+import com.khetantechnologies.urja.ui.theme.AdaptiveCenteredBox
 import com.khetantechnologies.urja.ui.theme.LocalEraTokens
+import com.khetantechnologies.urja.ui.theme.LocalUrjaLayoutInfo
+import com.khetantechnologies.urja.ui.theme.ProvideUrjaLayoutInfo
 import com.khetantechnologies.urja.ui.theme.UrjaTheme
 import kotlinx.coroutines.delay
 
@@ -124,12 +141,13 @@ fun App() {
     }
 
     UrjaTheme(era = displayEra) {
-        val tokens = LocalEraTokens.current
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(tokens.background),
-        ) {
+        ProvideUrjaLayoutInfo {
+            val tokens = LocalEraTokens.current
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(tokens.background),
+            ) {
             AnimatedContent(
                 targetState = store.currentRoute,
                 transitionSpec = {
@@ -177,52 +195,68 @@ fun App() {
 
                     UrjaRoute.Hub -> UrjaHubScaffold(store = store)
 
-                    is UrjaRoute.SportDetail -> SportDetailScreen(
-                        sportId = route.sportId,
-                        store = store,
-                        onBack = { store.popBack() },
-                    )
+                    is UrjaRoute.SportDetail -> AdaptiveCenteredBox(maxWidth = 860.dp, modifier = Modifier.fillMaxSize()) {
+                        SportDetailScreen(
+                            sportId = route.sportId,
+                            store = store,
+                            onBack = { store.popBack() },
+                        )
+                    }
 
-                    is UrjaRoute.LegendDetail -> LegendDetailScreen(
-                        legendId = route.legendId,
-                        store = store,
-                        onBack = { store.popBack() },
-                    )
+                    is UrjaRoute.LegendDetail -> AdaptiveCenteredBox(maxWidth = 860.dp, modifier = Modifier.fillMaxSize()) {
+                        LegendDetailScreen(
+                            legendId = route.legendId,
+                            store = store,
+                            onBack = { store.popBack() },
+                        )
+                    }
 
-                    is UrjaRoute.MatchDetail -> MatchDetailScreen(
-                        matchId = route.matchId,
-                        store = store,
-                        onBack = { store.popBack() },
-                    )
+                    is UrjaRoute.MatchDetail -> AdaptiveCenteredBox(maxWidth = 860.dp, modifier = Modifier.fillMaxSize()) {
+                        MatchDetailScreen(
+                            matchId = route.matchId,
+                            store = store,
+                            onBack = { store.popBack() },
+                        )
+                    }
 
-                    is UrjaRoute.VenueDetail -> VenueDetailScreen(
-                        venueId = route.venueId,
-                        store = store,
-                        onBack = { store.popBack() },
-                    )
+                    is UrjaRoute.VenueDetail -> AdaptiveCenteredBox(maxWidth = 860.dp, modifier = Modifier.fillMaxSize()) {
+                        VenueDetailScreen(
+                            venueId = route.venueId,
+                            store = store,
+                            onBack = { store.popBack() },
+                        )
+                    }
 
-                    is UrjaRoute.LiveStream -> LiveStreamScreen(
-                        matchId = route.matchId,
-                        store = store,
-                        onBack = { store.popBack() },
-                    )
+                    is UrjaRoute.LiveStream -> AdaptiveCenteredBox(maxWidth = 860.dp, modifier = Modifier.fillMaxSize()) {
+                        LiveStreamScreen(
+                            matchId = route.matchId,
+                            store = store,
+                            onBack = { store.popBack() },
+                        )
+                    }
 
-                    is UrjaRoute.PredictMatch -> PredictionScreen(
-                        matchId = route.matchId,
-                        store = store,
-                        onBack = { store.popBack() },
-                    )
+                    is UrjaRoute.PredictMatch -> AdaptiveCenteredBox(maxWidth = 760.dp, modifier = Modifier.fillMaxSize()) {
+                        PredictionScreen(
+                            matchId = route.matchId,
+                            store = store,
+                            onBack = { store.popBack() },
+                        )
+                    }
 
-                    is UrjaRoute.VenueCheckIn -> VenueCheckInScreen(
-                        matchId = route.matchId,
-                        store = store,
-                        onBack = { store.popBack() },
-                    )
+                    is UrjaRoute.VenueCheckIn -> AdaptiveCenteredBox(maxWidth = 760.dp, modifier = Modifier.fillMaxSize()) {
+                        VenueCheckInScreen(
+                            matchId = route.matchId,
+                            store = store,
+                            onBack = { store.popBack() },
+                        )
+                    }
 
-                    UrjaRoute.Profile -> ProfileScreen(
-                        store = store,
-                        onBack = { store.popBack() },
-                    )
+                    UrjaRoute.Profile -> AdaptiveCenteredBox(maxWidth = 860.dp, modifier = Modifier.fillMaxSize()) {
+                        ProfileScreen(
+                            store = store,
+                            onBack = { store.popBack() },
+                        )
+                    }
                 }
             }
 
@@ -242,7 +276,7 @@ fun App() {
                 GlobalFestSearchOverlay(store = store)
             }
 
-            // Global non-intrusive feedback toast
+            // Global non-intrusive feedback toast (bounded cleanly on tablets)
             AnimatedVisibility(
                 visible = store.feedbackMessage != null,
                 enter = fadeIn(tween(200)),
@@ -250,6 +284,7 @@ fun App() {
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .statusBarsPadding()
+                    .widthIn(max = 540.dp)
                     .padding(horizontal = 16.dp, vertical = 10.dp),
             ) {
                 store.feedbackMessage?.let { msg ->
@@ -260,6 +295,7 @@ fun App() {
                 }
             }
         }
+        }
     }
 }
 
@@ -268,18 +304,46 @@ private fun UrjaHubScaffold(
     store: UrjaAppStore,
 ) {
     val tokens = LocalEraTokens.current
-    Scaffold(
-        containerColor = tokens.background,
-        bottomBar = {
-            NavigationBar(
+    val layout = LocalUrjaLayoutInfo.current
+    val hasLiveNow = store.matches.any { it.status == MatchStatus.LIVE }
+
+    if (layout.useNavigationRail) {
+        // Tablet / Foldable / Landscape adaptive side NavigationRail
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(tokens.background),
+        ) {
+            NavigationRail(
                 containerColor = tokens.backgroundAlt,
                 contentColor = tokens.onBackground,
-                tonalElevation = 0.dp,
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .displayCutoutPadding()
+                    .statusBarsPadding()
+                    .navigationBarsPadding(),
+                header = {
+                    Spacer(Modifier.height(8.dp))
+                    UrjaCrestEmblem(
+                        modifier = Modifier.size(34.dp),
+                        primaryColor = tokens.primary,
+                        secondaryColor = tokens.secondary,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    IconButton(onClick = { store.openGlobalSearch() }) {
+                        Icon(
+                            imageVector = UrjaIcons.Search,
+                            contentDescription = "Quick Search",
+                            tint = tokens.secondary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                },
             ) {
-                val hasLiveNow = store.matches.any { it.status == MatchStatus.LIVE }
                 UrjaEra.entries.forEach { era ->
                     val selected = store.activeEra == era
-                    NavigationBarItem(
+                    NavigationRailItem(
                         selected = selected,
                         onClick = { store.selectEra(era) },
                         icon = {
@@ -287,7 +351,7 @@ private fun UrjaHubScaffold(
                                 Icon(
                                     imageVector = eraTabIcon(era),
                                     contentDescription = "${era.title} — ${era.subtitle}",
-                                    modifier = Modifier.size(21.dp),
+                                    modifier = Modifier.size(22.dp),
                                 )
                                 if (era == UrjaEra.UDAAN && hasLiveNow) {
                                     Box(
@@ -304,12 +368,13 @@ private fun UrjaHubScaffold(
                             Text(
                                 text = era.navLabel,
                                 style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = 10.sp,
+                                    fontSize = 10.5.sp,
                                     fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium,
                                 ),
+                                maxLines = 1,
                             )
                         },
-                        colors = NavigationBarItemDefaults.colors(
+                        colors = NavigationRailItemDefaults.colors(
                             selectedIconColor = tokens.onPrimary,
                             selectedTextColor = tokens.primary,
                             indicatorColor = tokens.primary,
@@ -319,29 +384,102 @@ private fun UrjaHubScaffold(
                     )
                 }
             }
-        },
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .padding(bottom = innerPadding.calculateBottomPadding()),
-        ) {
-            // Living animated era backdrop behind every chapter screen
-            EraAmbientBackdrop(era = store.activeEra)
 
-            AnimatedContent(
-                targetState = store.activeEra,
-                transitionSpec = { fadeIn(tween(280)) togetherWith fadeOut(tween(180)) },
-                label = "era_chapter_switch",
-            ) { era ->
-                when (era) {
-                    UrjaEra.AADI -> AadiTabScreen(store = store)
-                    UrjaEra.VIRASAT -> VirasatTabScreen(store = store)
-                    UrjaEra.UDAAN -> UdaanTabScreen(store = store)
-                    UrjaEra.VIJAY -> VijayTabScreen(store = store)
+            VerticalDivider(thickness = 1.dp, color = tokens.border.copy(alpha = 0.65f))
+
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .statusBarsPadding()
+                    .navigationBarsPadding(),
+            ) {
+                EraAmbientBackdrop(era = store.activeEra)
+                AdaptiveCenteredBox(modifier = Modifier.fillMaxSize()) {
+                    EraChapterContent(store = store)
                 }
             }
+        }
+    } else {
+        // Phone compact / standard bottom NavigationBar
+        Scaffold(
+            containerColor = tokens.background,
+            bottomBar = {
+                NavigationBar(
+                    containerColor = tokens.backgroundAlt,
+                    contentColor = tokens.onBackground,
+                    tonalElevation = 0.dp,
+                ) {
+                    UrjaEra.entries.forEach { era ->
+                        val selected = store.activeEra == era
+                        NavigationBarItem(
+                            selected = selected,
+                            onClick = { store.selectEra(era) },
+                            icon = {
+                                Box {
+                                    Icon(
+                                        imageVector = eraTabIcon(era),
+                                        contentDescription = "${era.title} — ${era.subtitle}",
+                                        modifier = Modifier.size(21.dp),
+                                    )
+                                    if (era == UrjaEra.UDAAN && hasLiveNow) {
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .size(8.dp)
+                                                .clip(CircleShape)
+                                                .background(tokens.liveRed),
+                                        )
+                                    }
+                                }
+                            },
+                            label = {
+                                Text(
+                                    text = era.navLabel,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 10.sp,
+                                        fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium,
+                                    ),
+                                    maxLines = 1,
+                                )
+                            },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = tokens.onPrimary,
+                                selectedTextColor = tokens.primary,
+                                indicatorColor = tokens.primary,
+                                unselectedIconColor = tokens.onSurfaceMuted,
+                                unselectedTextColor = tokens.onSurfaceMuted,
+                            ),
+                        )
+                    }
+                }
+            },
+        ) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .padding(bottom = innerPadding.calculateBottomPadding()),
+            ) {
+                EraAmbientBackdrop(era = store.activeEra)
+                EraChapterContent(store = store)
+            }
+        }
+    }
+}
+
+@Composable
+private fun EraChapterContent(store: UrjaAppStore) {
+    AnimatedContent(
+        targetState = store.activeEra,
+        transitionSpec = { fadeIn(tween(280)) togetherWith fadeOut(tween(180)) },
+        label = "era_chapter_switch",
+    ) { era ->
+        when (era) {
+            UrjaEra.AADI -> AadiTabScreen(store = store)
+            UrjaEra.VIRASAT -> VirasatTabScreen(store = store)
+            UrjaEra.UDAAN -> UdaanTabScreen(store = store)
+            UrjaEra.VIJAY -> VijayTabScreen(store = store)
         }
     }
 }
