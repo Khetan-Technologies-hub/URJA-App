@@ -1,47 +1,304 @@
 package com.khetantechnologies.urja
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.Image
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.safeContentPadding
-import androidx.compose.material3.Button
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
-import org.jetbrains.compose.resources.painterResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.khetantechnologies.urja.model.UrjaEra
+import com.khetantechnologies.urja.model.UrjaRoute
+import com.khetantechnologies.urja.state.UrjaAppStore
+import com.khetantechnologies.urja.ui.components.FeedbackToastBanner
+import com.khetantechnologies.urja.ui.components.eraTabIcon
+import com.khetantechnologies.urja.ui.screens.AadiSignInScreen
+import com.khetantechnologies.urja.ui.screens.AadiSignUpScreen
+import com.khetantechnologies.urja.ui.screens.AadiTabScreen
+import com.khetantechnologies.urja.ui.screens.AadiWelcomeScreen
+import com.khetantechnologies.urja.ui.screens.CinematicIntroScreen
+import com.khetantechnologies.urja.ui.screens.LegendDetailScreen
+import com.khetantechnologies.urja.ui.screens.LiveStreamScreen
+import com.khetantechnologies.urja.ui.screens.MatchDetailScreen
+import com.khetantechnologies.urja.ui.screens.PredictionScreen
+import com.khetantechnologies.urja.ui.screens.ProfileScreen
+import com.khetantechnologies.urja.ui.screens.SportDetailScreen
+import com.khetantechnologies.urja.ui.screens.UdaanTabScreen
+import com.khetantechnologies.urja.ui.screens.VenueCheckInScreen
+import com.khetantechnologies.urja.ui.screens.VenueDetailScreen
+import com.khetantechnologies.urja.ui.screens.VijayTabScreen
+import com.khetantechnologies.urja.ui.screens.VirasatTabScreen
+import com.khetantechnologies.urja.ui.theme.LocalEraTokens
+import com.khetantechnologies.urja.ui.theme.UrjaTheme
+import kotlinx.coroutines.delay
 
-import urjaapp.shared.generated.resources.Res
-import urjaapp.shared.generated.resources.compose_multiplatform
-
+/**
+ * URJA 2027 — Root Compose Multiplatform Entry Point (Android & iOS).
+ *
+ * Flow:
+ * 1. Sporty Cinematic Opening Movie (60fps code-animated across AADI -> VIRASAT -> UDAAN -> VIJAY)
+ * 2. Smooth pop-up into Chapter I: AADI Welcome / Sign Up / Sign In (or Guest exploration)
+ * 3. Four-Chapter Hub where visual theme transforms smoothly from earthy AADI to futuristic VIJAY
+ * 4. Full typed route back-stack for Sport, Legend, Match, Venue, Live Stream, Prediction, Check-In & Profile
+ */
 @Composable
 @Preview
 fun App() {
-    MaterialTheme {
-        var showContent by remember { mutableStateOf(false) }
-        Column(
-            modifier = Modifier
-                .background(MaterialTheme.colorScheme.primaryContainer)
-                .safeContentPadding()
-                .fillMaxSize(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Button(onClick = { showContent = !showContent }) {
-                Text("Click me!")
+    val store = remember { UrjaAppStore() }
+
+    // Resolve which era theme should be active for the current route
+    val displayEra = when (store.currentRoute) {
+        UrjaRoute.Intro,
+        UrjaRoute.Welcome,
+        UrjaRoute.SignUp,
+        UrjaRoute.SignIn,
+        -> UrjaEra.AADI
+        is UrjaRoute.MatchDetail,
+        is UrjaRoute.VenueDetail,
+        is UrjaRoute.LiveStream,
+        -> UrjaEra.UDAAN
+        is UrjaRoute.PredictMatch,
+        is UrjaRoute.VenueCheckIn,
+        -> UrjaEra.VIJAY
+        is UrjaRoute.LegendDetail -> UrjaEra.VIRASAT
+        is UrjaRoute.SportDetail -> {
+            val id = (store.currentRoute as UrjaRoute.SportDetail).sportId
+            store.catalogRepo.getSportById(id)?.era ?: store.activeEra
+        }
+        UrjaRoute.Hub, UrjaRoute.Profile -> store.activeEra
+    }
+
+    // Android hardware/gesture back pops the typed route stack cleanly (E0.5)
+    SystemBackHandler(enabled = store.backStack.size > 1) {
+        store.popBack()
+    }
+
+    // Subtle simulated live match score updates while inside the fest hub (E0.6, E3.4)
+    LaunchedEffect(store.currentRoute) {
+        if (store.currentRoute == UrjaRoute.Hub || store.currentRoute is UrjaRoute.MatchDetail || store.currentRoute is UrjaRoute.LiveStream) {
+            while (true) {
+                delay(12_000L)
+                store.tickLiveMatches()
             }
-            AnimatedVisibility(showContent) {
-                val greeting = remember { Greeting().greet() }
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Image(painterResource(Res.drawable.compose_multiplatform), null)
-                    Text("Compose: $greeting")
+        }
+    }
+
+    // Auto-clear feedback banner after 4 seconds
+    LaunchedEffect(store.feedbackMessage) {
+        if (store.feedbackMessage != null) {
+            delay(4_000L)
+            store.dismissFeedback()
+        }
+    }
+
+    UrjaTheme(era = displayEra) {
+        val tokens = LocalEraTokens.current
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(tokens.background),
+        ) {
+            AnimatedContent(
+                targetState = store.currentRoute,
+                transitionSpec = {
+                    fadeIn(tween(260)) togetherWith fadeOut(tween(200))
+                },
+                label = "urja_root_router",
+            ) { route ->
+                when (route) {
+                    UrjaRoute.Intro -> CinematicIntroScreen(
+                        reducedMotion = store.reducedMotionEnabled,
+                        onIntroFinished = {
+                            if (store.backStack.size > 1) {
+                                store.popBack()
+                            } else {
+                                store.finishIntro()
+                            }
+                        },
+                    )
+
+                    UrjaRoute.Welcome -> AadiWelcomeScreen(
+                        onSignUpClick = { store.navigate(UrjaRoute.SignUp) },
+                        onSignInClick = { store.navigate(UrjaRoute.SignIn) },
+                        onDemoSignIn = { store.signInWithDemoAccount() },
+                        onExploreAsGuest = { store.continueAsGuest() },
+                        onReplayIntro = { store.replayIntro() },
+                    )
+
+                    UrjaRoute.SignUp -> AadiSignUpScreen(
+                        store = store,
+                        onBack = { store.popBack() },
+                        onSwitchToSignIn = {
+                            store.popBack()
+                            store.navigate(UrjaRoute.SignIn)
+                        },
+                    )
+
+                    UrjaRoute.SignIn -> AadiSignInScreen(
+                        store = store,
+                        onBack = { store.popBack() },
+                        onSwitchToSignUp = {
+                            store.popBack()
+                            store.navigate(UrjaRoute.SignUp)
+                        },
+                    )
+
+                    UrjaRoute.Hub -> UrjaHubScaffold(store = store)
+
+                    is UrjaRoute.SportDetail -> SportDetailScreen(
+                        sportId = route.sportId,
+                        store = store,
+                        onBack = { store.popBack() },
+                    )
+
+                    is UrjaRoute.LegendDetail -> LegendDetailScreen(
+                        legendId = route.legendId,
+                        store = store,
+                        onBack = { store.popBack() },
+                    )
+
+                    is UrjaRoute.MatchDetail -> MatchDetailScreen(
+                        matchId = route.matchId,
+                        store = store,
+                        onBack = { store.popBack() },
+                    )
+
+                    is UrjaRoute.VenueDetail -> VenueDetailScreen(
+                        venueId = route.venueId,
+                        store = store,
+                        onBack = { store.popBack() },
+                    )
+
+                    is UrjaRoute.LiveStream -> LiveStreamScreen(
+                        matchId = route.matchId,
+                        store = store,
+                        onBack = { store.popBack() },
+                    )
+
+                    is UrjaRoute.PredictMatch -> PredictionScreen(
+                        matchId = route.matchId,
+                        store = store,
+                        onBack = { store.popBack() },
+                    )
+
+                    is UrjaRoute.VenueCheckIn -> VenueCheckInScreen(
+                        matchId = route.matchId,
+                        store = store,
+                        onBack = { store.popBack() },
+                    )
+
+                    UrjaRoute.Profile -> ProfileScreen(
+                        store = store,
+                        onBack = { store.popBack() },
+                    )
+                }
+            }
+
+            // Global non-intrusive feedback toast
+            AnimatedVisibility(
+                visible = store.feedbackMessage != null,
+                enter = fadeIn(tween(200)),
+                exit = fadeOut(tween(200)),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+            ) {
+                store.feedbackMessage?.let { msg ->
+                    FeedbackToastBanner(
+                        message = msg,
+                        onDismiss = { store.dismissFeedback() },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UrjaHubScaffold(
+    store: UrjaAppStore,
+) {
+    val tokens = LocalEraTokens.current
+    Scaffold(
+        containerColor = tokens.background,
+        bottomBar = {
+            NavigationBar(
+                containerColor = tokens.backgroundAlt,
+                contentColor = tokens.onBackground,
+                tonalElevation = 0.dp,
+            ) {
+                UrjaEra.entries.forEach { era ->
+                    val selected = store.activeEra == era
+                    NavigationBarItem(
+                        selected = selected,
+                        onClick = { store.selectEra(era) },
+                        icon = {
+                            Icon(
+                                imageVector = eraTabIcon(era),
+                                contentDescription = "${era.title} — ${era.subtitle}",
+                                modifier = Modifier.size(21.dp),
+                            )
+                        },
+                        label = {
+                            Text(
+                                text = era.navLabel,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 10.sp,
+                                    fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium,
+                                ),
+                            )
+                        },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = tokens.onPrimary,
+                            selectedTextColor = tokens.primary,
+                            indicatorColor = tokens.primary,
+                            unselectedIconColor = tokens.onSurfaceMuted,
+                            unselectedTextColor = tokens.onSurfaceMuted,
+                        ),
+                    )
+                }
+            }
+        },
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .padding(bottom = innerPadding.calculateBottomPadding()),
+        ) {
+            AnimatedContent(
+                targetState = store.activeEra,
+                transitionSpec = { fadeIn(tween(280)) togetherWith fadeOut(tween(180)) },
+                label = "era_chapter_switch",
+            ) { era ->
+                when (era) {
+                    UrjaEra.AADI -> AadiTabScreen(store = store)
+                    UrjaEra.VIRASAT -> VirasatTabScreen(store = store)
+                    UrjaEra.UDAAN -> UdaanTabScreen(store = store)
+                    UrjaEra.VIJAY -> VijayTabScreen(store = store)
                 }
             }
         }

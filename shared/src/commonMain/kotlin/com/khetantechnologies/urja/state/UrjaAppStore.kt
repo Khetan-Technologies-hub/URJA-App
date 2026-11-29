@@ -1,0 +1,673 @@
+package com.khetantechnologies.urja.state
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.khetantechnologies.urja.data.AuthRepository
+import com.khetantechnologies.urja.data.CatalogRepository
+import com.khetantechnologies.urja.data.DefaultPredictionGrader
+import com.khetantechnologies.urja.data.DemoUrjaRepository
+import com.khetantechnologies.urja.data.EngagementCatalogRepository
+import com.khetantechnologies.urja.data.MatchRepository
+import com.khetantechnologies.urja.data.PredictionGrader
+import com.khetantechnologies.urja.model.CheckInStatus
+import com.khetantechnologies.urja.model.CollegeStanding
+import com.khetantechnologies.urja.model.EventRegistration
+import com.khetantechnologies.urja.model.FestMatch
+import com.khetantechnologies.urja.model.GoodieItem
+import com.khetantechnologies.urja.model.LeaderboardEntry
+import com.khetantechnologies.urja.model.MatchStatus
+import com.khetantechnologies.urja.model.NotificationPrefs
+import com.khetantechnologies.urja.model.PointSource
+import com.khetantechnologies.urja.model.PointTransaction
+import com.khetantechnologies.urja.model.PointsConfig
+import com.khetantechnologies.urja.model.RedeemedVoucher
+import com.khetantechnologies.urja.model.RegistrationStatus
+import com.khetantechnologies.urja.model.UrjaEra
+import com.khetantechnologies.urja.model.UrjaRoute
+import com.khetantechnologies.urja.model.UserPrediction
+import com.khetantechnologies.urja.model.UserProfile
+import com.khetantechnologies.urja.model.VenueCheckInRecord
+
+/**
+ * Central application state & typed route stack manager (E0.5, E1.6, E2–E4).
+ * Uses Compose snapshot state (`mutableStateOf`) so Android & iOS recomposition is instantaneous
+ * and all business logic can be tested synchronously in `commonTest`.
+ */
+class UrjaAppStore(
+    val authRepo: AuthRepository = DemoUrjaRepository(),
+    val catalogRepo: CatalogRepository = (authRepo as? CatalogRepository) ?: DemoUrjaRepository(),
+    val matchRepo: MatchRepository = (authRepo as? MatchRepository) ?: DemoUrjaRepository(),
+    val engagementRepo: EngagementCatalogRepository = (authRepo as? EngagementCatalogRepository) ?: DemoUrjaRepository(),
+    val grader: PredictionGrader = DefaultPredictionGrader,
+) {
+    // Typed navigation stack (E0.5)
+    var backStack by mutableStateOf<List<UrjaRoute>>(listOf(UrjaRoute.Intro))
+        private set
+
+    val currentRoute: UrjaRoute
+        get() = backStack.lastOrNull() ?: UrjaRoute.Hub
+
+    var activeEra by mutableStateOf(UrjaEra.AADI)
+        private set
+
+    // Intro & accessibility preferences (E1.2)
+    var hasFinishedIntro by mutableStateOf(false)
+        private set
+    var reducedMotionEnabled by mutableStateOf(false)
+        private set
+    var notificationPrefs by mutableStateOf(NotificationPrefs())
+        private set
+
+    // Session & guest mode (E1.6)
+    var currentUser by mutableStateOf<UserProfile?>(null)
+        private set
+    var isGuestMode by mutableStateOf(false)
+        private set
+    private var pendingPostAuthRoute: UrjaRoute? = null
+
+    val isSignedIn: Boolean
+        get() = currentUser != null
+
+    // Live fest data
+    var matches by mutableStateOf(matchRepo.getInitialMatches())
+        private set
+    var liveTickCount by mutableIntStateOf(0)
+        private set
+    var lastLiveSyncLabel by mutableStateOf("Live • synced just now")
+        private set
+
+    // Registrations (E2.5)
+    var registrations by mutableStateOf<List<EventRegistration>>(
+        listOf(
+            EventRegistration(
+                id = "reg_seed_1",
+                eventId = "ev_chess",
+                eventName = "Chaturanga → Gukesh Blitz",
+                teamName = "Patiala Pawns",
+                captainContact = "+91 98765-43210",
+                members = listOf("Arjun Gill", "Devansh Mehta", "Pranav Sood", "Kabir Sharma"),
+                status = RegistrationStatus.APPROVED,
+                submittedAtLabel = "Day 1 · 09:15 AM",
+            ),
+        ),
+    )
+        private set
+
+    // Predictions (E4.1–E4.3)
+    var predictions by mutableStateOf<Map<String, UserPrediction>>(
+        mapOf(
+            "m_hockey_done" to UserPrediction(
+                matchId = "m_hockey_done",
+                pickedWinner = "TIET Patiala",
+                bonusAnswers = mapOf(
+                    "q_hk_margin" to "2 Goals",
+                    "q_hk_top" to "Harmanpreet Singh (TIET)",
+                ),
+                savedAtLabel = "Day 1 · 09:42 AM",
+                isGraded = true,
+                pointsAwarded = PointsConfig.WINNER_POINTS +
+                    PointsConfig.MARGIN_POINTS +
+                    PointsConfig.TOP_PERFORMER_POINTS +
+                    PointsConfig.PERFECT_SWEEP_BONUS,
+                perfectSweepEarned = true,
+                gradingBreakdown = listOf(
+                    "Winner (TIET Patiala): +${PointsConfig.WINNER_POINTS} pts",
+                    "Winning Margin: +${PointsConfig.MARGIN_POINTS} pts",
+                    "Player of the Match: +${PointsConfig.TOP_PERFORMER_POINTS} pts",
+                    "All-Correct Perfect Sweep Bonus: +${PointsConfig.PERFECT_SWEEP_BONUS} pts",
+                ),
+            ),
+            "m_cric_live" to UserPrediction(
+                matchId = "m_cric_live",
+                pickedWinner = "TIET Patiala",
+                bonusAnswers = mapOf(
+                    "q_cric_margin" to "16–30 runs",
+                    "q_cric_top" to "Kabir Sharma (TIET)",
+                ),
+                savedAtLabel = "Day 1 · 03:18 PM",
+                isGraded = false,
+                pointsAwarded = 0,
+            ),
+        ),
+    )
+        private set
+
+    // Venue check-ins (E4.7)
+    var checkIns by mutableStateOf<Map<String, VenueCheckInRecord>>(
+        mapOf(
+            "m_hockey_done" to VenueCheckInRecord(
+                matchId = "m_hockey_done",
+                venueId = "v_track",
+                venueName = "Synthetic Athletics & Turf Oval",
+                photoSourceLabel = "Camera · HOCKEY_STANDS.jpg",
+                distanceMeters = 42,
+                status = CheckInStatus.VERIFIED,
+                pointsAwarded = PointsConfig.VENUE_CHECKIN_POINTS,
+                note = "Geofence verified (42m) + live stadium photo approved.",
+                timestampLabel = "Day 1 · 10:35 AM",
+            ),
+        ),
+    )
+        private set
+
+    // Goodies & vouchers (E4.6)
+    var goodies by mutableStateOf(engagementRepo.getGoodies())
+        private set
+    var redeemedVouchers by mutableStateOf<List<RedeemedVoucher>>(emptyList())
+        private set
+
+    // Points ledger (E4.4): balance ALWAYS equals sumOf { it.pointsDelta }!
+    var transactions by mutableStateOf<List<PointTransaction>>(
+        listOf(
+            PointTransaction(
+                id = "tx_hk_pred",
+                title = "Hockey Perfect Sweep!",
+                source = PointSource.PREDICTION,
+                pointsDelta = 550,
+                timestampLabel = "Day 1 · 11:30 AM",
+                detail = "TIET vs NITK • Winner + Margin + POTM + Sweep Bonus",
+            ),
+            PointTransaction(
+                id = "tx_hk_att",
+                title = "Venue Check-In · Turf Oval",
+                source = PointSource.ATTENDANCE,
+                pointsDelta = PointsConfig.VENUE_CHECKIN_POINTS,
+                timestampLabel = "Day 1 · 10:35 AM",
+                detail = "GPS (42m) + Live Photo Verified",
+            ),
+            PointTransaction(
+                id = "tx_welcome",
+                title = "AADI Athlete Onboarding Bonus",
+                source = PointSource.BONUS,
+                pointsDelta = PointsConfig.SIGNUP_WELCOME_POINTS,
+                timestampLabel = "Day 1 · 09:00 AM",
+                detail = "Welcome to URJA 2027",
+            ),
+        ),
+    )
+        private set
+
+    var feedbackMessage by mutableStateOf<String?>(null)
+        private set
+
+    private var seqCounter = 500
+
+    /**
+     * Exact E4.4 invariant: points balance ALWAYS equals the sum of all ledger entries.
+     */
+    val pointsBalance: Int
+        get() = transactions.sumOf { it.pointsDelta }
+
+    val totalEarnedPoints: Int
+        get() = transactions.filter { it.pointsDelta > 0 }.sumOf { it.pointsDelta }
+
+    val nextRewardTierTarget: Int
+        get() = when {
+            pointsBalance < 250 -> 250
+            pointsBalance < 500 -> 500
+            pointsBalance < 800 -> 800
+            pointsBalance < 1200 -> 1200
+            else -> 1500
+        }
+
+    val nextRewardTierLabel: String
+        get() = when (nextRewardTierTarget) {
+            250 -> "Four Eras Pin Pack (250 pts)"
+            500 -> "VIP Finals Pass (500 pts)"
+            800 -> "Official URJA Jersey (800 pts)"
+            1200 -> "Champion Varsity Hoodie (1,200 pts)"
+            else -> "Grand Champion Legend (1,500 pts)"
+        }
+
+    val individualLeaderboard: List<LeaderboardEntry>
+        get() {
+            val user = currentUser
+            val me = LeaderboardEntry(
+                id = user?.id ?: "guest_me",
+                name = user?.name ?: "You (Guest)",
+                college = user?.college ?: "TIET Patiala",
+                points = totalEarnedPoints,
+                accuracyPercent = computePredictionAccuracy(),
+                isCurrentUser = true,
+            )
+            return (engagementRepo.getSeedLeaderboard() + me).sortedByDescending { it.points }
+        }
+
+    val currentUserRank: Int
+        get() = individualLeaderboard.indexOfFirst { it.isCurrentUser }.let { if (it < 0) 1 else it + 1 }
+
+    val collegeStandings: List<CollegeStanding>
+        get() {
+            val myCollege = currentUser?.college ?: "TIET Patiala"
+            return individualLeaderboard
+                .groupBy { it.college }
+                .map { (college, entries) ->
+                    CollegeStanding(
+                        college = college,
+                        totalPoints = entries.sumOf { it.points },
+                        participantsCount = entries.size,
+                        isUserCollege = college == myCollege,
+                    )
+                }
+                .sortedByDescending { it.totalPoints }
+        }
+
+    // --- Navigation (E0.5) ---
+
+    fun finishIntro() {
+        hasFinishedIntro = true
+        backStack = if (isSignedIn || isGuestMode) {
+            listOf(UrjaRoute.Hub)
+        } else {
+            listOf(UrjaRoute.Welcome)
+        }
+    }
+
+    fun replayIntro() {
+        backStack = backStack + UrjaRoute.Intro
+    }
+
+    fun navigate(route: UrjaRoute) {
+        if (currentRoute == route) return
+        backStack = backStack + route
+    }
+
+    fun replaceRoot(route: UrjaRoute) {
+        backStack = listOf(route)
+    }
+
+    fun popBack(): Boolean {
+        if (backStack.size <= 1) return false
+        backStack = backStack.dropLast(1)
+        return true
+    }
+
+    fun selectEra(era: UrjaEra) {
+        activeEra = era
+        if (currentRoute != UrjaRoute.Hub) {
+            backStack = listOf(UrjaRoute.Hub)
+        }
+    }
+
+    // --- Auth & Guest Flow (E1.3 – E1.6) ---
+
+    fun continueAsGuest() {
+        isGuestMode = true
+        currentUser = null
+        activeEra = UrjaEra.AADI
+        backStack = listOf(UrjaRoute.Hub)
+        feedbackMessage = "Exploring URJA 2027 as Guest. Sign in anytime to predict, check in & redeem goodies."
+    }
+
+    fun signUp(
+        name: String,
+        email: String,
+        password: String,
+        college: String,
+        rollNumber: String,
+        sports: List<String>,
+    ): Result<UserProfile> {
+        val result = authRepo.signUp(name, email, password, college, rollNumber, sports)
+        result.onSuccess { profile ->
+            completeSignIn(profile, "Welcome to URJA 2027, ${profile.name}! Athlete Pass ${profile.passCode} issued.")
+        }
+        return result
+    }
+
+    fun signIn(email: String, password: String): Result<UserProfile> {
+        val result = authRepo.signIn(email, password)
+        result.onSuccess { profile ->
+            completeSignIn(profile, "Welcome back, ${profile.name}!")
+        }
+        return result
+    }
+
+    fun signInWithDemoAccount() {
+        val demo = authRepo.demoUser()
+        completeSignIn(demo, "Signed in with Demo Athlete Pass (${demo.name} · ${demo.college}).")
+    }
+
+    private fun completeSignIn(profile: UserProfile, toast: String) {
+        currentUser = profile
+        isGuestMode = false
+        val resume = pendingPostAuthRoute
+        pendingPostAuthRoute = null
+        backStack = if (resume != null) {
+            listOf(UrjaRoute.Hub, resume)
+        } else {
+            listOf(UrjaRoute.Hub)
+        }
+        feedbackMessage = toast
+    }
+
+    fun signOut() {
+        currentUser = null
+        isGuestMode = false
+        pendingPostAuthRoute = null
+        activeEra = UrjaEra.AADI
+        backStack = listOf(UrjaRoute.Welcome)
+        feedbackMessage = "Signed out safely."
+    }
+
+    /**
+     * E1.6: A guest who tries to predict, check in, register, or redeem is asked to sign in first
+     * and lands right back on their intended screen after authenticating.
+     */
+    fun requireSignedInOrPrompt(intendedRoute: UrjaRoute? = null): Boolean {
+        if (isSignedIn) return true
+        pendingPostAuthRoute = intendedRoute ?: currentRoute
+        feedbackMessage = "Sign in to unlock predictions, check-ins, registrations & goodies."
+        navigate(UrjaRoute.SignIn)
+        return false
+    }
+
+    // --- Settings & Preferences (E1.2, E1.7) ---
+
+    fun toggleReducedMotion(enabled: Boolean) {
+        reducedMotionEnabled = enabled
+    }
+
+    fun updateNotificationPrefs(prefs: NotificationPrefs) {
+        notificationPrefs = prefs
+    }
+
+    // --- Live Simulation & Match State Progression (E0.6, E3.4) ---
+
+    fun tickLiveMatches() {
+        liveTickCount++
+        matches = matches.map { matchRepo.simulateLiveScoreTick(it, liveTickCount) }
+        lastLiveSyncLabel = "Live • updated ${liveTickCount * 5}s ago"
+    }
+
+    fun startUpcomingMatchForDemo(matchId: String) {
+        val target = matches.firstOrNull { it.id == matchId } ?: return
+        if (target.status != MatchStatus.UPCOMING) return
+        val started = target.copy(
+            status = MatchStatus.LIVE,
+            countdownLabel = "LIVE NOW",
+            clockOrDetail = "1st Half / Period • Predictions now LOCKED",
+            scoreA = "12",
+            scoreB = "10",
+            lockedAtLabel = "Locked at ${target.startTimeLabel}",
+            streamViewers = 940,
+        )
+        matches = matches.map { if (it.id == matchId) started else it }
+        feedbackMessage = "${target.teamAShort} vs ${target.teamBShort} is now LIVE! Predictions are locked."
+    }
+
+    fun finalizeMatchAndAutoGrade(
+        matchId: String,
+        officialWinner: String? = null,
+        officialBonusAnswers: Map<String, String>? = null,
+    ) {
+        val target = matches.firstOrNull { it.id == matchId } ?: return
+        if (target.status == MatchStatus.COMPLETED) return
+
+        val existingPred = predictions[matchId]
+        val resolvedWinner = officialWinner ?: existingPred?.pickedWinner ?: target.teamA
+        val resolvedBonus = officialBonusAnswers ?: target.bonusQuestions.associate { q ->
+            q.id to (existingPred?.bonusAnswers?.get(q.id) ?: q.options.first())
+        }
+
+        val updatedQuestions = target.bonusQuestions.map { q ->
+            q.copy(officialAnswer = resolvedBonus[q.id])
+        }
+        val finalScoreA = if (target.scoreA == "—") (if (resolvedWinner == target.teamA) "3" else "1") else target.scoreA
+        val finalScoreB = if (target.scoreB == "—") (if (resolvedWinner == target.teamB) "3" else "1") else target.scoreB
+
+        val completedMatch = target.copy(
+            status = MatchStatus.COMPLETED,
+            countdownLabel = "COMPLETED",
+            scoreA = finalScoreA,
+            scoreB = finalScoreB,
+            clockOrDetail = "$resolvedWinner won • Final result official",
+            officialWinner = resolvedWinner,
+            lockedAtLabel = target.lockedAtLabel ?: "Locked at ${target.startTimeLabel}",
+            bonusQuestions = updatedQuestions,
+        )
+        matches = matches.map { if (it.id == matchId) completedMatch else it }
+
+        if (existingPred != null && !existingPred.isGraded) {
+            val graded = grader.gradePrediction(
+                match = completedMatch,
+                prediction = existingPred,
+                officialWinner = resolvedWinner,
+                officialBonusAnswers = resolvedBonus,
+            )
+            predictions = predictions + (matchId to graded)
+            if (graded.pointsAwarded > 0) {
+                seqCounter++
+                val tx = PointTransaction(
+                    id = "tx_grade_$seqCounter",
+                    title = if (graded.perfectSweepEarned) {
+                        "Perfect Sweep · ${target.teamAShort} vs ${target.teamBShort}"
+                    } else {
+                        "Prediction Won · ${target.teamAShort} vs ${target.teamBShort}"
+                    },
+                    source = PointSource.PREDICTION,
+                    pointsDelta = graded.pointsAwarded,
+                    timestampLabel = "Just now",
+                    detail = graded.gradingBreakdown.firstOrNull() ?: "Auto-graded on final result",
+                )
+                transactions = listOf(tx) + transactions
+                feedbackMessage = "Final result posted! +${graded.pointsAwarded} prediction pts awarded automatically!"
+            } else {
+                feedbackMessage = "Final result posted ($resolvedWinner won). Better luck on the next fixture!"
+            }
+        } else {
+            feedbackMessage = "Final result posted: $resolvedWinner defeated ${if (resolvedWinner == target.teamA) target.teamB else target.teamA}."
+        }
+    }
+
+    // --- Event Registration with Team Size Validation (E2.5) ---
+
+    fun registerTeamForEvent(
+        eventId: String,
+        teamName: String,
+        captainContact: String,
+        members: List<String>,
+    ): Result<EventRegistration> {
+        val event = catalogRepo.getEvents().firstOrNull { it.id == eventId }
+            ?: return Result.failure(IllegalArgumentException("Event not found."))
+        if (!event.registrationOpen) {
+            return Result.failure(IllegalArgumentException("Registration deadline has passed for ${event.name}."))
+        }
+        val cleanTeam = teamName.trim()
+        if (cleanTeam.length < 2) {
+            return Result.failure(IllegalArgumentException("Enter a valid team or participant name."))
+        }
+        val cleanMembers = members.map { it.trim() }.filter { it.isNotEmpty() }
+        if (cleanMembers.size < event.minTeamSize || cleanMembers.size > event.maxTeamSize) {
+            val range = if (event.minTeamSize == event.maxTeamSize) {
+                "exactly ${event.minTeamSize}"
+            } else {
+                "between ${event.minTeamSize} and ${event.maxTeamSize}"
+            }
+            return Result.failure(
+                IllegalArgumentException("${event.name} requires $range member(s). You listed ${cleanMembers.size}."),
+            )
+        }
+        if (captainContact.trim().length < 7) {
+            return Result.failure(IllegalArgumentException("Enter a valid captain phone number or email."))
+        }
+
+        seqCounter++
+        val registration = EventRegistration(
+            id = "reg_$seqCounter",
+            eventId = event.id,
+            eventName = event.name,
+            teamName = cleanTeam,
+            captainContact = captainContact.trim(),
+            members = cleanMembers,
+            status = RegistrationStatus.PENDING,
+            submittedAtLabel = "Submitted just now",
+        )
+        val alreadyRegistered = registrations.any { it.eventId == eventId }
+        registrations = registrations.filterNot { it.eventId == eventId } + registration
+
+        if (!alreadyRegistered) {
+            seqCounter++
+            val tx = PointTransaction(
+                id = "tx_reg_$seqCounter",
+                title = "Event Registration · ${event.name}",
+                source = PointSource.BONUS,
+                pointsDelta = PointsConfig.REGISTRATION_BONUS,
+                timestampLabel = "Just now",
+                detail = "Team $cleanTeam (${cleanMembers.size} members)",
+            )
+            transactions = listOf(tx) + transactions
+        }
+        feedbackMessage = "Team \"$cleanTeam\" submitted for ${event.name}! Status: Pending Review."
+        return Result.success(registration)
+    }
+
+    // --- Match Predictions (E4.1 – E4.3) ---
+
+    fun savePrediction(
+        matchId: String,
+        pickedWinner: String,
+        bonusAnswers: Map<String, String>,
+    ): Result<UserPrediction> {
+        val match = matches.firstOrNull { it.id == matchId }
+            ?: return Result.failure(IllegalArgumentException("Match not found."))
+        if (!grader.canPredict(match)) {
+            return Result.failure(
+                IllegalArgumentException("Predictions are locked because ${match.teamAShort} vs ${match.teamBShort} has already started."),
+            )
+        }
+        val prediction = UserPrediction(
+            matchId = matchId,
+            pickedWinner = pickedWinner,
+            bonusAnswers = bonusAnswers,
+            savedAtLabel = "Saved before lock",
+        )
+        predictions = predictions + (matchId to prediction)
+        feedbackMessage = "Prediction saved for ${match.teamAShort} vs ${match.teamBShort} ($pickedWinner)!"
+        return Result.success(prediction)
+    }
+
+    // --- Venue Attendance Check-In (E4.7) ---
+
+    fun submitVenueCheckIn(
+        matchId: String,
+        photoSourceLabel: String,
+        distanceMeters: Int,
+    ): Result<VenueCheckInRecord> {
+        val match = matches.firstOrNull { it.id == matchId }
+            ?: return Result.failure(IllegalArgumentException("Match not found."))
+        if (match.status != MatchStatus.LIVE) {
+            return Result.failure(IllegalArgumentException("Venue check-in is only open while a match is LIVE."))
+        }
+        val existing = checkIns[matchId]
+        if (existing != null && existing.status == CheckInStatus.VERIFIED) {
+            return Result.failure(IllegalArgumentException("You already verified attendance for this match."))
+        }
+        val verifiedCount = checkIns.values.count { it.status == CheckInStatus.VERIFIED }
+        if (verifiedCount >= PointsConfig.MAX_CHECKINS_PER_DAY) {
+            return Result.failure(IllegalArgumentException("Daily check-in limit (${PointsConfig.MAX_CHECKINS_PER_DAY}) reached."))
+        }
+
+        if (distanceMeters > PointsConfig.VENUE_GEOFENCE_METERS) {
+            val declined = VenueCheckInRecord(
+                matchId = matchId,
+                venueId = match.venueId,
+                venueName = match.venueName,
+                photoSourceLabel = photoSourceLabel,
+                distanceMeters = distanceMeters,
+                status = CheckInStatus.DECLINED,
+                pointsAwarded = 0,
+                note = "Declined: ${distanceMeters}m from ${match.venueName} (must be within ${PointsConfig.VENUE_GEOFENCE_METERS}m).",
+                timestampLabel = "Checked just now",
+            )
+            checkIns = checkIns + (matchId to declined)
+            feedbackMessage = declined.note
+            return Result.failure(IllegalArgumentException(declined.note))
+        }
+
+        val verified = VenueCheckInRecord(
+            matchId = matchId,
+            venueId = match.venueId,
+            venueName = match.venueName,
+            photoSourceLabel = photoSourceLabel,
+            distanceMeters = distanceMeters,
+            status = CheckInStatus.VERIFIED,
+            pointsAwarded = PointsConfig.VENUE_CHECKIN_POINTS,
+            note = "Verified inside ${match.venueName} (${distanceMeters}m) with photo proof.",
+            timestampLabel = "Verified just now",
+        )
+        checkIns = checkIns + (matchId to verified)
+        seqCounter++
+        val tx = PointTransaction(
+            id = "tx_att_$seqCounter",
+            title = "Venue Check-In · ${match.venueName}",
+            source = PointSource.ATTENDANCE,
+            pointsDelta = PointsConfig.VENUE_CHECKIN_POINTS,
+            timestampLabel = "Just now",
+            detail = "${match.teamAShort} vs ${match.teamBShort} • GPS ${distanceMeters}m + Photo",
+        )
+        transactions = listOf(tx) + transactions
+        feedbackMessage = "Check-in verified at ${match.venueName}! +${PointsConfig.VENUE_CHECKIN_POINTS} pts added."
+        return Result.success(verified)
+    }
+
+    // --- Goodies & Redemption (E4.6) ---
+
+    fun redeemGoodie(goodieId: String): Result<RedeemedVoucher> {
+        val item = goodies.firstOrNull { it.id == goodieId }
+            ?: return Result.failure(IllegalArgumentException("Goodie not found."))
+        if (item.stock <= 0) {
+            val msg = "${item.name} is currently out of stock."
+            feedbackMessage = msg
+            return Result.failure(IllegalStateException(msg))
+        }
+        if (pointsBalance < item.pointsCost) {
+            val deficit = item.pointsCost - pointsBalance
+            val msg = "Not enough points — need $deficit more pts for ${item.name}."
+            feedbackMessage = msg
+            return Result.failure(IllegalStateException(msg))
+        }
+
+        seqCounter++
+        val code = "URJA27-${item.id.takeLast(3).uppercase()}$seqCounter"
+        val voucher = RedeemedVoucher(
+            id = "vch_$seqCounter",
+            goodieId = item.id,
+            goodieName = item.name,
+            code = code,
+            pointsSpent = item.pointsCost,
+            pickupDesk = item.pickupDesk,
+            redeemedAtLabel = "Redeemed just now",
+        )
+        goodies = goodies.map {
+            if (it.id == goodieId) it.copy(stock = (it.stock - 1).coerceAtLeast(0)) else it
+        }
+        redeemedVouchers = listOf(voucher) + redeemedVouchers
+        transactions = listOf(
+            PointTransaction(
+                id = "tx_red_$seqCounter",
+                title = "Redeemed · ${item.name}",
+                source = PointSource.REDEMPTION,
+                pointsDelta = -item.pointsCost,
+                timestampLabel = "Just now",
+                detail = "Code $code • ${item.pickupDesk}",
+            ),
+        ) + transactions
+        feedbackMessage = "Redeemed ${item.name}! Show code $code at ${item.pickupDesk}."
+        return Result.success(voucher)
+    }
+
+    fun dismissFeedback() {
+        feedbackMessage = null
+    }
+
+    fun getMatchById(matchId: String): FestMatch? = matches.firstOrNull { it.id == matchId }
+
+    private fun computePredictionAccuracy(): Int {
+        val graded = predictions.values.filter { it.isGraded }
+        if (graded.isEmpty()) return 80
+        val won = graded.count { it.pointsAwarded > 0 }
+        return ((won * 100) / graded.size).coerceIn(0, 100)
+    }
+}
