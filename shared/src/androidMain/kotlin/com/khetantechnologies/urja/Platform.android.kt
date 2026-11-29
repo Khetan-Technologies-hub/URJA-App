@@ -35,7 +35,7 @@ actual fun NativeSplashVideoPlayer(
     muted: Boolean,
     onCompleted: () -> Unit,
     onFallbackNeeded: () -> Unit,
-    modifier: Modifier = Modifier,
+    modifier: Modifier,
 ) {
     val context = LocalContext.current
     val currentMuted by rememberUpdatedState(muted)

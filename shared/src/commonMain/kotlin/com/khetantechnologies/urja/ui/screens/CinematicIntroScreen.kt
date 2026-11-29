@@ -201,7 +201,7 @@ fun CinematicIntroScreen(
                         )
                         Spacer(Modifier.width(5.dp))
                         Icon(
-                            imageVector = UrjaIcons.Skip,
+                            imageVector = UrjaIcons.Play,
                             contentDescription = "Skip intro video",
                             tint = Color(0xFFFF8A1F),
                             modifier = Modifier.size(14.dp),
