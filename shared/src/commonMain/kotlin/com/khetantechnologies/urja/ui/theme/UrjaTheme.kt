@@ -6,6 +6,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -22,9 +23,11 @@ import androidx.compose.ui.unit.sp
 import com.khetantechnologies.urja.model.UrjaEra
 
 /**
- * E0.3 — Era Design System tokens.
- * Shifts seamlessly from earthy traditional (AADI) -> royal heritage (VIRASAT)
- * -> broadcast stadium (UDAAN) -> dark futuristic cyber-gold (VIJAY).
+ * Era Design System tokens — almanac reskin.
+ *
+ * The journey reads as a printed almanac that opens on paper and only
+ * turns to night at the end: AADI -> VIRASAT -> UDAAN are cream/kraft
+ * stock with ink line art and foil accents; VIJAY is obsidian with mint.
  * All foreground/background pairs exceed WCAG AA contrast.
  */
 @Immutable
@@ -50,81 +53,81 @@ data class EraTokens(
 
 private val AadiTokens = EraTokens(
     era = UrjaEra.AADI,
-    background = Color(0xFF1A110C),
-    backgroundAlt = Color(0xFF241710),
-    surface = Color(0xFF2D1D14),
-    surfaceElevated = Color(0xFF3A261B),
-    primary = Color(0xFFEAB348),          // Sacred turmeric gold (high contrast on dark terracotta)
-    secondary = Color(0xFFD96B32),        // Warm clay terracotta
-    eraAnchorColor = Color(0xFFA4471F),   // Backlog era: aadi anchor
+    background = Color(0xFFEFE2C7),       // kraft stock
+    backgroundAlt = Color(0xFFE8DEC8),
+    surface = Color(0xFFF4E9D4),         // page
+    surfaceElevated = Color(0xFFFFFFFF),
+    primary = Color(0xFFB8860B),         // turmeric brass foil
+    secondary = Color(0xFF8B4513),       // clay
+    eraAnchorColor = Color(0xFF6B3410),
     onPrimary = Color(0xFF180F09),
-    onBackground = Color(0xFFF8EEE0),
-    onSurfaceMuted = Color(0xFFD4BEA7),
-    border = Color(0xFF63422E),
-    success = Color(0xFF6DD38C),
-    liveRed = Color(0xFFFF5964),
-    warning = Color(0xFFF5B041),
-    cardRadius = 12.dp,
+    onBackground = Color(0xFF181615),    // ink
+    onSurfaceMuted = Color(0xFF4A3A2A),
+    border = Color(0xFF181615),         // hairline ink
+    success = Color(0xFF3F7A4A),
+    liveRed = Color(0xFFB23A2E),
+    warning = Color(0xFFB8860B),
+    cardRadius = 4.dp,
     displayFont = FontFamily.Serif,
 )
 
 private val VirasatTokens = EraTokens(
     era = UrjaEra.VIRASAT,
-    background = Color(0xFF170D12),
-    backgroundAlt = Color(0xFF22121A),
-    surface = Color(0xFF2D1722),
-    surfaceElevated = Color(0xFF3C1F2D),
-    primary = Color(0xFFE0B052),          // Heritage antique brass
-    secondary = Color(0xFFE05766),        // Royal sindoor crimson highlight
-    eraAnchorColor = Color(0xFF7B1E2B),   // Backlog era: virasat anchor
+    background = Color(0xFFF4E9D4),       // ivory stock
+    backgroundAlt = Color(0xFFEFE2C7),
+    surface = Color(0xFFFBF4E6),
+    surfaceElevated = Color(0xFFFFFFFF),
+    primary = Color(0xFF9C7A3A),         // antique brass foil
+    secondary = Color(0xFF7B1E2B),       // sindoor
+    eraAnchorColor = Color(0xFF5A1520),
     onPrimary = Color(0xFF1A0D12),
-    onBackground = Color(0xFFFAF1E0),
-    onSurfaceMuted = Color(0xFFD7BCC7),
-    border = Color(0xFF6E3B4E),
-    success = Color(0xFF64D8A0),
-    liveRed = Color(0xFFFF5470),
-    warning = Color(0xFFF4B942),
-    cardRadius = 15.dp,
+    onBackground = Color(0xFF1C1216),    // ink
+    onSurfaceMuted = Color(0xFF4A3340),
+    border = Color(0xFF1C1216),
+    success = Color(0xFF3F7A4A),
+    liveRed = Color(0xFFB23A2E),
+    warning = Color(0xFF9C7A3A),
+    cardRadius = 8.dp,
     displayFont = FontFamily.Serif,
 )
 
 private val UdaanTokens = EraTokens(
     era = UrjaEra.UDAAN,
-    background = Color(0xFF081426),
-    backgroundAlt = Color(0xFF0E1F3A),
-    surface = Color(0xFF13284A),
-    surfaceElevated = Color(0xFF1A3561),
-    primary = Color(0xFF38BDF8),          // Stadium floodlight electric cyan
-    secondary = Color(0xFFFF8833),        // Indian jersey energy saffron
-    eraAnchorColor = Color(0xFF0F4C81),   // Backlog era: udaan anchor
+    background = Color(0xFFEEF2F7),       // cool paper
+    backgroundAlt = Color(0xFFE4EAF2),
+    surface = Color(0xFFF6F9FC),
+    surfaceElevated = Color(0xFFFFFFFF),
+    primary = Color(0xFF1F6F8B),         // floodlight teal
+    secondary = Color(0xFFD96B32),       // jersey saffron
+    eraAnchorColor = Color(0xFF0F4C81),
     onPrimary = Color(0xFF061322),
-    onBackground = Color(0xFFF3F8FF),
-    onSurfaceMuted = Color(0xFFB4C8E4),
-    border = Color(0xFF2B4E82),
-    success = Color(0xFF34D399),
-    liveRed = Color(0xFFFF385C),
-    warning = Color(0xFFFFB020),
-    cardRadius = 18.dp,
+    onBackground = Color(0xFF0E1F3A),    // ink
+    onSurfaceMuted = Color(0xFF3A5070),
+    border = Color(0xFF0E1F3A),
+    success = Color(0xFF2E7D5A),
+    liveRed = Color(0xFFB23A2E),
+    warning = Color(0xFFD96B32),
+    cardRadius = 12.dp,
     displayFont = FontFamily.SansSerif,
 )
 
 private val VijayTokens = EraTokens(
     era = UrjaEra.VIJAY,
-    background = Color(0xFF060711),
+    background = Color(0xFF060711),       // obsidian
     backgroundAlt = Color(0xFF0D1024),
     surface = Color(0xFF121630),
     surfaceElevated = Color(0xFF1B2145),
-    primary = Color(0xFFFF9B2E),          // Electric future saffron-gold
-    secondary = Color(0xFF00F5A0),        // Cyber mint
-    eraAnchorColor = Color(0xFFFF8A1F),   // Backlog era: vijay anchor
-    onPrimary = Color(0xFF090A12),
-    onBackground = Color(0xFFF5F8FF),
+    primary = Color(0xFF00F5A0),         // cyber mint
+    secondary = Color(0xFFFF9B2E),       // saffron-gold
+    eraAnchorColor = Color(0xFF00F5A0),
+    onPrimary = Color(0xFF060711),
+    onBackground = Color(0xFFF5F8FF),    // phosphor
     onSurfaceMuted = Color(0xFFB3BDE0),
     border = Color(0xFF313B70),
     success = Color(0xFF00F5A0),
     liveRed = Color(0xFFFF3B6B),
     warning = Color(0xFFFFD60A),
-    cardRadius = 22.dp,
+    cardRadius = 16.dp,
     displayFont = FontFamily.SansSerif,
 )
 
@@ -169,21 +172,40 @@ fun UrjaTheme(
         border = border,
     )
 
-    val colorScheme = darkColorScheme(
-        primary = primary,
-        onPrimary = target.onPrimary,
-        secondary = secondary,
-        onSecondary = target.onPrimary,
-        tertiary = anchor,
-        background = bg,
-        onBackground = onBg,
-        surface = surface,
-        onSurface = onBg,
-        surfaceVariant = surfaceEl,
-        onSurfaceVariant = onMuted,
-        outline = border,
-        error = target.liveRed,
-    )
+    val isNight = era == UrjaEra.VIJAY
+    val colorScheme = if (isNight) {
+        darkColorScheme(
+            primary = primary,
+            onPrimary = target.onPrimary,
+            secondary = secondary,
+            onSecondary = target.onPrimary,
+            tertiary = anchor,
+            background = bg,
+            onBackground = onBg,
+            surface = surface,
+            onSurface = onBg,
+            surfaceVariant = surfaceEl,
+            onSurfaceVariant = onMuted,
+            outline = border,
+            error = target.liveRed,
+        )
+    } else {
+        lightColorScheme(
+            primary = primary,
+            onPrimary = target.onPrimary,
+            secondary = secondary,
+            onSecondary = target.onPrimary,
+            tertiary = anchor,
+            background = bg,
+            onBackground = onBg,
+            surface = surface,
+            onSurface = onBg,
+            surfaceVariant = surfaceEl,
+            onSurfaceVariant = onMuted,
+            outline = border,
+            error = target.liveRed,
+        )
+    }
 
     val display = target.displayFont
     val typography = Typography(
