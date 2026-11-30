@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 12+ system splash: the URJA'27 mark on obsidian, handing straight over to the Compose splash. -->
+    <style name="Theme.Urja" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/urja_splash_bg</item>
+        <item name="android:windowSplashScreenBackground">@color/urja_splash_bg</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/urja_splash_logo</item>
+    </style>
+</resources>

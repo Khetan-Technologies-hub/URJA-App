@@ -55,7 +55,7 @@ import com.khetantechnologies.urja.ui.components.UrjaCrestEmblem
 import com.khetantechnologies.urja.ui.components.UrjaIcons
 import com.khetantechnologies.urja.ui.components.eraTabIcon
 import com.khetantechnologies.urja.ui.screens.AadiTabScreen
-import com.khetantechnologies.urja.ui.screens.CinematicIntroScreen
+import com.khetantechnologies.urja.ui.screens.UrjaSplashScreen
 import com.khetantechnologies.urja.ui.screens.LegendDetailScreen
 import com.khetantechnologies.urja.ui.screens.LiveStreamScreen
 import com.khetantechnologies.urja.ui.screens.MatchDetailScreen
@@ -169,12 +169,9 @@ fun App() {
                 label = "urja_root_router",
             ) { route ->
                 when (route) {
-                    UrjaRoute.Intro -> CinematicIntroScreen(
-                        store = store,
+                    UrjaRoute.Intro -> UrjaSplashScreen(
                         reducedMotion = store.reducedMotionEnabled,
-                        showLoginCardAfterBoom = store.backStack.size <= 1 && !store.isSignedIn && !store.isGuestMode,
-                        onIntroMarkedSeen = { store.markIntroSeen() },
-                        onReplayFinished = {
+                        onFinished = {
                             if (store.backStack.size > 1) {
                                 store.popBack()
                             } else {

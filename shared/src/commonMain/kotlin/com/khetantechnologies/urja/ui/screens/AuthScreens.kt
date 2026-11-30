@@ -115,8 +115,8 @@ private val SuccessEmerald = Color(0xFF4ADE80)
 private val WarningAmber = Color(0xFFFBBF24)
 
 /**
- * Matches the obsidian studio backdrop + dual warm-terracotta/sapphire glow + drifting golden embers
- * of the final frame of `urja_intro.mp4` for a zero-seam handoff behind the popped-up Login Card.
+ * Obsidian studio backdrop + dual warm-terracotta/sapphire glow + drifting golden embers behind
+ * the popped-up Login Card, matching the logo splash backdrop for a zero-seam handoff.
  */
 @Composable
 fun UrjaObsidianEmblemBackdrop(
@@ -150,7 +150,7 @@ fun UrjaObsidianEmblemBackdrop(
             .background(ObsidianBg),
     ) {
         // Exact pixel-matched glowing molten-gold & sapphire crater floor from the splash boom finale
-        // (full 1.0 brightness + identical aspect rule as NativeSplashVideoPlayer so handoff is 100% invisible!).
+        // (full 1.0 brightness + identical aspect rule as the logo splash so the handoff is invisible!).
         Image(
             painter = painterResource(Res.drawable.urja_crater_backdrop),
             contentDescription = null,
@@ -1119,9 +1119,9 @@ fun UrjaResponsiveAuthStageContent(
     } else {
         // Portrait (phones, foldables, portrait tablets):
         // Lock the transparent RGBA URJA'27 emblem to the EXACT pixel size & vertical center
-        // of the settled crest in `urja_intro.mp4` (height = 22.42% of full screen height,
+        // of the settled URJA'27 crest (height = 22.42% of full screen height,
         // centerY = 19.5% of full screen height, aspect = 1032 / 633) so the handoff from
-        // video to live stage has ZERO logo shrink, ZERO shift, and ZERO black background!
+        // splash to live stage has ZERO logo shrink, ZERO shift, and ZERO black background!
         BoxWithConstraints(modifier = modifier.fillMaxSize()) {
             val logoAspect = 1032f / 633f
             val videoEmblemHeight = maxHeight * 0.2242f

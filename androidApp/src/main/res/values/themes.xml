@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Pre-Android 12 launch window: obsidian instead of the default white flash. -->
+    <style name="Theme.Urja" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/urja_splash_bg</item>
+    </style>
+</resources>

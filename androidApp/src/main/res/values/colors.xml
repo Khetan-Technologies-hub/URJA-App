@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Ink plate behind the launch mark: identical to the Compose splash and welcome stage. -->
+    <color name="urja_splash_bg">#06070B</color>
+</resources>
