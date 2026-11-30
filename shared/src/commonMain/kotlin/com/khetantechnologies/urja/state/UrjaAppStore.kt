@@ -111,7 +111,7 @@ class UrjaAppStore(
                 pickedWinner = "TIET Patiala",
                 bonusAnswers = mapOf(
                     "q_hk_margin" to "2 Goals",
-                    "q_hk_top" to "Harmanpreet Singh (TIET)",
+                    "q_hk_top" to "Jaskaran Sandhu (TIET)",
                 ),
                 savedAtLabel = "Day 1 · 09:42 AM",
                 isGraded = true,
