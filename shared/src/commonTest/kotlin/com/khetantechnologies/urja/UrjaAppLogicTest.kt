@@ -61,10 +61,13 @@ class UrjaAppLogicTest {
 
         // Redeem a goodie
         val initialStock = store.goodies.first { it.id == "g_sipper" }.stock
+        val vouchersBefore = store.redeemedVouchers.size
         val redeemResult = store.redeemGoodie("g_sipper")
         assertTrue(redeemResult.isSuccess)
         assertEquals(store.transactions.sumOf { it.pointsDelta }, store.pointsBalance)
-        assertEquals(1, store.redeemedVouchers.size)
+        // The demo athlete arrives with the Day 1 pin voucher already in history.
+        assertEquals(vouchersBefore + 1, store.redeemedVouchers.size)
+        assertEquals(redeemResult.getOrThrow().id, store.redeemedVouchers.first().id)
         assertEquals(initialStock - 1, store.goodies.first { it.id == "g_sipper" }.stock)
     }
 
