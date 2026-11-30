@@ -17,3 +17,15 @@ captures
 !*.xcworkspace/contents.xcworkspacedata
 **/xcshareddata/WorkspaceSettings.xcsettings
 node_modules/
+
+# design reference captures (local only)
+.design-ref/
+figma.token
+
+# derived Figma pulls (regenerate with design/dump.py)
+design/figma-*.json
+design/dump/
+
+# scratch device screenshots from visual checks
+.tmp-shots/
+__pycache__/

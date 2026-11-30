@@ -54,6 +54,9 @@ sealed interface UrjaRoute {
     data object SignUp : UrjaRoute
     data object SignIn : UrjaRoute
     data object Hub : UrjaRoute
+    data object Schedule : UrjaRoute
+    data object Live : UrjaRoute
+    data object Rewards : UrjaRoute
     data class SportDetail(val sportId: String) : UrjaRoute
     data class LegendDetail(val legendId: String) : UrjaRoute
     data class MatchDetail(val matchId: String) : UrjaRoute

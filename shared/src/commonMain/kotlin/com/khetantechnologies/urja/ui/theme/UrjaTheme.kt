@@ -1,255 +1,247 @@
 package com.khetantechnologies.urja.ui.theme
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
-import androidx.compose.material3.Typography
-import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.khetantechnologies.urja.model.UrjaEra
+import org.jetbrains.compose.resources.Font
+import urjaapp.shared.generated.resources.Res
+import urjaapp.shared.generated.resources.cinzel_bold
+import urjaapp.shared.generated.resources.jakarta_bold
+import urjaapp.shared.generated.resources.jakarta_medium
+import urjaapp.shared.generated.resources.jetbrains_bold
+import urjaapp.shared.generated.resources.jetbrains_semibold
 
 /**
- * E0.3 — Era Design System tokens.
- * Shifts seamlessly from earthy traditional (AADI) -> royal heritage (VIRASAT)
- * -> broadcast stadium (UDAAN) -> dark futuristic cyber-gold (VIJAY).
- * All foreground/background pairs exceed WCAG AA contrast.
+ * URJA'27 paper skin (Figma: `1. Home — Arena Hub` … `5. Profile & 4-Era Passport`).
+ *
+ * One substrate for the whole app — warm paper, gold hairlines, no shadows — with the era
+ * carried purely as an accent: badge fill, stamp colour and crest. Values are read straight
+ * out of the design file, so nothing here is invented.
  */
-@Immutable
-data class EraTokens(
-    val era: UrjaEra,
-    val background: Color,
-    val backgroundAlt: Color,
-    val surface: Color,
-    val surfaceElevated: Color,
-    val primary: Color,
-    val secondary: Color,
-    val eraAnchorColor: Color,
-    val onPrimary: Color,
-    val onBackground: Color,
-    val onSurfaceMuted: Color,
-    val border: Color,
-    val success: Color,
-    val liveRed: Color,
-    val warning: Color,
-    val cardRadius: Dp,
-    val displayFont: FontFamily,
-)
+object Paper {
+    /** Page stock, `#F6F2E9`. */
+    val page = Color(0xFFF6F2E9)
 
-private val AadiTokens = EraTokens(
-    era = UrjaEra.AADI,
-    background = Color(0xFF1A110C),
-    backgroundAlt = Color(0xFF241710),
-    surface = Color(0xFF2D1D14),
-    surfaceElevated = Color(0xFF3A261B),
-    primary = Color(0xFFEAB348),          // Sacred turmeric gold (high contrast on dark terracotta)
-    secondary = Color(0xFFD96B32),        // Warm clay terracotta
-    eraAnchorColor = Color(0xFFA4471F),   // Backlog era: aadi anchor
-    onPrimary = Color(0xFF180F09),
-    onBackground = Color(0xFFF8EEE0),
-    onSurfaceMuted = Color(0xFFD4BEA7),
-    border = Color(0xFF63422E),
-    success = Color(0xFF6DD38C),
-    liveRed = Color(0xFFFF5964),
-    warning = Color(0xFFF5B041),
-    cardRadius = 12.dp,
-    displayFont = FontFamily.Serif,
-)
+    /** Parchment cards, `#E8DEC8`. */
+    val card = Color(0xFFE8DEC8)
 
-private val VirasatTokens = EraTokens(
-    era = UrjaEra.VIRASAT,
-    background = Color(0xFF170D12),
-    backgroundAlt = Color(0xFF22121A),
-    surface = Color(0xFF2D1722),
-    surfaceElevated = Color(0xFF3C1F2D),
-    primary = Color(0xFFE0B052),          // Heritage antique brass
-    secondary = Color(0xFFE05766),        // Royal sindoor crimson highlight
-    eraAnchorColor = Color(0xFF7B1E2B),   // Backlog era: virasat anchor
-    onPrimary = Color(0xFF1A0D12),
-    onBackground = Color(0xFFFAF1E0),
-    onSurfaceMuted = Color(0xFFD7BCC7),
-    border = Color(0xFF6E3B4E),
-    success = Color(0xFF64D8A0),
-    liveRed = Color(0xFFFF5470),
-    warning = Color(0xFFF4B942),
-    cardRadius = 15.dp,
-    displayFont = FontFamily.Serif,
-)
+    /** Bottom navigation / header tint, `#EFE8D8`. */
+    val nav = Color(0xFFEFE8D8)
 
-private val UdaanTokens = EraTokens(
-    era = UrjaEra.UDAAN,
-    background = Color(0xFF081426),
-    backgroundAlt = Color(0xFF0E1F3A),
-    surface = Color(0xFF13284A),
-    surfaceElevated = Color(0xFF1A3561),
-    primary = Color(0xFF38BDF8),          // Stadium floodlight electric cyan
-    secondary = Color(0xFFFF8833),        // Indian jersey energy saffron
-    eraAnchorColor = Color(0xFF0F4C81),   // Backlog era: udaan anchor
-    onPrimary = Color(0xFF061322),
-    onBackground = Color(0xFFF3F8FF),
-    onSurfaceMuted = Color(0xFFB4C8E4),
-    border = Color(0xFF2B4E82),
-    success = Color(0xFF34D399),
-    liveRed = Color(0xFFFF385C),
-    warning = Color(0xFFFFB020),
-    cardRadius = 18.dp,
-    displayFont = FontFamily.SansSerif,
-)
+    val white = Color(0xFFFFFFFF)
 
-private val VijayTokens = EraTokens(
-    era = UrjaEra.VIJAY,
-    background = Color(0xFF060711),
-    backgroundAlt = Color(0xFF0D1024),
-    surface = Color(0xFF121630),
-    surfaceElevated = Color(0xFF1B2145),
-    primary = Color(0xFFFF9B2E),          // Electric future saffron-gold
-    secondary = Color(0xFF00F5A0),        // Cyber mint
-    eraAnchorColor = Color(0xFFFF8A1F),   // Backlog era: vijay anchor
-    onPrimary = Color(0xFF090A12),
-    onBackground = Color(0xFFF5F8FF),
-    onSurfaceMuted = Color(0xFFB3BDE0),
-    border = Color(0xFF313B70),
-    success = Color(0xFF00F5A0),
-    liveRed = Color(0xFFFF3B6B),
-    warning = Color(0xFFFFD60A),
-    cardRadius = 22.dp,
-    displayFont = FontFamily.SansSerif,
-)
+    /** Titles, `#1C1C16`. */
+    val ink = Color(0xFF1C1C16)
 
-fun tokensForEra(era: UrjaEra): EraTokens = when (era) {
-    UrjaEra.AADI -> AadiTokens
-    UrjaEra.VIRASAT -> VirasatTokens
-    UrjaEra.UDAAN -> UdaanTokens
-    UrjaEra.VIJAY -> VijayTokens
+    /** Body copy, `#4F4537`. */
+    val body = Color(0xFF4F4537)
+
+    /** Secondary copy inside cards, `#382F22`. */
+    val bodyDeep = Color(0xFF382F22)
+
+    /** Long-play meta, unplayed scores, `#9B8F7D`. */
+    val muted = Color(0xFF9B8F7D)
+
+    /** The hairline and the accent, `#B8892D`. */
+    val gold = Color(0xFFB8892D)
+
+    /** Gold as text on paper, `#7D5800`. */
+    val goldInk = Color(0xFF7D5800)
+
+    /** Hero, stream and rank plates, `#181615`. */
+    val dark = Color(0xFF181615)
+
+    /** Chips sitting on a dark plate, `#262321`. */
+    val darkRaised = Color(0xFF262321)
+
+    /** Warm divider, `#D3C4B1`. */
+    val border = Color(0xFFD3C4B1)
+
+    val live = Color(0xFFDC2626)
+    val success = Color(0xFF15803D)
+    val successInk = Color(0xFF166534)
+    val disabled = Color(0xFFE6E2D9)
+    val activeTint = Color(0xFFFFEED8)
 }
 
-val LocalEraTokens = staticCompositionLocalOf { AadiTokens }
+/** The era, as an accent only — the file never changes the substrate per era. */
+@Immutable
+data class EraAccent(
+    val era: UrjaEra,
+    val fill: Color,
+)
+
+val AadiAccent = EraAccent(UrjaEra.AADI, Color(0xFF9A3412))
+val VirasatAccent = EraAccent(UrjaEra.VIRASAT, Color(0xFF7D5800))
+val UdaanAccent = EraAccent(UrjaEra.UDAAN, Color(0xFF1E40AF))
+val VijayAccent = EraAccent(UrjaEra.VIJAY, Color(0xFF166534))
+
+fun accentFor(era: UrjaEra): EraAccent = when (era) {
+    UrjaEra.AADI -> AadiAccent
+    UrjaEra.VIRASAT -> VirasatAccent
+    UrjaEra.UDAAN -> UdaanAccent
+    UrjaEra.VIJAY -> VijayAccent
+}
+
+/** `Aadi`, `Virasat` — the spoken form used in hero copy. */
+fun eraTitle(era: UrjaEra): String =
+    era.title.lowercase().replaceFirstChar { it.uppercase() }
+
+/** `ERA 2 • VIRASAT` — badge copy used on cards and stamps. */
+fun eraBadge(era: UrjaEra): String = "ERA ${era.chapterNumber} • ${era.title}"
+
+/** `ERA 2: VIRASAT` — the header chip abbreviates differently. */
+fun eraChip(era: UrjaEra): String = "ERA ${era.chapterNumber}: ${era.title}"
+
+/** `The Origin • 8 Matches` under each era card. */
+fun eraSummary(era: UrjaEra): String = when (era) {
+    UrjaEra.AADI -> "The Origin • 8 Matches"
+    UrjaEra.VIRASAT -> "The Legacy • 14 Matches"
+    UrjaEra.UDAAN -> "Transformation • 11 Matches"
+    UrjaEra.VIJAY -> "The Future • 9 Finals"
+}
+
+@Immutable
+data class PaperType(
+    /** Cinzel 40/46 — monograms and the boot plate. */
+    val display: TextStyle,
+    val ui: FontFamily,
+    val mono: FontFamily,
+    /** Cinzel 24/30 — screen titles. */
+    val h1: TextStyle,
+    /** Cinzel 18/24 — section titles, match names in dark plates. */
+    val h2: TextStyle,
+    /** Cinzel 28/34 — the collectible ticket title. */
+    val ticketTitle: TextStyle,
+    /** Plus Jakarta 16/22 bold — card headlines. */
+    val title: TextStyle,
+    /** Plus Jakarta 14/20 medium — list rows. */
+    val rowTitle: TextStyle,
+    /** Plus Jakarta 14/20 medium — body copy inside notification cards. */
+    val bodyText: TextStyle,
+    /** Plus Jakarta 12/17 medium — venue, round, meta. */
+    val meta: TextStyle,
+    /** Plus Jakarta 11/14 bold +0.5 — the workhorse label. */
+    val label: TextStyle,
+    /** Plus Jakarta 13/18 bold +0.2 — button copy. */
+    val button: TextStyle,
+    /** JetBrains Mono 22/26 bold — coin totals and big scores. */
+    val monoBig: TextStyle,
+    /** JetBrains Mono 15/20 bold — prices and deltas. */
+    val monoValue: TextStyle,
+    /** JetBrains Mono 12/16 semibold — codes, times, telemetry. */
+    val monoCode: TextStyle,
+)
+
+private fun style(
+    family: FontFamily,
+    weight: FontWeight,
+    size: Int,
+    lineHeight: Int,
+    spacing: Float = 0f,
+) = TextStyle(
+    fontFamily = family,
+    fontWeight = weight,
+    fontSize = size.sp,
+    lineHeight = lineHeight.sp,
+    letterSpacing = spacing.sp,
+)
+
+@Composable
+private fun rememberPaperType(): PaperType {
+    val displayFamily = FontFamily(Font(Res.font.cinzel_bold, FontWeight.Bold))
+    val ui = FontFamily(
+        Font(Res.font.jakarta_medium, FontWeight.Medium),
+        Font(Res.font.jakarta_bold, FontWeight.Bold),
+    )
+    val mono = FontFamily(
+        Font(Res.font.jetbrains_semibold, FontWeight.SemiBold),
+        Font(Res.font.jetbrains_bold, FontWeight.Bold),
+    )
+    return PaperType(
+        display = style(displayFamily, FontWeight.Bold, 40, 46, 1f),
+        ui = ui,
+        mono = mono,
+        h1 = style(displayFamily, FontWeight.Bold, 24, 30, 0.25f),
+        h2 = style(displayFamily, FontWeight.Bold, 18, 24, 0.25f),
+        ticketTitle = style(displayFamily, FontWeight.Bold, 28, 34, 0.5f),
+        title = style(ui, FontWeight.Bold, 16, 22),
+        rowTitle = style(ui, FontWeight.Medium, 14, 20),
+        bodyText = style(ui, FontWeight.Medium, 14, 20),
+        meta = style(ui, FontWeight.Medium, 12, 17),
+        label = style(ui, FontWeight.Bold, 11, 14, 0.5f),
+        button = style(ui, FontWeight.Bold, 13, 18, 0.2f),
+        monoBig = style(mono, FontWeight.Bold, 22, 26, -0.5f),
+        monoValue = style(mono, FontWeight.Bold, 15, 20),
+        monoCode = style(mono, FontWeight.SemiBold, 12, 16),
+    )
+}
+
+val LocalPaperType = staticCompositionLocalOf<PaperType> {
+    error("UrjaTheme must wrap the UI before PaperType is read")
+}
+
+val LocalEraAccent = staticCompositionLocalOf { AadiAccent }
+
+/** Era for the current screen, used by badges that sit inside shared cards. */
+val LocalEra = staticCompositionLocalOf { UrjaEra.AADI }
 
 @Composable
 fun UrjaTheme(
     era: UrjaEra,
     content: @Composable () -> Unit,
 ) {
-    val target = tokensForEra(era)
-    val anim = tween<Color>(durationMillis = 420)
-
-    val bg by animateColorAsState(target.background, anim, label = "urja_bg")
-    val bgAlt by animateColorAsState(target.backgroundAlt, anim, label = "urja_bg_alt")
-    val surface by animateColorAsState(target.surface, anim, label = "urja_surface")
-    val surfaceEl by animateColorAsState(target.surfaceElevated, anim, label = "urja_surface_el")
-    val primary by animateColorAsState(target.primary, anim, label = "urja_primary")
-    val secondary by animateColorAsState(target.secondary, anim, label = "urja_secondary")
-    val anchor by animateColorAsState(target.eraAnchorColor, anim, label = "urja_anchor")
-    val onBg by animateColorAsState(target.onBackground, anim, label = "urja_on_bg")
-    val onMuted by animateColorAsState(target.onSurfaceMuted, anim, label = "urja_on_muted")
-    val border by animateColorAsState(target.border, anim, label = "urja_border")
-
-    val resolved = target.copy(
-        background = bg,
-        backgroundAlt = bgAlt,
-        surface = surface,
-        surfaceElevated = surfaceEl,
-        primary = primary,
-        secondary = secondary,
-        eraAnchorColor = anchor,
-        onBackground = onBg,
-        onSurfaceMuted = onMuted,
-        border = border,
+    val type = rememberPaperType()
+    val accent = accentFor(era)
+    val scheme = lightColorScheme(
+        primary = Paper.gold,
+        onPrimary = Paper.ink,
+        secondary = Paper.goldInk,
+        onSecondary = Paper.page,
+        tertiary = accent.fill,
+        background = Paper.page,
+        onBackground = Paper.ink,
+        surface = Paper.card,
+        onSurface = Paper.ink,
+        surfaceVariant = Paper.nav,
+        onSurfaceVariant = Paper.body,
+        outline = Paper.border,
+        error = Paper.live,
     )
-
-    val colorScheme = darkColorScheme(
-        primary = primary,
-        onPrimary = target.onPrimary,
-        secondary = secondary,
-        onSecondary = target.onPrimary,
-        tertiary = anchor,
-        background = bg,
-        onBackground = onBg,
-        surface = surface,
-        onSurface = onBg,
-        surfaceVariant = surfaceEl,
-        onSurfaceVariant = onMuted,
-        outline = border,
-        error = target.liveRed,
-    )
-
-    val display = target.displayFont
-    val typography = Typography(
-        headlineLarge = TextStyle(
-            fontFamily = display,
-            fontWeight = FontWeight.ExtraBold,
-            fontSize = 30.sp,
-            lineHeight = 36.sp,
-            letterSpacing = 0.8.sp,
-        ),
-        headlineMedium = TextStyle(
-            fontFamily = display,
-            fontWeight = FontWeight.Bold,
-            fontSize = 23.sp,
-            lineHeight = 29.sp,
-            letterSpacing = 0.4.sp,
-        ),
-        titleLarge = TextStyle(
-            fontFamily = display,
-            fontWeight = FontWeight.Bold,
-            fontSize = 18.sp,
-            lineHeight = 24.sp,
-        ),
-        titleMedium = TextStyle(
-            fontFamily = FontFamily.SansSerif,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 15.5.sp,
-            lineHeight = 21.sp,
-        ),
-        bodyLarge = TextStyle(
-            fontFamily = FontFamily.SansSerif,
-            fontWeight = FontWeight.Normal,
-            fontSize = 15.sp,
-            lineHeight = 21.sp,
-        ),
-        bodyMedium = TextStyle(
-            fontFamily = FontFamily.SansSerif,
-            fontWeight = FontWeight.Normal,
-            fontSize = 13.5.sp,
-            lineHeight = 19.sp,
-        ),
-        labelLarge = TextStyle(
-            fontFamily = FontFamily.SansSerif,
-            fontWeight = FontWeight.Bold,
-            fontSize = 13.sp,
-            letterSpacing = 0.4.sp,
-        ),
-        labelSmall = TextStyle(
-            fontFamily = FontFamily.SansSerif,
-            fontWeight = FontWeight.Bold,
-            fontSize = 11.sp,
-            letterSpacing = 0.9.sp,
-        ),
-    )
-
-    val shapes = Shapes(
-        small = RoundedCornerShape(target.cardRadius * 0.6f),
-        medium = RoundedCornerShape(target.cardRadius),
-        large = RoundedCornerShape(target.cardRadius + 4.dp),
-    )
-
-    CompositionLocalProvider(LocalEraTokens provides resolved) {
+    CompositionLocalProvider(
+        LocalPaperType provides type,
+        LocalEraAccent provides accent,
+        LocalEra provides era,
+    ) {
         MaterialTheme(
-            colorScheme = colorScheme,
-            typography = typography,
-            shapes = shapes,
+            colorScheme = scheme,
+            typography = MaterialTheme.typography.copy(
+                titleLarge = type.h1,
+                titleMedium = type.title,
+                bodyLarge = type.bodyText,
+                bodyMedium = type.meta,
+                labelLarge = type.button,
+                labelSmall = type.label,
+            ),
+            shapes = Shapes(
+                extraSmall = RoundedCornerShape(6.dp),
+                small = RoundedCornerShape(12.dp),
+                medium = RoundedCornerShape(16.dp),
+                large = RoundedCornerShape(20.dp),
+                extraLarge = RoundedCornerShape(9999.dp),
+            ),
             content = content,
         )
     }
