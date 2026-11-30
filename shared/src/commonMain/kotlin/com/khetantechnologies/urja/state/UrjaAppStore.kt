@@ -99,6 +99,26 @@ class UrjaAppStore(
                 status = RegistrationStatus.APPROVED,
                 submittedAtLabel = "Day 1 · 09:15 AM",
             ),
+            EventRegistration(
+                id = "reg_seed_2",
+                eventId = "ev_khokho",
+                eventName = "Kho-Kho Sprint Cup",
+                teamName = "Patiala Pacers",
+                captainContact = "+91 98765-43210",
+                members = listOf(
+                    "Arjun Gill",
+                    "Devansh Mehta",
+                    "Pranav Sood",
+                    "Kabir Sharma",
+                    "Ritwik Bansal",
+                    "Harnoor Singh",
+                    "Amanjot Kaur",
+                    "Simran Bedi",
+                    "Yash Chopra",
+                ),
+                status = RegistrationStatus.PENDING,
+                submittedAtLabel = "Day 1 · 09:48 AM",
+            ),
         ),
     )
         private set
@@ -138,6 +158,33 @@ class UrjaAppStore(
                 isGraded = false,
                 pointsAwarded = 0,
             ),
+            "m_foot_done" to UserPrediction(
+                matchId = "m_foot_done",
+                pickedWinner = "TIET Patiala",
+                bonusAnswers = mapOf(
+                    "q_fd_margin" to "2 Goals",
+                    "q_fd_top" to "Ravi Brar (TIET)",
+                ),
+                savedAtLabel = "Day 1 · 12:36 PM",
+                isGraded = true,
+                pointsAwarded = PointsConfig.WINNER_POINTS + PointsConfig.TOP_PERFORMER_POINTS,
+                gradingBreakdown = listOf(
+                    "Winner (TIET Patiala): +${PointsConfig.WINNER_POINTS} pts",
+                    "Winning Margin: 0 pts (official: 1 Goal / Penalties)",
+                    "First Goalscorer: +${PointsConfig.TOP_PERFORMER_POINTS} pts",
+                ),
+            ),
+            "m_bball_up" to UserPrediction(
+                matchId = "m_bball_up",
+                pickedWinner = "TIET Patiala",
+                bonusAnswers = mapOf(
+                    "q_bb_margin" to "6–14 pts",
+                    "q_bb_top" to "Devansh Mehta (TIET)",
+                ),
+                savedAtLabel = "Day 1 · 07:05 PM",
+                isGraded = false,
+                pointsAwarded = 0,
+            ),
         ),
     )
         private set
@@ -156,6 +203,17 @@ class UrjaAppStore(
                 note = "Geofence verified (42m) + live stadium photo approved.",
                 timestampLabel = "Day 1 · 10:35 AM",
             ),
+            "m_kab_live" to VenueCheckInRecord(
+                matchId = "m_kab_live",
+                venueId = "v_akhada",
+                venueName = "Akhada & Mat Arena",
+                photoSourceLabel = "Camera · AKHADA_EAST_STAND.jpg",
+                distanceMeters = 96,
+                status = CheckInStatus.PENDING,
+                pointsAwarded = 0,
+                note = "Photo submitted from the east stand — awaiting marshal review.",
+                timestampLabel = "Day 1 · 06:40 PM",
+            ),
         ),
     )
         private set
@@ -163,12 +221,40 @@ class UrjaAppStore(
     // Goodies & vouchers (E4.6)
     var goodies by mutableStateOf<List<GoodieItem>>(emptyList())
         private set
-    var redeemedVouchers by mutableStateOf<List<RedeemedVoucher>>(emptyList())
+    var redeemedVouchers by mutableStateOf<List<RedeemedVoucher>>(
+        listOf(
+            RedeemedVoucher(
+                id = "vch_seed_1",
+                goodieId = "g_pins",
+                goodieName = "Four Eras Enamel Pin Pack",
+                code = "URJA27-PINS204",
+                pointsSpent = 250,
+                pickupDesk = "URJA Merch Booth · Main Plaza",
+                redeemedAtLabel = "Day 1 · 06:20 PM",
+            ),
+        ),
+    )
         private set
 
     // Points ledger (E4.4): balance ALWAYS equals sumOf { it.pointsDelta }!
     var transactions by mutableStateOf<List<PointTransaction>>(
         listOf(
+            PointTransaction(
+                id = "tx_red_pins",
+                title = "Redeemed · Four Eras Enamel Pin Pack",
+                source = PointSource.REDEMPTION,
+                pointsDelta = -250,
+                timestampLabel = "Day 1 · 06:20 PM",
+                detail = "Code URJA27-PINS204 • URJA Merch Booth · Main Plaza",
+            ),
+            PointTransaction(
+                id = "tx_ft_pred",
+                title = "Football Prediction Won",
+                source = PointSource.PREDICTION,
+                pointsDelta = PointsConfig.WINNER_POINTS + PointsConfig.TOP_PERFORMER_POINTS,
+                timestampLabel = "Day 1 · 02:45 PM",
+                detail = "TIET vs LNMIIT • Winner + First Goalscorer",
+            ),
             PointTransaction(
                 id = "tx_hk_pred",
                 title = "Hockey Perfect Sweep!",
@@ -184,6 +270,22 @@ class UrjaAppStore(
                 pointsDelta = PointsConfig.VENUE_CHECKIN_POINTS,
                 timestampLabel = "Day 1 · 10:35 AM",
                 detail = "GPS (42m) + Live Photo Verified",
+            ),
+            PointTransaction(
+                id = "tx_reg_khokho",
+                title = "Event Registration · Kho-Kho Sprint Cup",
+                source = PointSource.BONUS,
+                pointsDelta = PointsConfig.REGISTRATION_BONUS,
+                timestampLabel = "Day 1 · 09:48 AM",
+                detail = "Team Patiala Pacers (9 members)",
+            ),
+            PointTransaction(
+                id = "tx_reg_chess",
+                title = "Event Registration · Chaturanga → Gukesh Blitz",
+                source = PointSource.BONUS,
+                pointsDelta = PointsConfig.REGISTRATION_BONUS,
+                timestampLabel = "Day 1 · 09:15 AM",
+                detail = "Team Patiala Pawns (4 members)",
             ),
             PointTransaction(
                 id = "tx_welcome",
