@@ -1,6 +1,7 @@
 package com.khetantechnologies.urja.ui.components
 
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -275,6 +276,18 @@ fun ScreenTitle(title: String, subtitle: String, trailing: @Composable (() -> Un
 
 // ---------------------------------------------------------------- primitives
 
+/**
+ * Press is a 1dp sink, animated over [Motion.press]. An instant jump reads as a repaint; 90ms
+ * reads as the surface taking the tap.
+ */
+@Composable
+private fun pressSink(active: Boolean): Dp =
+    animateDpAsState(
+        targetValue = if (active) 1.dp else 0.dp,
+        animationSpec = tween(Motion.press),
+        label = "press-sink",
+    ).value
+
 @Composable
 fun Hairline(color: Color = Paper.border, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth().height(1.dp).background(color))
@@ -417,7 +430,7 @@ fun PaperCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .offset(y = if (pressed) 1.dp else 0.dp)
+            .offset(y = pressSink(pressed))
             .clip(shape)
             .background(background)
             .drawBehind {
@@ -504,7 +517,7 @@ fun PrimaryButton(
     Row(
         modifier = modifier
             .height(44.dp)
-            .offset(y = if (pressed && active) 1.dp else 0.dp)
+            .offset(y = pressSink(pressed && active))
             .clip(RoundedCornerShape(Radius.control))
             .background(fill)
             .background(if (pressed && active) Paper.press else Color.Transparent)
@@ -592,7 +605,7 @@ fun SecondaryButton(
     Row(
         modifier = modifier
             .height(44.dp)
-            .offset(y = if (pressed && enabled) 1.dp else 0.dp)
+            .offset(y = pressSink(pressed && enabled))
             .clip(RoundedCornerShape(Radius.control))
             .border(1.dp, stroke, RoundedCornerShape(Radius.control))
             .background(if (pressed && enabled) Paper.press else Color.Transparent)
@@ -776,7 +789,7 @@ fun PickOption(
     Box(
         modifier = modifier
             .height(36.dp)
-            .offset(y = if (pressed) 1.dp else 0.dp)
+            .offset(y = pressSink(pressed))
             .clip(shape)
             .background(if (selected) Paper.ink else Paper.darkRaised)
             .background(if (pressed) Paper.press else Color.Transparent)

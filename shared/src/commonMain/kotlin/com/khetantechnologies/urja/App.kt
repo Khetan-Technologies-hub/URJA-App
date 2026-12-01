@@ -1,9 +1,12 @@
 package com.khetantechnologies.urja
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -18,6 +21,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,6 +44,7 @@ import com.khetantechnologies.urja.ui.screens.ProfileScreen
 import com.khetantechnologies.urja.ui.screens.RewardsScreen
 import com.khetantechnologies.urja.ui.screens.ScheduleScreen
 import com.khetantechnologies.urja.ui.theme.LocalPaperType
+import com.khetantechnologies.urja.ui.theme.Motion
 import com.khetantechnologies.urja.ui.theme.Paper
 import com.khetantechnologies.urja.ui.theme.UrjaTheme
 
@@ -86,7 +91,23 @@ fun App() {
                     )
                     AnimatedContent(
                         targetState = tab,
-                        transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+                        // Screens move in the direction of the tab change; the travel is small
+                        // (a twelfth of the width) so the paper slides rather than flies.
+                        transitionSpec = {
+                            val forward = targetState.ordinal > initialState.ordinal
+                            val direction = if (forward) 1 else -1
+                            (
+                                slideInHorizontally(
+                                    animationSpec = tween(Motion.state, easing = Motion.standard),
+                                ) { width -> direction * width / 12 } +
+                                    fadeIn(tween(Motion.state))
+                                ) togetherWith (
+                                slideOutHorizontally(
+                                    animationSpec = tween(Motion.exit, easing = Motion.leaving),
+                                ) { width -> -direction * width / 12 } +
+                                    fadeOut(tween(Motion.exit))
+                                )
+                        },
                         label = "fest-tab",
                         modifier = Modifier.weight(1f),
                     ) { current ->
@@ -101,8 +122,20 @@ fun App() {
                     UrjaNavBar(selected = tab, onSelect = { tab = it })
                 }
             }
-            modal?.let { sheet ->
-                FestModalSheet(sheet, store, onClose = { modal = null })
+            // Hold the sheet that is leaving so it can finish its exit, but never compose a
+            // sheet that was never opened.
+            var mounted by remember { mutableStateOf<FestModal?>(null) }
+            SideEffect { if (modal != null) mounted = modal }
+            AnimatedVisibility(
+                visible = modal != null,
+                // The container only fades; the plate inside slides up on its own transition.
+                enter = fadeIn(tween(Motion.enter, easing = Motion.standard)),
+                exit = fadeOut(tween(Motion.exit, easing = Motion.leaving)),
+                label = "fest-sheet",
+            ) {
+                mounted?.let { sheet ->
+                    FestModalSheet(sheet, store, onClose = { modal = null })
+                }
             }
         }
     }

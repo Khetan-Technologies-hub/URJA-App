@@ -1,5 +1,9 @@
 package com.khetantechnologies.urja.ui.screens
 
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -53,6 +57,7 @@ import com.khetantechnologies.urja.ui.components.SecondaryButton
 import com.khetantechnologies.urja.ui.components.SlotMeter
 import com.khetantechnologies.urja.ui.content.FestShowcase
 import com.khetantechnologies.urja.ui.theme.LocalPaperType
+import com.khetantechnologies.urja.ui.theme.Motion
 import com.khetantechnologies.urja.ui.theme.Paper
 import com.khetantechnologies.urja.ui.theme.Radius
 import com.khetantechnologies.urja.ui.theme.Space
@@ -62,7 +67,7 @@ import com.khetantechnologies.urja.ui.theme.Space
  * the notification inbox and the enlarged ticket stub.
  */
 @Composable
-fun FestModalSheet(modal: FestModal, store: UrjaAppStore, onClose: () -> Unit) {
+fun AnimatedVisibilityScope.FestModalSheet(modal: FestModal, store: UrjaAppStore, onClose: () -> Unit) {
     Box(Modifier.fillMaxSize()) {
         Box(
             Modifier
@@ -77,6 +82,16 @@ fun FestModalSheet(modal: FestModal, store: UrjaAppStore, onClose: () -> Unit) {
         Column(
             Modifier
                 .align(Alignment.BottomCenter)
+                .animateEnterExit(
+                    enter = slideInVertically(
+                        animationSpec = tween(Motion.enter, easing = Motion.standard),
+                        initialOffsetY = { it },
+                    ),
+                    exit = slideOutVertically(
+                        animationSpec = tween(Motion.exit, easing = Motion.leaving),
+                        targetOffsetY = { it },
+                    ),
+                )
                 .fillMaxWidth()
                 .widthIn(max = 430.dp)
                 .heightIn(max = 760.dp)
@@ -364,7 +379,7 @@ private fun TicketSheet(onClose: () -> Unit) {
             Pill(stub.statusLabel.uppercase(), Paper.success, Paper.white)
         }
         Spacer(Modifier.height(Space.md))
-        SlotMeter(fraction = 0.62f, track = Paper.page)
+        SlotMeter(fraction = 0.62f, track = Paper.white)
         Spacer(Modifier.height(6.dp))
         Text("Gate closes in 42 mins", style = type.eyebrow, color = Paper.mutedInk)
     }
