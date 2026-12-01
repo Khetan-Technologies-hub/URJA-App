@@ -125,8 +125,8 @@ fun EraDetailScreen(
 
         // Era-specific content.
         when (era) {
-            UrjaEra.AADI -> AadiContent(store, accent, traditional, onSportOpen)
-            UrjaEra.VIRASAT -> VirasatContent(store, accent, traditional, onSportOpen)
+            UrjaEra.AADI -> AadiContent(store, accent, traditional, onSportOpen, onLegendOpen)
+            UrjaEra.VIRASAT -> VirasatContent(store, accent, traditional, onSportOpen, onLegendOpen)
             UrjaEra.UDAAN -> UdaanContent(store, accent, onVenueOpen)
             UrjaEra.VIJAY -> VijayContent(store, accent, onPredictOpen, onVenueCheckInOpen)
         }

@@ -99,18 +99,6 @@ fun App() {
             ) {
                 if (!ready) {
                     BootPlate()
-                } else if (eraDetail != null) {
-                    EraDetailScreen(
-                        era = eraDetail!!,
-                        store = store,
-                        onBack = { eraDetail = null },
-                        onEnterEra = { eraDetail = null },
-                        onSportOpen = { sportDetail = it },
-                        onLegendOpen = { legendDetail = it },
-                        onVenueOpen = { venueDetail = it },
-                        onPredictOpen = { predictMatch = it },
-                        onVenueCheckInOpen = { venueCheckIn = it },
-                    )
                 } else if (matchDetail != null) {
                     MatchDetailScreen(
                         matchId = matchDetail!!,
@@ -153,6 +141,18 @@ fun App() {
                         matchId = venueCheckIn!!,
                         store = store,
                         onBack = { venueCheckIn = null },
+                    )
+                } else if (eraDetail != null) {
+                    EraDetailScreen(
+                        era = eraDetail!!,
+                        store = store,
+                        onBack = { eraDetail = null },
+                        onEnterEra = { eraDetail = null },
+                        onSportOpen = { sportDetail = it; eraDetail = null },
+                        onLegendOpen = { legendDetail = it; eraDetail = null },
+                        onVenueOpen = { venueDetail = it; eraDetail = null },
+                        onPredictOpen = { predictMatch = it; eraDetail = null },
+                        onVenueCheckInOpen = { venueCheckIn = it; eraDetail = null },
                     )
                 } else {
                     UrjaHeader(
