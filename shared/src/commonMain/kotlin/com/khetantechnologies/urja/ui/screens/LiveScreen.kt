@@ -68,7 +68,7 @@ import urjaapp.shared.generated.resources.stream_cricket
  * card shape for every sport, and the settled-prediction strip.
  */
 @Composable
-fun LiveScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onMatchOpen: (String) -> Unit = {}) {
+fun LiveScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onMatchOpen: (String) -> Unit = {}, onLiveStreamOpen: (String) -> Unit = {}) {
     val liveMatches = store.matches.filter { it.status == MatchStatus.LIVE }
     val featured = liveMatches.firstOrNull { it.isStreamed } ?: liveMatches.firstOrNull()
     var sport by remember { mutableStateOf("All Live") }
@@ -103,7 +103,7 @@ fun LiveScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onMatchOpen: (
                 CenteredEmpty("No $sport feed right now — check the schedule.")
             }
             shown.forEach { match ->
-                ScoreboardCard(match, store, onModal, onMatchOpen)
+                ScoreboardCard(match, store, onModal, onMatchOpen, onLiveStreamOpen)
                 Spacer(Modifier.height(Space.sm))
             }
 
@@ -231,7 +231,7 @@ private fun StreamPlate(match: FestMatch, onCheer: () -> Unit) {
  * the old split between CricketCard and FootballCard was a styling accident.
  */
 @Composable
-private fun ScoreboardCard(match: FestMatch, store: UrjaAppStore, onModal: (FestModal) -> Unit, onMatchOpen: (String) -> Unit = {}) {
+private fun ScoreboardCard(match: FestMatch, store: UrjaAppStore, onModal: (FestModal) -> Unit, onMatchOpen: (String) -> Unit = {}, onLiveStreamOpen: (String) -> Unit = {}) {
     val type = LocalPaperType.current
     val prediction = store.predictions[match.id]
     Scoreboard(live = true, onClick = { onMatchOpen(match.id) }) {
@@ -260,7 +260,7 @@ private fun ScoreboardCard(match: FestMatch, store: UrjaAppStore, onModal: (Fest
         Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
             SecondaryButton(
                 "Watch Stream",
-                onClick = { },
+                onClick = { onLiveStreamOpen(match.id) },
                 modifier = Modifier.weight(1f),
                 dark = true,
             )

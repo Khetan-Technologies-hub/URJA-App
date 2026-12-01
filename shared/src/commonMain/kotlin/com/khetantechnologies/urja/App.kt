@@ -184,8 +184,8 @@ fun App() {
                     ) { current ->
                         when (current) {
                             FestTab.HOME -> HomeScreen(store, onTab = { tab = it }, onModal = { modal = it }, onEraOpen = { eraDetail = it }, onMatchOpen = { matchDetail = it })
-                            FestTab.SCHEDULE -> ScheduleScreen(store, onModal = { modal = it })
-                            FestTab.LIVE -> LiveScreen(store, onModal = { modal = it }, onMatchOpen = { matchDetail = it })
+                            FestTab.SCHEDULE -> ScheduleScreen(store, onModal = { modal = it }, onMatchOpen = { matchDetail = it }, onVenueOpen = { venueDetail = it })
+                            FestTab.LIVE -> LiveScreen(store, onModal = { modal = it }, onMatchOpen = { matchDetail = it }, onLiveStreamOpen = { liveStream = it })
                             FestTab.REWARDS -> RewardsScreen(store, onModal = { modal = it })
                             FestTab.PROFILE -> ProfileScreen(store, onModal = { modal = it })
                         }
