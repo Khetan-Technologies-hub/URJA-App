@@ -85,7 +85,7 @@ fun HomeScreen(
     val liveMatches = store.matches.filter { it.status == MatchStatus.LIVE }
     val predictionMatch = store.matches.firstOrNull { it.id == "m_foot_up" }
         ?: store.matches.firstOrNull { it.status == MatchStatus.UPCOMING }
-    val hero = FestShowcase.heroes.first()
+    val hero = FestShowcase.hero
 
     Column(
         Modifier
