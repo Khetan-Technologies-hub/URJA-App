@@ -153,9 +153,6 @@ fun eraStyle(era: UrjaEra): EraStyle = when (era) {
     UrjaEra.VIJAY -> EraStyle.Modern
 }
 
-/** True for the two modern chapters (cleaner, lighter treatment). */
-fun UrjaEra.isModern(): Boolean = eraStyle(this) >= EraStyle.Transitional
-
 /** `Aadi`, `Virasat` — the spoken form used in hero copy. */
 fun eraTitle(era: UrjaEra): String =
     era.title.lowercase().replaceFirstChar { it.uppercase() }

@@ -48,7 +48,9 @@ import com.khetantechnologies.urja.ui.theme.LocalPaperType
 import com.khetantechnologies.urja.ui.theme.Paper
 import com.khetantechnologies.urja.ui.theme.Radius
 import com.khetantechnologies.urja.ui.theme.Space
+import com.khetantechnologies.urja.ui.theme.EraStyle
 import com.khetantechnologies.urja.ui.theme.accentFor
+import com.khetantechnologies.urja.ui.theme.eraStyle
 
 /**
  * `5. Profile & 4-Era Passport`: athlete identity, the four era stamps, the perforated ticket
@@ -197,13 +199,27 @@ fun ProfileScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit) {
 private fun StampTile(stamp: FestShowcase.PassportStamp, modifier: Modifier) {
     val type = LocalPaperType.current
     val accent = accentFor(stamp.era)
+    val modern = eraStyle(stamp.era) >= EraStyle.Transitional
+    val stampBorder = if (stamp.verified) {
+        if (modern) Paper.goldInk else accent.ink
+    } else Paper.ruleStrong
     Box(modifier) {
         PaperCard(
             modifier = Modifier.height(140.dp),
             padding = Space.sm,
             selected = stamp.verified,
-            borderColor = if (stamp.verified) null else Paper.ruleStrong,
+            borderColor = stampBorder,
         ) {
+            if (!modern && stamp.verified) {
+                // Ornamental top rule for the traditional chapters.
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(2.dp)
+                        .background(accent.ink.copy(alpha = 0.7f)),
+                )
+                Spacer(Modifier.height(Space.xs))
+            }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("ERA ${stamp.era.chapterNumber}", style = type.eyebrow, color = if (stamp.verified) accent.ink else Paper.mutedInk)
                 Spacer(Modifier.weight(1f))
@@ -240,11 +256,14 @@ private fun StampTile(stamp: FestShowcase.PassportStamp, modifier: Modifier) {
 @Composable
 private fun TicketStubCard(stub: FestShowcase.TicketStub, onClick: () -> Unit) {
     val type = LocalPaperType.current
+    val accent = accentFor(stub.era)
+    val modern = eraStyle(stub.era) >= EraStyle.Transitional
+    val stubInk = if (modern) Paper.goldInk else accent.ink
     Box {
         PaperCard(padding = Space.sm, onClick = onClick) {
             Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                 Column(Modifier.weight(1f)) {
-                    Text(stub.code, style = type.monoCode, color = Paper.goldInk)
+                    Text(stub.code, style = type.monoCode, color = stubInk)
                     Spacer(Modifier.height(4.dp))
                     Text(stub.title, style = type.h2, color = Paper.ink, maxLines = 2)
                     Spacer(Modifier.height(4.dp))
@@ -253,8 +272,8 @@ private fun TicketStubCard(stub: FestShowcase.TicketStub, onClick: () -> Unit) {
                     Pill(
                         if (stub.active) "ACTIVE" else stub.statusLabel.uppercase(),
                         if (stub.active) Paper.success else Paper.page,
-                        if (stub.active) Paper.white else Paper.goldInk,
-                        borderColor = if (stub.active) null else Paper.goldInk,
+                        if (stub.active) Paper.white else stubInk,
+                        borderColor = if (stub.active) null else stubInk,
                     )
                 }
                 Box(
@@ -278,7 +297,7 @@ private fun TicketStubCard(stub: FestShowcase.TicketStub, onClick: () -> Unit) {
                     .size(14.dp)
                     .clip(CircleShape)
                     .background(Paper.page)
-                    .border(1.dp, Paper.goldInk, CircleShape),
+                    .border(1.dp, stubInk, CircleShape),
             )
         }
     }
