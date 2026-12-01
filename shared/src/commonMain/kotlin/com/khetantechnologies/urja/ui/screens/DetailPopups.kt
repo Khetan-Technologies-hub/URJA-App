@@ -23,8 +23,14 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.widthIn
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -38,6 +44,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -168,6 +175,14 @@ private fun ImageHeader(painter: androidx.compose.ui.graphics.painter.Painter, t
 @Composable
 private fun DetailSheet(onClose: () -> Unit, content: @Composable () -> Unit) {
     val type = LocalPaperType.current
+    val scope = rememberCoroutineScope()
+    val offsetY = remember { Animatable(0f) }
+    val dragState = rememberDraggableState { delta ->
+        scope.launch {
+            val next = (offsetY.value + delta).coerceAtLeast(0f)
+            offsetY.snapTo(next)
+        }
+    }
     Box(Modifier.fillMaxSize()) {
         Box(
             Modifier
@@ -182,6 +197,7 @@ private fun DetailSheet(onClose: () -> Unit, content: @Composable () -> Unit) {
         Column(
             Modifier
                 .align(Alignment.BottomCenter)
+                .offset(y = offsetY.value.dp)
                 .fillMaxWidth()
                 .widthIn(max = 430.dp)
                 .heightIn(max = 760.dp)
@@ -191,7 +207,25 @@ private fun DetailSheet(onClose: () -> Unit, content: @Composable () -> Unit) {
                 .navigationBarsPadding(),
         ) {
             Box(
-                Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 6.dp),
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = 10.dp, bottom = 6.dp)
+                    .draggable(
+                        orientation = Orientation.Vertical,
+                        state = dragState,
+                        onDragStopped = {
+                            if (offsetY.value > 120f) {
+                                onClose()
+                            } else {
+                                scope.launch { offsetY.animateTo(0f) }
+                            }
+                        },
+                    )
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {},
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 Box(

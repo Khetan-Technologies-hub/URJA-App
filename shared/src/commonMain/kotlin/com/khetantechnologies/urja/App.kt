@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -82,13 +83,23 @@ fun App() {
     var predictMatch by remember { mutableStateOf<String?>(null) }
     var venueCheckIn by remember { mutableStateOf<String?>(null) }
 
+    val screenKey = when {
+        !ready -> "boot"
+        matchDetail != null -> "match"
+        liveStream != null -> "live"
+        predictMatch != null -> "predict"
+        venueCheckIn != null -> "checkin"
+        eraDetail != null -> "era"
+        else -> "main"
+    }
+
     LaunchedEffect(store) {
         store.loadInitialData()
         if (!store.isSignedIn) store.signInWithDemoAccount()
         ready = true
     }
 
-    SystemBackHandler(enabled = modal != null || tab != FestTab.HOME) {
+    SystemBackHandler(enabled = modal != null || tab != FestTab.HOME || sportDetail != null || legendDetail != null || venueDetail != null || matchDetail != null || eraDetail != null || liveStream != null || predictMatch != null || venueCheckIn != null) {
         if (modal != null) modal = null else if (eraDetail != null) eraDetail = null else if (matchDetail != null) matchDetail = null else if (sportDetail != null) sportDetail = null else if (legendDetail != null) legendDetail = null else if (venueDetail != null) venueDetail = null else if (liveStream != null) liveStream = null else if (predictMatch != null) predictMatch = null else if (venueCheckIn != null) venueCheckIn = null else tab = FestTab.HOME
     }
 
@@ -100,84 +111,90 @@ fun App() {
                     .fillMaxHeight()
                     .statusBarsPadding(),
             ) {
-                if (!ready) {
-                    BootPlate()
-                } else if (matchDetail != null) {
-                    MatchDetailScreen(
-                        matchId = matchDetail!!,
-                        store = store,
-                        onBack = { matchDetail = null },
-                        onPredict = { matchDetail = null },
-                    )
-                } else if (liveStream != null) {
-                    LiveStreamScreen(
-                        matchId = liveStream!!,
-                        store = store,
-                        onBack = { liveStream = null },
-                    )
-                } else if (predictMatch != null) {
-                    PredictMatchScreen(
-                        matchId = predictMatch!!,
-                        store = store,
-                        onBack = { predictMatch = null },
-                    )
-                } else if (venueCheckIn != null) {
-                    VenueCheckInScreen(
-                        matchId = venueCheckIn!!,
-                        store = store,
-                        onBack = { venueCheckIn = null },
-                    )
-                } else if (eraDetail != null) {
-                    EraDetailScreen(
-                        era = eraDetail!!,
-                        store = store,
-                        onBack = { eraDetail = null },
-                        onEnterEra = { eraDetail = null },
-                        onSportOpen = { sportDetail = it },
-                        onLegendOpen = { legendDetail = it },
-                        onVenueOpen = { venueDetail = it },
-                        onPredictOpen = { predictMatch = it; eraDetail = null },
-                        onVenueCheckInOpen = { venueCheckIn = it; eraDetail = null },
-                    )
-                } else {
-                    UrjaHeader(
-                        era = store.activeEra,
-                        coins = store.pointsBalance,
-                        unread = true,
-                        onCoins = { tab = FestTab.REWARDS },
-                        onBell = { modal = FestModal.NOTIFICATIONS },
-                    )
-                    AnimatedContent(
-                        targetState = tab,
-                        // Screens move in the direction of the tab change; the travel is small
-                        // (a twelfth of the width) so the paper slides rather than flies.
-                        transitionSpec = {
-                            val forward = targetState.ordinal > initialState.ordinal
-                            val direction = if (forward) 1 else -1
-                            (
-                                slideInHorizontally(
-                                    animationSpec = tween(Motion.state, easing = Motion.standard),
-                                ) { width -> direction * width / 12 } +
-                                    fadeIn(tween(Motion.state))
-                                ) togetherWith (
-                                slideOutHorizontally(
-                                    animationSpec = tween(Motion.exit, easing = Motion.leaving),
-                                ) { width -> -direction * width / 12 } +
-                                    fadeOut(tween(Motion.exit))
-                                )
-                        },
-                        label = "fest-tab",
-                        modifier = Modifier.weight(1f),
-                    ) { current ->
-                        when (current) {
-                            FestTab.HOME -> HomeScreen(store, onTab = { tab = it }, onModal = { modal = it }, onEraOpen = { eraDetail = it }, onMatchOpen = { matchDetail = it })
-                            FestTab.SCHEDULE -> ScheduleScreen(store, onModal = { modal = it }, onMatchOpen = { matchDetail = it }, onVenueOpen = { venueDetail = it })
-                            FestTab.LIVE -> LiveScreen(store, onModal = { modal = it }, onMatchOpen = { matchDetail = it }, onLiveStreamOpen = { liveStream = it })
-                            FestTab.REWARDS -> RewardsScreen(store, onModal = { modal = it }, onPredictOpen = { predictMatch = it }, onVenueCheckInOpen = { venueCheckIn = it })
-                            FestTab.PROFILE -> ProfileScreen(store, onModal = { modal = it })
+                AnimatedContent(
+                    targetState = screenKey,
+                    transitionSpec = {
+                        (fadeIn(tween(Motion.state, easing = Motion.standard)) +
+                            slideInHorizontally(tween(Motion.state, easing = Motion.standard)) { it / 8 }) togetherWith
+                            (fadeOut(tween(Motion.exit, easing = Motion.leaving)) +
+                                slideOutHorizontally(tween(Motion.exit, easing = Motion.leaving)) { -it / 8 })
+                    },
+                    label = "screen",
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                ) { key ->
+                    when (key) {
+                        "boot" -> BootPlate()
+                        "match" -> MatchDetailScreen(
+                            matchId = matchDetail!!,
+                            store = store,
+                            onBack = { matchDetail = null },
+                            onPredict = { matchDetail = null },
+                        )
+                        "live" -> LiveStreamScreen(
+                            matchId = liveStream!!,
+                            store = store,
+                            onBack = { liveStream = null },
+                        )
+                        "predict" -> PredictMatchScreen(
+                            matchId = predictMatch!!,
+                            store = store,
+                            onBack = { predictMatch = null },
+                        )
+                        "checkin" -> VenueCheckInScreen(
+                            matchId = venueCheckIn!!,
+                            store = store,
+                            onBack = { venueCheckIn = null },
+                        )
+                        "era" -> EraDetailScreen(
+                            era = eraDetail!!,
+                            store = store,
+                            onBack = { eraDetail = null },
+                            onEnterEra = { eraDetail = null },
+                            onSportOpen = { sportDetail = it },
+                            onLegendOpen = { legendDetail = it },
+                            onVenueOpen = { venueDetail = it },
+                            onPredictOpen = { predictMatch = it; eraDetail = null },
+                            onVenueCheckInOpen = { venueCheckIn = it; eraDetail = null },
+                        )
+                        else -> Column(Modifier.fillMaxSize()) {
+                            UrjaHeader(
+                                era = store.activeEra,
+                                coins = store.pointsBalance,
+                                unread = true,
+                                onCoins = { tab = FestTab.REWARDS },
+                                onBell = { modal = FestModal.NOTIFICATIONS },
+                            )
+                            AnimatedContent(
+                                targetState = tab,
+                                transitionSpec = {
+                                    val forward = targetState.ordinal > initialState.ordinal
+                                    val direction = if (forward) 1 else -1
+                                    (
+                                        slideInHorizontally(
+                                            animationSpec = tween(Motion.state, easing = Motion.standard),
+                                        ) { width -> direction * width / 12 } +
+                                            fadeIn(tween(Motion.state))
+                                        ) togetherWith (
+                                        slideOutHorizontally(
+                                            animationSpec = tween(Motion.exit, easing = Motion.leaving),
+                                        ) { width -> -direction * width / 12 } +
+                                            fadeOut(tween(Motion.exit))
+                                        )
+                                },
+                                label = "fest-tab",
+                                modifier = Modifier.weight(1f),
+                            ) { current ->
+                                when (current) {
+                                    FestTab.HOME -> HomeScreen(store, onTab = { tab = it }, onModal = { modal = it }, onEraOpen = { eraDetail = it }, onMatchOpen = { matchDetail = it })
+                                    FestTab.SCHEDULE -> ScheduleScreen(store, onModal = { modal = it }, onMatchOpen = { matchDetail = it }, onVenueOpen = { venueDetail = it })
+                                    FestTab.LIVE -> LiveScreen(store, onModal = { modal = it }, onMatchOpen = { matchDetail = it }, onLiveStreamOpen = { liveStream = it })
+                                    FestTab.REWARDS -> RewardsScreen(store, onModal = { modal = it }, onPredictOpen = { predictMatch = it }, onVenueCheckInOpen = { venueCheckIn = it })
+                                    FestTab.PROFILE -> ProfileScreen(store, onModal = { modal = it })
+                                }
+                            }
+                            UrjaNavBar(selected = tab, onSelect = { tab = it })
                         }
                     }
-                    UrjaNavBar(selected = tab, onSelect = { tab = it })
                 }
             }
             // Hold the sheet that is leaving so it can finish its exit, but never compose a
