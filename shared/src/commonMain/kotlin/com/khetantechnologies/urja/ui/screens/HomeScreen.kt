@@ -62,6 +62,7 @@ import com.khetantechnologies.urja.ui.theme.Radius
 import com.khetantechnologies.urja.ui.theme.Space
 import com.khetantechnologies.urja.ui.theme.EraStyle
 import com.khetantechnologies.urja.ui.theme.accentFor
+import com.khetantechnologies.urja.ui.theme.eraBadge
 import com.khetantechnologies.urja.ui.theme.eraStyle
 import com.khetantechnologies.urja.ui.theme.eraSummary
 import com.khetantechnologies.urja.ui.theme.eraTitle
@@ -89,7 +90,8 @@ fun HomeScreen(
     val liveMatches = store.matches.filter { it.status == MatchStatus.LIVE }
     val predictionMatch = store.matches.firstOrNull { it.id == "m_foot_up" }
         ?: store.matches.firstOrNull { it.status == MatchStatus.UPCOMING }
-    val hero = FestShowcase.hero
+    val hero = eraHero(activeEra)
+    val accent = accentFor(activeEra)
 
     Column(
         Modifier
@@ -103,6 +105,26 @@ fun HomeScreen(
             Text("Arena Hub", style = type.h1, color = Paper.ink)
             Spacer(Modifier.weight(1f))
             Text(FestShowcase.edition, style = type.eyebrow, color = Paper.goldInk)
+        }
+        Spacer(Modifier.height(Space.xs))
+        // Era banner: makes it obvious which chapter the hub is currently scoped to.
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(Radius.control))
+                .background(accent.fill.copy(alpha = 0.12f))
+                .border(1.dp, accent.ink.copy(alpha = 0.4f), RoundedCornerShape(Radius.control))
+                .padding(horizontal = Space.sm, vertical = Space.xs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(eraBadge(activeEra), style = type.monoCode, color = accent.ink)
+            Spacer(Modifier.width(Space.xs))
+            Text(
+                eraTitle(activeEra) + " era — " + eraSummary(activeEra),
+                style = type.meta,
+                color = Paper.ink,
+                maxLines = 1,
+            )
         }
         Spacer(Modifier.height(Space.sm))
 
@@ -223,6 +245,46 @@ fun HomeScreen(
         }
         Spacer(Modifier.height(Space.lg))
     }
+}
+
+/** Era-scoped hero so the hub visibly shifts when you enter a chapter. */
+private fun eraHero(era: UrjaEra): FestShowcase.HeroCard = when (era) {
+    UrjaEra.AADI -> FestShowcase.HeroCard(
+        era = UrjaEra.AADI,
+        title = "Opening Ceremony:\nThe Torch of Aadi",
+        venue = "Main Athletics Track",
+        kickoff = "Nov 26, 06:00 PM",
+        primary = "Claim Free Ticket",
+        trailing = "+150 🪙 Check-In",
+        live = false,
+    )
+    UrjaEra.VIRASAT -> FestShowcase.HeroCard(
+        era = UrjaEra.VIRASAT,
+        title = "Kabaddi Nationals:\nLegacy on the Mat",
+        venue = "Main Cricket Oval",
+        kickoff = "Nov 27, 05:00 PM",
+        primary = "Claim Free Ticket",
+        trailing = "+200 🪙 Check-In",
+        live = false,
+    )
+    UrjaEra.UDAAN -> FestShowcase.HeroCard(
+        era = UrjaEra.UDAAN,
+        title = "Live Tonight:\nUDAAN Kickoff",
+        venue = "Indoor Complex",
+        kickoff = "Nov 28, 07:00 PM",
+        primary = "Watch Live",
+        trailing = "+100 🪙 Check-In",
+        live = true,
+    )
+    UrjaEra.VIJAY -> FestShowcase.HeroCard(
+        era = UrjaEra.VIJAY,
+        title = "Finals:\nVijay Showdown",
+        venue = "Main Stadium",
+        kickoff = "Nov 30, 06:30 PM",
+        primary = "Predict & Win",
+        trailing = "+300 🪙 Check-In",
+        live = false,
+    )
 }
 
 /**
