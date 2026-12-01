@@ -66,11 +66,12 @@ object FestShowcase {
         val statusLabel: String,
         val active: Boolean,
         val matchId: String,
+        val era: UrjaEra = UrjaEra.VIRASAT,
     )
 
     val ticketStubs = listOf(
-        TicketStub("#URJ-4092", "Cricket Semis", "Zone B • Main Stadium", "Active • Ready for Check-In", true, "m_cric_live"),
-        TicketStub("#URJ-3814", "Basketball Finals", "Court A • Indoor Complex", "Verified +150 🪙", false, "m_bball_up"),
+        TicketStub("#URJ-4092", "Cricket Semis", "Zone B • Main Stadium", "Active • Ready for Check-In", true, "m_cric_live", UrjaEra.VIRASAT),
+        TicketStub("#URJ-3814", "Basketball Finals", "Court A • Indoor Complex", "Verified +150 🪙", false, "m_bball_up", UrjaEra.UDAAN),
     )
 
     data class NotificationItem(
@@ -146,7 +147,7 @@ object FestShowcase {
         era = UrjaEra.AADI,
         title = "Opening Ceremony:\nThe Torch of Aadi",
         venue = "Main Athletics Track",
-        kickoff = "Nov 26, 06:00 PM",
+        kickoff = "Feb 18, 06:00 PM",
         primary = "Claim Free Ticket",
         trailing = "+150 🪙 Check-In",
         live = false,

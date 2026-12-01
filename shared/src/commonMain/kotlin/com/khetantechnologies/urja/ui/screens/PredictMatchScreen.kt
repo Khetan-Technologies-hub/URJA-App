@@ -1,0 +1,124 @@
+package com.khetantechnologies.urja.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.khetantechnologies.urja.model.FestMatch
+import com.khetantechnologies.urja.state.UrjaAppStore
+import com.khetantechnologies.urja.ui.components.PageMargin
+import com.khetantechnologies.urja.ui.components.PickOption
+import com.khetantechnologies.urja.ui.components.Scoreboard
+import com.khetantechnologies.urja.ui.components.SectionGap
+import com.khetantechnologies.urja.ui.theme.LocalPaperType
+import com.khetantechnologies.urja.ui.theme.Paper
+import com.khetantechnologies.urja.ui.theme.Radius
+import com.khetantechnologies.urja.ui.theme.Space
+import com.khetantechnologies.urja.ui.content.FestShowcase
+
+@Composable
+fun PredictMatchScreen(
+    matchId: String,
+    store: UrjaAppStore,
+    onBack: () -> Unit,
+) {
+    val type = LocalPaperType.current
+    val match = store.matches.firstOrNull { it.id == matchId }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(Paper.page)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = PageMargin)
+            .navigationBarsPadding(),
+    ) {
+        Spacer(Modifier.height(Space.sm))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(36.dp).clip(RoundedCornerShape(Radius.control)).clickable(onClick = onBack),
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = Paper.ink) }
+            Spacer(Modifier.width(Space.sm))
+            Text("PREDICT MATCH", style = type.eyebrow, color = Paper.goldInk)
+        }
+        Spacer(Modifier.height(Space.lg))
+
+        if (match == null) {
+            Text("Match not found.", style = type.meta, color = Paper.mutedInk)
+            return
+        }
+
+        val saved = store.predictions[match.id]
+        var pick by remember(match.id) { mutableStateOf(saved?.pickedWinner) }
+        val homePick = FestShowcase.HOME_PICK_PERCENT
+        val awayPick = FestShowcase.AWAY_PICK_PERCENT
+
+        Scoreboard {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("${match.teamA} vs ${match.teamB}", style = type.title, color = Paper.page)
+            }
+            Spacer(Modifier.height(Space.sm))
+            Text("Predict Winner", style = type.h2, color = Paper.page)
+            Spacer(Modifier.height(Space.sm))
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+                PickOption(
+                    label = "${match.teamA} ($homePick%)",
+                    selected = pick == match.teamA,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    pick = match.teamA
+                    store.savePrediction(match.id, match.teamA, emptyMap())
+                }
+                PickOption(
+                    label = "${match.teamB.substringBefore(" ")} ($awayPick%)",
+                    selected = pick == match.teamB,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    pick = match.teamB
+                    store.savePrediction(match.id, match.teamB, emptyMap())
+                }
+            }
+            Spacer(Modifier.height(Space.sm))
+            Text(
+                if (pick == null) "Tap a side to lock your prediction"
+                else "Locked: $pick • ${saved?.savedAtLabel ?: "Saved"}",
+                style = type.meta,
+                color = Paper.muted,
+            )
+        }
+
+        Spacer(Modifier.height(SectionGap))
+        Text("Bonus questions award extra points. Available on match day.", style = type.meta, color = Paper.mutedInk)
+
+        Spacer(Modifier.height(Space.lg))
+    }
+}

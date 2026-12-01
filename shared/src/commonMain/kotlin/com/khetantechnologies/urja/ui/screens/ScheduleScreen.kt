@@ -55,7 +55,7 @@ import com.khetantechnologies.urja.ui.theme.accentFor
  * chronological timeline.
  */
 @Composable
-fun ScheduleScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit) {
+fun ScheduleScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onMatchOpen: (String) -> Unit = {}, onVenueOpen: (String) -> Unit = {}) {
     val type = LocalPaperType.current
     var day by remember { mutableStateOf(2) }
     var sport by remember { mutableStateOf("All Sports") }
@@ -115,12 +115,13 @@ fun ScheduleScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit) {
                     match = match,
                     last = index == visible.lastIndex,
                     onGetTicket = { onModal(FestModal.TICKET_STUB) },
+                    onMatchOpen = { onMatchOpen(match.id) },
                 )
                 Spacer(Modifier.height(Space.sm))
             }
         } else {
             store.venues.forEach { venue ->
-                PaperCard {
+                PaperCard(onClick = { onVenueOpen(venue.id) }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             Icons.Outlined.LocationOn,
@@ -216,7 +217,7 @@ private fun DayTile(dayLabel: String, dateLabel: String, selected: Boolean, modi
 }
 
 @Composable
-private fun TimelineRow(match: FestMatch, last: Boolean, onGetTicket: () -> Unit) {
+private fun TimelineRow(match: FestMatch, last: Boolean, onGetTicket: () -> Unit, onMatchOpen: () -> Unit = {}) {
     val type = LocalPaperType.current
     val availed = FestShowcase.ticketStubs.any { it.matchId == match.id }
     val accent = accentFor(FestShowcase.eraForDay(match.dayNumber))
@@ -243,7 +244,7 @@ private fun TimelineRow(match: FestMatch, last: Boolean, onGetTicket: () -> Unit
             )
         }
 
-        PaperCard(Modifier.weight(1f), padding = Space.sm) {
+        PaperCard(Modifier.weight(1f), padding = Space.sm, onClick = onMatchOpen) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Pill(match.sport.uppercase(), accent.fill, accent.onFill)
                 Spacer(Modifier.weight(1f))

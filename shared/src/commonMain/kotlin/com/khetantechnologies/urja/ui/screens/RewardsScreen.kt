@@ -63,7 +63,7 @@ import urjaapp.shared.generated.resources.merch_sipper
  * insufficient-balance row.
  */
 @Composable
-fun RewardsScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit) {
+fun RewardsScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onPredictOpen: (String) -> Unit = {}, onVenueCheckInOpen: (String) -> Unit = {}) {
     val type = LocalPaperType.current
     val coins = store.pointsBalance
     val remaining = (FestShowcase.NEXT_RANK_POINTS - coins).coerceAtLeast(0)
@@ -89,14 +89,14 @@ fun RewardsScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit) {
                 )
                 Spacer(Modifier.width(Space.sm))
                 Column(Modifier.weight(1f)) {
-                    Text(FestShowcase.RANK_TIER_LABEL, style = type.eyebrow, color = Paper.gold)
+                    Text(FestShowcase.RANK_TIER_LABEL, style = type.eyebrow, color = Paper.page)
                     Spacer(Modifier.height(2.dp))
                     Text(formatPoints(coins), style = type.monoBig, color = Paper.page)
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text("URJA COINS", style = type.eyebrow, color = Paper.muted)
                     Spacer(Modifier.height(2.dp))
-                    Text("$remaining TO ALPHA", style = type.monoCode, color = Paper.gold)
+                    Text("$remaining TO ALPHA", style = type.monoCode, color = Paper.page)
                 }
             }
             Spacer(Modifier.height(Space.md))
@@ -122,7 +122,7 @@ fun RewardsScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit) {
                 )
                 PrimaryButton(
                     text = "Check-In",
-                    onClick = { onModal(FestModal.OFFLINE_VERIFICATION) },
+                    onClick = { onVenueCheckInOpen(store.matches.firstOrNull { it.status == com.khetantechnologies.urja.model.MatchStatus.UPCOMING }?.id ?: "m_cric_live") },
                     modifier = Modifier.weight(1f),
                     icon = Icons.Outlined.PhotoCamera,
                     dark = true,
@@ -130,6 +130,21 @@ fun RewardsScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit) {
             }
         }
 
+        Spacer(Modifier.height(SectionGap))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+            PrimaryButton(
+                text = "Predict Winner",
+                onClick = { onPredictOpen(store.matches.firstOrNull { it.status == com.khetantechnologies.urja.model.MatchStatus.UPCOMING }?.id ?: "m_bball_up") },
+                modifier = Modifier.weight(1f),
+                dark = true,
+            )
+            PrimaryButton(
+                text = "Check-In",
+                onClick = { onVenueCheckInOpen(store.matches.firstOrNull { it.status == com.khetantechnologies.urja.model.MatchStatus.UPCOMING }?.id ?: "m_cric_live") },
+                modifier = Modifier.weight(1f),
+                dark = true,
+            )
+        }
         Spacer(Modifier.height(SectionGap))
         SectionTitle("Ways to Earn")
         Spacer(Modifier.height(Space.sm))

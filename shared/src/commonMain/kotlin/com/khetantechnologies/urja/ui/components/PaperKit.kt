@@ -103,20 +103,21 @@ fun UrjaHeader(
         ) {
             Image(painter = painterResource(Res.drawable.urja_logo_2027), contentDescription = "URJA Logo")
             Spacer(Modifier.width(8.dp))
-            // The era chip is parchment inside the header, not an accent plate.
+            // The era chip reads the active era's accent so the header itself shifts traditional -> modern.
+            val chipAccent = accentFor(era)
             Box(
                 modifier = Modifier
                     .height(24.dp)
                     .clip(RoundedCornerShape(9999.dp))
                     .background(Paper.card)
-                    .border(1.dp, Paper.goldInk, RoundedCornerShape(9999.dp))
+                    .border(1.dp, chipAccent.ink, RoundedCornerShape(9999.dp))
                     .padding(horizontal = 9.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = eraChip(era),
                     style = type.label,
-                    color = Paper.goldInk,
+                    color = chipAccent.ink,
                 )
             }
             Spacer(Modifier.weight(1f))
