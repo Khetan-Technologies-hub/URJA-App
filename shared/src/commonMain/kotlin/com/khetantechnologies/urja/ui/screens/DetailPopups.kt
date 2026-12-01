@@ -49,6 +49,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -179,11 +181,9 @@ private fun DetailSheet(onClose: () -> Unit, content: @Composable () -> Unit) {
     val scope = rememberCoroutineScope()
     // Live offset during drag (mutable so it recomposes immediately).
     val dragOffset = remember { mutableStateOf(0f) }
-    // Draggable state accumulates delta into dragOffset.
-    val dragState = rememberDraggableState { delta ->
-        val next = kotlin.math.max(dragOffset.value + delta, 0f)
-        dragOffset.value = next
-    }
+    // Track if we're currently dragging
+    val isDragging = remember { mutableStateOf(false) }
+
     Box(Modifier.fillMaxSize()) {
         Box(
             Modifier
@@ -207,30 +207,43 @@ private fun DetailSheet(onClose: () -> Unit, content: @Composable () -> Unit) {
                 .border(1.dp, Paper.goldInk, RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet))
                 .navigationBarsPadding(),
         ) {
+            // Draggable handle area
             Box(
                 Modifier
                     .fillMaxWidth()
                     .padding(top = 10.dp, bottom = 6.dp)
-                    .draggable(
-                        orientation = Orientation.Vertical,
-                        state = dragState,
-                        onDragStopped = { _ ->
-                            if (dragOffset.value > 120f) {
-                                onClose()
-                            } else {
+                    .pointerInput(Unit) {
+                        detectVerticalDragGestures(
+                            onDragStart = { _ ->
+                                isDragging.value = true
+                            },
+                            onVerticalDrag = { change, dragAmount ->
+                                change.consume()
+                                val next = kotlin.math.max(dragOffset.value + dragAmount, 0f)
+                                dragOffset.value = next
+                            },
+                            onDragEnd = {
+                                isDragging.value = false
+                                if (dragOffset.value > 120f) {
+                                    onClose()
+                                } else {
+                                    scope.launch {
+                                        val start = dragOffset.value
+                                        val anim = Animatable(start)
+                                        anim.animateTo(0f) { dragOffset.value = value }
+                                    }
+                                }
+                            },
+                            onDragCancel = {
+                                isDragging.value = false
                                 scope.launch {
                                     val start = dragOffset.value
                                     val anim = Animatable(start)
                                     anim.animateTo(0f) { dragOffset.value = value }
                                 }
-                            }
-                        },
-                    )
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {},
-                    ),
+                            },
+                        )
+                    },
                 contentAlignment = Alignment.Center,
             ) {
                 Box(
