@@ -128,21 +128,30 @@ object FestShowcase {
     const val HYPE_PERCENT = 78
     const val STREAM_VIEWERS = "1.2K"
 
-    /** Editorial hero cards on Arena Hub. */
+    /**
+     * Editorial hero card on Arena Hub. Venue and kickoff are separate fields: the card sets the
+     * venue as the eyebrow and the kickoff in tabular mono, so neither has to be sliced back out
+     * of a joined string.
+     */
     data class HeroCard(
         val era: UrjaEra,
         val title: String,
-        val meta: String,
+        val venue: String,
+        val kickoff: String,
         val primary: String,
         val trailing: String,
         val live: Boolean,
-    )
+    ) {
+        /** The joined form, for any surface that still wants one line. */
+        val meta: String get() = "$venue • $kickoff"
+    }
 
     val heroes = listOf(
         HeroCard(
             era = UrjaEra.AADI,
             title = "Opening Ceremony:\nThe Torch of Aadi",
-            meta = "Main Athletics Track • Nov 26, 06:00 PM",
+            venue = "Main Athletics Track",
+            kickoff = "Nov 26, 06:00 PM",
             primary = "Claim Free Ticket",
             trailing = "+150 🪙 Check-In",
             live = false,
@@ -150,7 +159,8 @@ object FestShowcase {
         HeroCard(
             era = UrjaEra.VIRASAT,
             title = "Inter-Varsity\nBasketball Finals",
-            meta = "Indoor Sports Complex • Live Q3",
+            venue = "Indoor Sports Complex",
+            kickoff = "Live Q3",
             primary = "Watch Live",
             trailing = "64 - 59",
             live = true,

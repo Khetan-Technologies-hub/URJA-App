@@ -257,11 +257,11 @@ private fun MatchdayCard(hero: FestShowcase.HeroCard, onPrimary: () -> Unit) {
             }
         }
         Column(Modifier.padding(Space.card)) {
-            Text("MATCHDAY • ${hero.meta.substringBefore(" • ").uppercase()}", style = type.eyebrow, color = Paper.gold)
+            Text("MATCHDAY • ${hero.venue.uppercase()}", style = type.eyebrow, color = Paper.gold)
             Spacer(Modifier.height(6.dp))
             Text(hero.title, style = type.h2, color = Paper.page)
             Spacer(Modifier.height(6.dp))
-            Text(hero.meta.substringAfter(" • "), style = type.monoValue.copy(fontSize = 12.sp), color = Paper.muted)
+            Text(hero.kickoff.uppercase(), style = type.monoValue.copy(fontSize = 12.sp), color = Paper.muted)
             Spacer(Modifier.height(Space.sm))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 PrimaryButton(hero.primary, onPrimary, dark = true)
