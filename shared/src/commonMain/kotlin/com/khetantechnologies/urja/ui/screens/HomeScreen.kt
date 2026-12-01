@@ -82,6 +82,7 @@ fun HomeScreen(
     store: UrjaAppStore,
     onTab: (FestTab) -> Unit,
     onModal: (FestModal) -> Unit,
+    onEraOpen: (UrjaEra) -> Unit = { store.selectEra(it) },
 ) {
     val type = LocalPaperType.current
     val activeEra = LocalEra.current
@@ -123,7 +124,7 @@ fun HomeScreen(
                 ChapterRailItem(
                     era = era,
                     active = era == activeEra,
-                    onClick = { store.selectEra(era) },
+                    onClick = { store.selectEra(era); onEraOpen(era) },
                 )
             }
         }

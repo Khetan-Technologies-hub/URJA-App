@@ -38,6 +38,8 @@ import com.khetantechnologies.urja.ui.components.PageMargin
 import com.khetantechnologies.urja.ui.components.UrjaHeader
 import com.khetantechnologies.urja.ui.components.UrjaNavBar
 import com.khetantechnologies.urja.ui.screens.FestModalSheet
+import com.khetantechnologies.urja.model.UrjaEra
+import com.khetantechnologies.urja.ui.screens.EraDetailScreen
 import com.khetantechnologies.urja.ui.screens.HomeScreen
 import com.khetantechnologies.urja.ui.screens.LiveScreen
 import com.khetantechnologies.urja.ui.screens.ProfileScreen
@@ -60,6 +62,7 @@ fun App() {
     var ready by remember { mutableStateOf(false) }
     var tab by remember { mutableStateOf(FestTab.HOME) }
     var modal by remember { mutableStateOf<FestModal?>(null) }
+    var eraDetail by remember { mutableStateOf<UrjaEra?>(null) }
 
     LaunchedEffect(store) {
         store.loadInitialData()
@@ -81,6 +84,13 @@ fun App() {
             ) {
                 if (!ready) {
                     BootPlate()
+                } else if (eraDetail != null) {
+                    EraDetailScreen(
+                        era = eraDetail!!,
+                        store = store,
+                        onBack = { eraDetail = null },
+                        onEnterEra = { eraDetail = null },
+                    )
                 } else {
                     UrjaHeader(
                         era = store.activeEra,
@@ -112,7 +122,7 @@ fun App() {
                         modifier = Modifier.weight(1f),
                     ) { current ->
                         when (current) {
-                            FestTab.HOME -> HomeScreen(store, onTab = { tab = it }, onModal = { modal = it })
+                            FestTab.HOME -> HomeScreen(store, onTab = { tab = it }, onModal = { modal = it }, onEraOpen = { eraDetail = it })
                             FestTab.SCHEDULE -> ScheduleScreen(store, onModal = { modal = it })
                             FestTab.LIVE -> LiveScreen(store, onModal = { modal = it })
                             FestTab.REWARDS -> RewardsScreen(store, onModal = { modal = it })
