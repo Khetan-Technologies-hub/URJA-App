@@ -35,6 +35,7 @@ import com.khetantechnologies.urja.model.UrjaEra
 import com.khetantechnologies.urja.state.UrjaAppStore
 import com.khetantechnologies.urja.ui.components.PageMargin
 import com.khetantechnologies.urja.ui.components.Pill
+import com.khetantechnologies.urja.ui.components.PrimaryButton
 import com.khetantechnologies.urja.ui.theme.Space
 import com.khetantechnologies.urja.ui.theme.EraStyle
 import com.khetantechnologies.urja.ui.theme.LocalPaperType
@@ -58,6 +59,8 @@ fun EraDetailScreen(
     onSportOpen: (String) -> Unit = {},
     onLegendOpen: (String) -> Unit = {},
     onVenueOpen: (String) -> Unit = {},
+    onPredictOpen: (String) -> Unit = {},
+    onVenueCheckInOpen: (String) -> Unit = {},
 ) {
     val type = LocalPaperType.current
     val accent = accentFor(era)
@@ -125,7 +128,7 @@ fun EraDetailScreen(
             UrjaEra.AADI -> AadiContent(store, accent, traditional, onSportOpen)
             UrjaEra.VIRASAT -> VirasatContent(store, accent, traditional, onSportOpen)
             UrjaEra.UDAAN -> UdaanContent(store, accent, onVenueOpen)
-            UrjaEra.VIJAY -> VijayContent(store, accent)
+            UrjaEra.VIJAY -> VijayContent(store, accent, onPredictOpen, onVenueCheckInOpen)
         }
 
         Spacer(Modifier.height(Space.lg))
@@ -204,7 +207,7 @@ private fun UdaanContent(store: UrjaAppStore, accent: com.khetantechnologies.urj
 }
 
 @Composable
-private fun VijayContent(store: UrjaAppStore, accent: com.khetantechnologies.urja.ui.theme.EraAccent) {
+private fun VijayContent(store: UrjaAppStore, accent: com.khetantechnologies.urja.ui.theme.EraAccent, onPredictOpen: (String) -> Unit = {}, onVenueCheckInOpen: (String) -> Unit = {}) {
     val type = LocalPaperType.current
     SectionHeader("Future champions", "Next-gen athletes", accent)
     store.futureChampions.forEach { c ->
@@ -221,6 +224,21 @@ private fun VijayContent(store: UrjaAppStore, accent: com.khetantechnologies.urj
         style = type.bodyText,
         color = Paper.ink,
     )
+    Spacer(Modifier.height(Space.sm))
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+        PrimaryButton(
+            text = "Predict & Win",
+            onClick = { onPredictOpen(store.matches.firstOrNull { it.status == com.khetantechnologies.urja.model.MatchStatus.UPCOMING }?.id ?: "m_bball_up") },
+            modifier = Modifier.weight(1f),
+            dark = true,
+        )
+        PrimaryButton(
+            text = "Check-In",
+            onClick = { onVenueCheckInOpen(store.matches.firstOrNull { it.status == com.khetantechnologies.urja.model.MatchStatus.UPCOMING }?.id ?: "m_cric_live") },
+            modifier = Modifier.weight(1f),
+            dark = true,
+        )
+    }
 }
 
 @Composable

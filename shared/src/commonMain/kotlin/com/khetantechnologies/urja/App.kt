@@ -108,6 +108,8 @@ fun App() {
                         onSportOpen = { sportDetail = it },
                         onLegendOpen = { legendDetail = it },
                         onVenueOpen = { venueDetail = it },
+                        onPredictOpen = { predictMatch = it },
+                        onVenueCheckInOpen = { venueCheckIn = it },
                     )
                 } else if (matchDetail != null) {
                     MatchDetailScreen(
@@ -186,7 +188,7 @@ fun App() {
                             FestTab.HOME -> HomeScreen(store, onTab = { tab = it }, onModal = { modal = it }, onEraOpen = { eraDetail = it }, onMatchOpen = { matchDetail = it })
                             FestTab.SCHEDULE -> ScheduleScreen(store, onModal = { modal = it }, onMatchOpen = { matchDetail = it }, onVenueOpen = { venueDetail = it })
                             FestTab.LIVE -> LiveScreen(store, onModal = { modal = it }, onMatchOpen = { matchDetail = it }, onLiveStreamOpen = { liveStream = it })
-                            FestTab.REWARDS -> RewardsScreen(store, onModal = { modal = it })
+                            FestTab.REWARDS -> RewardsScreen(store, onModal = { modal = it }, onPredictOpen = { predictMatch = it }, onVenueCheckInOpen = { venueCheckIn = it })
                             FestTab.PROFILE -> ProfileScreen(store, onModal = { modal = it })
                         }
                     }

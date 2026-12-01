@@ -63,7 +63,7 @@ import urjaapp.shared.generated.resources.merch_sipper
  * insufficient-balance row.
  */
 @Composable
-fun RewardsScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit) {
+fun RewardsScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onPredictOpen: (String) -> Unit = {}, onVenueCheckInOpen: (String) -> Unit = {}) {
     val type = LocalPaperType.current
     val coins = store.pointsBalance
     val remaining = (FestShowcase.NEXT_RANK_POINTS - coins).coerceAtLeast(0)
@@ -122,7 +122,7 @@ fun RewardsScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit) {
                 )
                 PrimaryButton(
                     text = "Check-In",
-                    onClick = { onModal(FestModal.OFFLINE_VERIFICATION) },
+                    onClick = { onVenueCheckInOpen(store.matches.firstOrNull { it.status == com.khetantechnologies.urja.model.MatchStatus.UPCOMING }?.id ?: "m_cric_live") },
                     modifier = Modifier.weight(1f),
                     icon = Icons.Outlined.PhotoCamera,
                     dark = true,
@@ -130,6 +130,21 @@ fun RewardsScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit) {
             }
         }
 
+        Spacer(Modifier.height(SectionGap))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+            PrimaryButton(
+                text = "Predict Winner",
+                onClick = { onPredictOpen(store.matches.firstOrNull { it.status == com.khetantechnologies.urja.model.MatchStatus.UPCOMING }?.id ?: "m_bball_up") },
+                modifier = Modifier.weight(1f),
+                dark = true,
+            )
+            PrimaryButton(
+                text = "Check-In",
+                onClick = { onVenueCheckInOpen(store.matches.firstOrNull { it.status == com.khetantechnologies.urja.model.MatchStatus.UPCOMING }?.id ?: "m_cric_live") },
+                modifier = Modifier.weight(1f),
+                dark = true,
+            )
+        }
         Spacer(Modifier.height(SectionGap))
         SectionTitle("Ways to Earn")
         Spacer(Modifier.height(Space.sm))
