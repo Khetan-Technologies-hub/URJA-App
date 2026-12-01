@@ -193,7 +193,7 @@ private fun DayTile(dayLabel: String, dateLabel: String, selected: Boolean, modi
             .background(if (selected) Paper.ink else Paper.card)
             .border(
                 1.dp,
-                if (selected) Paper.ink else Paper.gold,
+                if (selected) Paper.ink else Paper.goldInk,
                 RoundedCornerShape(Radius.plate),
             )
             .clickable(onClick = onClick),

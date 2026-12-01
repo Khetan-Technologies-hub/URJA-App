@@ -3,6 +3,7 @@ package com.khetantechnologies.urja.ui.components
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -108,7 +109,7 @@ fun UrjaHeader(
                     .height(24.dp)
                     .clip(RoundedCornerShape(9999.dp))
                     .background(Paper.card)
-                    .border(1.dp, Paper.gold, RoundedCornerShape(9999.dp))
+                    .border(1.dp, Paper.goldInk, RoundedCornerShape(9999.dp))
                     .padding(horizontal = 9.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -121,29 +122,34 @@ fun UrjaHeader(
             Spacer(Modifier.weight(1f))
             CoinsPill(coins = coins, onClick = onCoins)
             Spacer(Modifier.width(8.dp))
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clickable(onClick = onBell),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.Outlined.Notifications, contentDescription = "Notifications", modifier = Modifier.size(24.dp), tint = Paper.goldInk)
+            Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
+                // Clip before clickable so the press ripple stays a circle around the bell
+                // instead of a square filling the header cell.
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(CircleShape)
+                        .clickable(onClick = onBell),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Outlined.Notifications, contentDescription = "Notifications", modifier = Modifier.size(24.dp), tint = Paper.goldInk)
+                }
+                // A plain dot marks unread. No count, so no digits to clip and nothing to
+                // cover on the bell; it sits on the glyph's top-right corner, outside the
+                // clipped tap target.
                 if (unread) {
                     Box(
-                        modifier = Modifier.align(Alignment.TopEnd).offset(x = (-4).dp, y = (3).dp)
-                            .size(16.dp).clip(CircleShape).background(Paper.live),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            "3",
-                            style = type.monoCode.copy(fontSize = 11.sp),
-                            color = Paper.white,
-                        )
-                    }
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .offset(x = (-6).dp, y = (5.5).dp)
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(Paper.live),
+                    )
                 }
             }
         }
-        Hairline(color = Paper.gold)
+        Hairline(color = Paper.goldInk)
     }
 }
 
@@ -155,7 +161,7 @@ private fun CoinsPill(coins: Int, onClick: () -> Unit) {
             .height(26.dp)
             .clip(RoundedCornerShape(9999.dp))
             .background(Paper.card)
-            .border(1.dp, Paper.gold, RoundedCornerShape(9999.dp))
+            .border(1.dp, Paper.goldInk, RoundedCornerShape(9999.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -174,21 +180,36 @@ fun UrjaNavBar(
     val type = LocalPaperType.current
     // The parchment fills the gesture area too, so no page-coloured strip sits under the bar.
     Column(Modifier.fillMaxWidth().background(Paper.nav).navigationBarsPadding()) {
-        Hairline(color = Paper.gold)
+        Hairline(color = Paper.goldInk)
         Row(
             Modifier.fillMaxWidth().height(57.dp).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.Top,
         ) {
             FestTab.entries.forEach { tab ->
                 val active = tab == selected
+                // The tick slides open from the centre instead of snapping between tabs.
+                val tickWidth by animateDpAsState(
+                    targetValue = if (active) 18.dp else 0.dp,
+                    animationSpec = tween(Motion.state, easing = Motion.standard),
+                    label = "nav-tick-width",
+                )
+                val tickAlpha by animateFloatAsState(
+                    targetValue = if (active) 1f else 0f,
+                    animationSpec = tween(Motion.state, easing = Motion.standard),
+                    label = "nav-tick-alpha",
+                )
                 Column(
                     // Full-height tap target; padding rather than a 40dp box so neither the
                     // 22dp icon nor the label gets clipped.
                     modifier = Modifier
                         .weight(1f)
                         .height(57.dp)
+                        // Clip before clickable so the press ripple is a soft rounded capsule
+                        // rather than a full square tab.
+                        .padding(horizontal = 6.dp, vertical = 3.dp)
+                        .clip(RoundedCornerShape(Radius.control))
                         .clickable { onSelect(tab) }
-                        .padding(top = 9.dp),
+                        .padding(top = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
@@ -209,11 +230,13 @@ fun UrjaNavBar(
                         maxLines = 1,
                     )
                     Spacer(Modifier.height(3.dp))
+                    // A rounded gold capsule, not the hard-edged square bar.
                     Box(
                         Modifier
-                            .width(20.dp)
-                            .height(2.dp)
-                            .background(if (active) Paper.ink else Color.Transparent),
+                            .width(tickWidth)
+                            .height(2.5.dp)
+                            .clip(RoundedCornerShape(Radius.pill))
+                            .background(Paper.goldInk.copy(alpha = tickAlpha)),
                     )
                 }
             }
@@ -306,7 +329,7 @@ fun Hairline(color: Color = Paper.border, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun Perforation(color: Color = Paper.gold, modifier: Modifier = Modifier) {
+fun Perforation(color: Color = Paper.goldInk, modifier: Modifier = Modifier) {
     Canvas(modifier.fillMaxWidth().height(1.dp)) {
         drawLine(
             color = color,
@@ -407,7 +430,7 @@ fun CoinChip(coins: Int, onClick: (() -> Unit)? = null) {
         modifier = Modifier
             .clip(RoundedCornerShape(Radius.control))
             .background(Paper.white)
-            .border(1.dp, Paper.gold, RoundedCornerShape(Radius.control))
+            .border(1.dp, Paper.goldInk, RoundedCornerShape(Radius.control))
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .height(28.dp)
             .padding(horizontal = 9.dp),
@@ -430,7 +453,7 @@ fun PaperCard(
     modifier: Modifier = Modifier,
     background: Color = Paper.card,
     padding: Dp = Space.card,
-    borderColor: Color? = Paper.gold,
+    borderColor: Color? = Paper.goldInk,
     selected: Boolean = false,
     live: Boolean = false,
     onClick: (() -> Unit)? = null,
@@ -688,7 +711,7 @@ fun IconBadge(
             .size(size)
             .clip(CircleShape)
             .background(background)
-            .then(if (bordered) Modifier.border(1.dp, Paper.gold, CircleShape) else Modifier),
+            .then(if (bordered) Modifier.border(1.dp, Paper.goldInk, CircleShape) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = null, modifier = Modifier.size(size * 0.48f), tint = tint)
@@ -866,7 +889,8 @@ fun PaperSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Uni
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
-                    modifier = Modifier.size(32.dp).clip(CircleShape).border(1.dp, Paper.gold, CircleShape)
+                    modifier = Modifier.size(32.dp)                        .clip(CircleShape)
+                        .border(1.dp, Paper.goldInk, CircleShape)
                         .clickable(onClick = onDismiss),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -877,7 +901,7 @@ fun PaperSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Uni
                 Spacer(Modifier.weight(1f))
                 Spacer(Modifier.size(32.dp))
             }
-            Hairline(color = Paper.gold)
+            Hairline(color = Paper.goldInk)
             content()
         }
     }
@@ -890,7 +914,7 @@ fun CenteredEmpty(text: String, modifier: Modifier = Modifier) {
         modifier.fillMaxWidth().padding(vertical = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("—", style = type.score, color = Paper.muted)
+        Text("—", style = type.score, color = Paper.mutedInk)
         Spacer(Modifier.height(8.dp))
         Text(text, style = type.meta, color = Paper.mutedInk, textAlign = TextAlign.Center)
     }

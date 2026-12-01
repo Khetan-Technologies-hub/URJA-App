@@ -97,7 +97,7 @@ fun AnimatedVisibilityScope.FestModalSheet(modal: FestModal, store: UrjaAppStore
                 .heightIn(max = 760.dp)
                 .clip(RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet))
                 .background(Paper.page)
-                .border(1.dp, Paper.gold, RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet))
+                .border(1.dp, Paper.goldInk, RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet))
                 // Keeps the sheet's actions clear of the system gesture bar.
                 .navigationBarsPadding(),
         ) {
@@ -187,7 +187,7 @@ private fun CheckInSheet(store: UrjaAppStore, onClose: () -> Unit) {
                         .clip(RoundedCornerShape(Radius.control))
                         .background(if (option == index) Paper.ink else Paper.page)
                         .then(
-                            if (option == index) Modifier else Modifier.border(1.dp, Paper.gold, RoundedCornerShape(Radius.control)),
+                            if (option == index) Modifier else Modifier.border(1.dp, Paper.goldInk, RoundedCornerShape(Radius.control)),
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -208,7 +208,7 @@ private fun CheckInSheet(store: UrjaAppStore, onClose: () -> Unit) {
                 Text(
                     if (option == index) "SELECTED" else "OPTION ${index + 1}",
                     style = type.eyebrow,
-                    color = if (option == index) Paper.goldInk else Paper.muted,
+                    color = if (option == index) Paper.goldInk else Paper.mutedInk,
                 )
             }
         }
@@ -315,7 +315,7 @@ private fun NotificationsSheet(onClose: () -> Unit) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(item.label, style = type.eyebrow, color = Paper.goldInk)
                     Spacer(Modifier.weight(1f))
-                    Text(item.timeLabel, style = type.monoCode, color = Paper.muted)
+                    Text(item.timeLabel, style = type.monoCode, color = Paper.mutedInk)
                 }
                 Spacer(Modifier.height(4.dp))
                 Text(item.body, style = type.meta, color = Paper.ink)
@@ -348,7 +348,7 @@ private fun TicketSheet(onClose: () -> Unit) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("URJA'27 • TIET PATIALA", style = type.eyebrow, color = Paper.goldInk)
             Spacer(Modifier.weight(1f))
-            Pill("OFFLINE READY", Paper.page, Paper.goldInk, borderColor = Paper.gold)
+            Pill("OFFLINE READY", Paper.page, Paper.goldInk, borderColor = Paper.goldInk)
         }
         Spacer(Modifier.height(8.dp))
         Text(stub.title, style = type.h1, color = Paper.ink)

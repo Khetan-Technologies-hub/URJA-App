@@ -264,7 +264,7 @@ private fun WideRewardRow(item: GoodieItem, coins: Int, onRedeem: () -> Unit) {
             }
             Column(Modifier.weight(1f)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Pill(item.tag.uppercase(), Paper.page, Paper.goldInk, borderColor = Paper.gold)
+                    Pill(item.tag.uppercase(), Paper.page, Paper.goldInk, borderColor = Paper.goldInk)
                     Spacer(Modifier.weight(1f))
                     Text("${item.stock} LEFT", style = type.eyebrow, color = Paper.mutedInk)
                 }

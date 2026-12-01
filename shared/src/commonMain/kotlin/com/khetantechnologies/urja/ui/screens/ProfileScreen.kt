@@ -96,7 +96,7 @@ fun ProfileScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit) {
                     Spacer(Modifier.height(Space.sm))
                     Row(horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalAlignment = Alignment.CenterVertically) {
                         Pill("${formatPoints(store.pointsBalance)} 🪙", Paper.dark, Paper.gold)
-                        Pill(FestShowcase.RANK_NAME, Paper.page, Paper.goldInk, borderColor = Paper.gold)
+                        Pill(FestShowcase.RANK_NAME, Paper.page, Paper.goldInk, borderColor = Paper.goldInk)
                     }
                 }
             }
@@ -211,7 +211,7 @@ private fun StampTile(stamp: FestShowcase.PassportStamp, modifier: Modifier) {
                     if (stamp.verified) Icons.Outlined.CheckCircle else Icons.Outlined.Lock,
                     contentDescription = null,
                     modifier = Modifier.size(14.dp),
-                    tint = if (stamp.verified) Paper.successInk else Paper.muted,
+                    tint = if (stamp.verified) Paper.successInk else Paper.mutedInk,
                 )
             }
             Spacer(Modifier.height(4.dp))
@@ -224,7 +224,7 @@ private fun StampTile(stamp: FestShowcase.PassportStamp, modifier: Modifier) {
             Text(
                 if (stamp.verified) stamp.venue else (stamp.lockedHint ?: ""),
                 style = type.meta,
-                color = if (stamp.verified) Paper.mutedInk else Paper.muted,
+                color = Paper.mutedInk,
                 minLines = 2,
             )
             Spacer(Modifier.weight(1f))
@@ -254,7 +254,7 @@ private fun TicketStubCard(stub: FestShowcase.TicketStub, onClick: () -> Unit) {
                         if (stub.active) "ACTIVE" else stub.statusLabel.uppercase(),
                         if (stub.active) Paper.success else Paper.page,
                         if (stub.active) Paper.white else Paper.goldInk,
-                        borderColor = if (stub.active) null else Paper.gold,
+                        borderColor = if (stub.active) null else Paper.goldInk,
                     )
                 }
                 Box(
@@ -278,7 +278,7 @@ private fun TicketStubCard(stub: FestShowcase.TicketStub, onClick: () -> Unit) {
                     .size(14.dp)
                     .clip(CircleShape)
                     .background(Paper.page)
-                    .border(1.dp, Paper.gold, CircleShape),
+                    .border(1.dp, Paper.goldInk, CircleShape),
             )
         }
     }

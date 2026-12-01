@@ -267,7 +267,6 @@ object Motion {
     const val state = 180
     const val enter = 260
     const val exit = 180
-    const val celebration = 400
 
     val standard = CubicBezierEasing(0.2f, 0f, 0f, 1f)
     val leaving = CubicBezierEasing(0.4f, 0f, 1f, 1f)

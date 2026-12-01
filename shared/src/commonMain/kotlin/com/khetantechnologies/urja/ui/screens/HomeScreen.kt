@@ -186,7 +186,7 @@ fun HomeScreen(
                             .size(60.dp)
                             .clip(RoundedCornerShape(Radius.plate))
                             .background(Paper.card)
-                            .border(1.dp, Paper.gold, RoundedCornerShape(Radius.plate)),
+                            .border(1.dp, Paper.goldInk, RoundedCornerShape(Radius.plate)),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
@@ -284,7 +284,7 @@ private fun ChapterRailItem(era: UrjaEra, active: Boolean, onClick: () -> Unit) 
             .height(124.dp)
             .clip(shape)
             .background(Paper.card)
-            .border(if (active) 2.dp else 1.dp, if (active) Paper.ink else Paper.gold, shape)
+            .border(if (active) 2.dp else 1.dp, if (active) Paper.ink else Paper.goldInk, shape)
             .clickable(onClick = onClick)
             .padding(Space.sm),
     ) {
