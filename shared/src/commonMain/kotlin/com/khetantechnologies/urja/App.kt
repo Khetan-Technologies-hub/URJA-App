@@ -40,7 +40,14 @@ import com.khetantechnologies.urja.ui.components.UrjaNavBar
 import com.khetantechnologies.urja.ui.screens.FestModalSheet
 import com.khetantechnologies.urja.model.UrjaEra
 import com.khetantechnologies.urja.ui.screens.EraDetailScreen
+import com.khetantechnologies.urja.ui.screens.LegendDetailScreen
+import com.khetantechnologies.urja.ui.screens.LiveStreamScreen
+import com.khetantechnologies.urja.ui.screens.PredictMatchScreen
+import com.khetantechnologies.urja.ui.screens.VenueCheckInScreen
+import com.khetantechnologies.urja.ui.screens.VenueDetailScreen
 import com.khetantechnologies.urja.ui.screens.MatchDetailScreen
+import com.khetantechnologies.urja.ui.screens.SportDetailScreen
+import com.khetantechnologies.urja.ui.screens.VenueDetailScreen
 import com.khetantechnologies.urja.ui.screens.HomeScreen
 import com.khetantechnologies.urja.ui.screens.LiveScreen
 import com.khetantechnologies.urja.ui.screens.ProfileScreen
@@ -65,6 +72,12 @@ fun App() {
     var modal by remember { mutableStateOf<FestModal?>(null) }
     var eraDetail by remember { mutableStateOf<UrjaEra?>(null) }
     var matchDetail by remember { mutableStateOf<String?>(null) }
+    var sportDetail by remember { mutableStateOf<String?>(null) }
+    var legendDetail by remember { mutableStateOf<String?>(null) }
+    var venueDetail by remember { mutableStateOf<String?>(null) }
+    var liveStream by remember { mutableStateOf<String?>(null) }
+    var predictMatch by remember { mutableStateOf<String?>(null) }
+    var venueCheckIn by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(store) {
         store.loadInitialData()
@@ -73,7 +86,7 @@ fun App() {
     }
 
     SystemBackHandler(enabled = modal != null || tab != FestTab.HOME) {
-        if (modal != null) modal = null else if (eraDetail != null) eraDetail = null else if (matchDetail != null) matchDetail = null else tab = FestTab.HOME
+        if (modal != null) modal = null else if (eraDetail != null) eraDetail = null else if (matchDetail != null) matchDetail = null else if (sportDetail != null) sportDetail = null else if (legendDetail != null) legendDetail = null else if (venueDetail != null) venueDetail = null else if (liveStream != null) liveStream = null else if (predictMatch != null) predictMatch = null else if (venueCheckIn != null) venueCheckIn = null else tab = FestTab.HOME
     }
 
     UrjaTheme(era = store.activeEra) {
@@ -92,6 +105,9 @@ fun App() {
                         store = store,
                         onBack = { eraDetail = null },
                         onEnterEra = { eraDetail = null },
+                        onSportOpen = { sportDetail = it },
+                        onLegendOpen = { legendDetail = it },
+                        onVenueOpen = { venueDetail = it },
                     )
                 } else if (matchDetail != null) {
                     MatchDetailScreen(
@@ -99,6 +115,42 @@ fun App() {
                         store = store,
                         onBack = { matchDetail = null },
                         onPredict = { matchDetail = null },
+                    )
+                } else if (sportDetail != null) {
+                    SportDetailScreen(
+                        sportId = sportDetail!!,
+                        store = store,
+                        onBack = { sportDetail = null },
+                    )
+                } else if (legendDetail != null) {
+                    LegendDetailScreen(
+                        legendId = legendDetail!!,
+                        store = store,
+                        onBack = { legendDetail = null },
+                    )
+                } else if (venueDetail != null) {
+                    VenueDetailScreen(
+                        venueId = venueDetail!!,
+                        store = store,
+                        onBack = { venueDetail = null },
+                    )
+                } else if (liveStream != null) {
+                    LiveStreamScreen(
+                        matchId = liveStream!!,
+                        store = store,
+                        onBack = { liveStream = null },
+                    )
+                } else if (predictMatch != null) {
+                    PredictMatchScreen(
+                        matchId = predictMatch!!,
+                        store = store,
+                        onBack = { predictMatch = null },
+                    )
+                } else if (venueCheckIn != null) {
+                    VenueCheckInScreen(
+                        matchId = venueCheckIn!!,
+                        store = store,
+                        onBack = { venueCheckIn = null },
                     )
                 } else {
                     UrjaHeader(

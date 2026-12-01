@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -54,6 +55,9 @@ fun EraDetailScreen(
     store: UrjaAppStore,
     onBack: () -> Unit,
     onEnterEra: () -> Unit,
+    onSportOpen: (String) -> Unit = {},
+    onLegendOpen: (String) -> Unit = {},
+    onVenueOpen: (String) -> Unit = {},
 ) {
     val type = LocalPaperType.current
     val accent = accentFor(era)
@@ -65,7 +69,8 @@ fun EraDetailScreen(
             .fillMaxSize()
             .background(Paper.page)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = PageMargin),
+            .padding(horizontal = PageMargin)
+            .navigationBarsPadding(),
     ) {
         Spacer(Modifier.height(Space.sm))
 
@@ -117,9 +122,9 @@ fun EraDetailScreen(
 
         // Era-specific content.
         when (era) {
-            UrjaEra.AADI -> AadiContent(store, accent, traditional)
-            UrjaEra.VIRASAT -> VirasatContent(store, accent, traditional)
-            UrjaEra.UDAAN -> UdaanContent(store, accent)
+            UrjaEra.AADI -> AadiContent(store, accent, traditional, onSportOpen)
+            UrjaEra.VIRASAT -> VirasatContent(store, accent, traditional, onSportOpen)
+            UrjaEra.UDAAN -> UdaanContent(store, accent, onVenueOpen)
             UrjaEra.VIJAY -> VijayContent(store, accent)
         }
 
@@ -146,11 +151,11 @@ fun EraDetailScreen(
 }
 
 @Composable
-private fun AadiContent(store: UrjaAppStore, accent: com.khetantechnologies.urja.ui.theme.EraAccent, traditional: Boolean) {
+private fun AadiContent(store: UrjaAppStore, accent: com.khetantechnologies.urja.ui.theme.EraAccent, traditional: Boolean, onSportOpen: (String) -> Unit = {}, onLegendOpen: (String) -> Unit = {}) {
     val type = LocalPaperType.current
     SectionHeader("Heritage sports", "Where it all began", accent)
     store.aadiSports.forEach { sport ->
-        HeritageSportCard(sport, accent, traditional)
+        HeritageSportCard(sport, accent, traditional, onClick = { onSportOpen(sport.id) })
         Spacer(Modifier.height(Space.sm))
     }
     if (store.aadiSports.isEmpty()) {
@@ -160,15 +165,15 @@ private fun AadiContent(store: UrjaAppStore, accent: com.khetantechnologies.urja
     SectionHeader("Legends of the origin", "Voices from the past", accent)
     store.legends.filter { it.eraYears.contains("19") || it.sport.contains("Traditional", ignoreCase = true) }
         .take(3)
-        .forEach { legend -> LegendCard(legend, accent, traditional) }
+        .forEach { legend -> LegendCard(legend, accent, traditional, onClick = { onLegendOpen(legend.id) }) }
 }
 
 @Composable
-private fun VirasatContent(store: UrjaAppStore, accent: com.khetantechnologies.urja.ui.theme.EraAccent, traditional: Boolean) {
+private fun VirasatContent(store: UrjaAppStore, accent: com.khetantechnologies.urja.ui.theme.EraAccent, traditional: Boolean, onSportOpen: (String) -> Unit = {}, onLegendOpen: (String) -> Unit = {}) {
     val type = LocalPaperType.current
     SectionHeader("Heritage sports", "Traditions passed down", accent)
     store.virasatSports.forEach { sport ->
-        HeritageSportCard(sport, accent, traditional)
+        HeritageSportCard(sport, accent, traditional, onClick = { onSportOpen(sport.id) })
         Spacer(Modifier.height(Space.sm))
     }
     if (store.virasatSports.isEmpty()) {
@@ -176,11 +181,11 @@ private fun VirasatContent(store: UrjaAppStore, accent: com.khetantechnologies.u
     }
     Spacer(Modifier.height(Space.md))
     SectionHeader("Legends of the legacy", "The golden era", accent)
-    store.legends.take(4).forEach { legend -> LegendCard(legend, accent, traditional) }
+    store.legends.take(4).forEach { legend -> LegendCard(legend, accent, traditional, onClick = { onLegendOpen(legend.id) }) }
 }
 
 @Composable
-private fun UdaanContent(store: UrjaAppStore, accent: com.khetantechnologies.urja.ui.theme.EraAccent) {
+private fun UdaanContent(store: UrjaAppStore, accent: com.khetantechnologies.urja.ui.theme.EraAccent, onVenueOpen: (String) -> Unit = {}) {
     val type = LocalPaperType.current
     SectionHeader("Transformation", "From fields to world arenas", accent)
     store.udaanMilestones.forEach { m ->
@@ -193,7 +198,7 @@ private fun UdaanContent(store: UrjaAppStore, accent: com.khetantechnologies.urj
     Spacer(Modifier.height(Space.md))
     SectionHeader("Venues", "Where it happens", accent)
     store.venues.take(4).forEach { v ->
-        VenueRow(v, accent)
+        VenueRow(v, accent, onClick = { onVenueOpen(v.id) })
         Spacer(Modifier.height(Space.xs))
     }
 }
@@ -233,7 +238,7 @@ private fun SectionHeader(title: String, subtitle: String, accent: com.khetantec
 }
 
 @Composable
-private fun HeritageSportCard(sport: HeritageSport, accent: com.khetantechnologies.urja.ui.theme.EraAccent, traditional: Boolean) {
+private fun HeritageSportCard(sport: HeritageSport, accent: com.khetantechnologies.urja.ui.theme.EraAccent, traditional: Boolean, onClick: () -> Unit = {}) {
     val type = LocalPaperType.current
     val shape = RoundedCornerShape(Radius.plate)
     Column(
@@ -242,6 +247,7 @@ private fun HeritageSportCard(sport: HeritageSport, accent: com.khetantechnologi
             .clip(shape)
             .background(Paper.card)
             .border(if (traditional) 1.5.dp else 1.dp, if (traditional) accent.ink else Paper.goldInk, shape)
+            .clickable(onClick = onClick)
             .padding(Space.md),
     ) {
         if (traditional) {
@@ -260,7 +266,7 @@ private fun HeritageSportCard(sport: HeritageSport, accent: com.khetantechnologi
 }
 
 @Composable
-private fun LegendCard(legend: LegendProfile, accent: com.khetantechnologies.urja.ui.theme.EraAccent, traditional: Boolean) {
+private fun LegendCard(legend: LegendProfile, accent: com.khetantechnologies.urja.ui.theme.EraAccent, traditional: Boolean, onClick: () -> Unit = {}) {
     val type = LocalPaperType.current
     val shape = RoundedCornerShape(Radius.plate)
     Column(
@@ -269,6 +275,7 @@ private fun LegendCard(legend: LegendProfile, accent: com.khetantechnologies.urj
             .clip(shape)
             .background(Paper.card)
             .border(1.dp, if (traditional) accent.ink else Paper.goldInk, shape)
+            .clickable(onClick = onClick)
             .padding(Space.md),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -307,13 +314,14 @@ private fun MilestoneCard(m: com.khetantechnologies.urja.model.TransformationMil
 }
 
 @Composable
-private fun VenueRow(v: com.khetantechnologies.urja.model.VenueInfo, accent: com.khetantechnologies.urja.ui.theme.EraAccent) {
+private fun VenueRow(v: com.khetantechnologies.urja.model.VenueInfo, accent: com.khetantechnologies.urja.ui.theme.EraAccent, onClick: () -> Unit = {}) {
     val type = LocalPaperType.current
     Row(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(Radius.control))
             .background(Paper.card)
+            .clickable(onClick = onClick)
             .padding(Space.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
