@@ -75,13 +75,23 @@ fun App() {
     var tab by remember { mutableStateOf(FestTab.HOME) }
     var modal by remember { mutableStateOf<FestModal?>(null) }
     var eraDetail by remember { mutableStateOf<UrjaEra?>(null) }
+    var mountedEra by remember { mutableStateOf<UrjaEra?>(null) }
+    if (eraDetail != null) mountedEra = eraDetail
     var matchDetail by remember { mutableStateOf<String?>(null) }
+    var mountedMatchDetail by remember { mutableStateOf<String?>(null) }
+    if (matchDetail != null) mountedMatchDetail = matchDetail
+    var liveStream by remember { mutableStateOf<String?>(null) }
+    var mountedLiveStream by remember { mutableStateOf<String?>(null) }
+    if (liveStream != null) mountedLiveStream = liveStream
+    var predictMatch by remember { mutableStateOf<String?>(null) }
+    var mountedPredictMatch by remember { mutableStateOf<String?>(null) }
+    if (predictMatch != null) mountedPredictMatch = predictMatch
+    var venueCheckIn by remember { mutableStateOf<String?>(null) }
+    var mountedVenueCheckIn by remember { mutableStateOf<String?>(null) }
+    if (venueCheckIn != null) mountedVenueCheckIn = venueCheckIn
     var sportDetail by remember { mutableStateOf<String?>(null) }
     var legendDetail by remember { mutableStateOf<String?>(null) }
     var venueDetail by remember { mutableStateOf<String?>(null) }
-    var liveStream by remember { mutableStateOf<String?>(null) }
-    var predictMatch by remember { mutableStateOf<String?>(null) }
-    var venueCheckIn by remember { mutableStateOf<String?>(null) }
 
     val screenKey = when {
         !ready -> "boot"
@@ -99,7 +109,7 @@ fun App() {
         ready = true
     }
 
-    SystemBackHandler(enabled = modal != null || tab != FestTab.HOME || sportDetail != null || legendDetail != null || venueDetail != null || matchDetail != null || eraDetail != null || liveStream != null || predictMatch != null || venueCheckIn != null) {
+    SystemBackHandler(enabled = modal != null || tab != FestTab.HOME || sportDetail != null || legendDetail != null || venueDetail != null || mountedMatchDetail != null || mountedEra != null || mountedLiveStream != null || mountedPredictMatch != null || mountedVenueCheckIn != null) {
         if (modal != null) modal = null else if (sportDetail != null) sportDetail = null else if (legendDetail != null) legendDetail = null else if (venueDetail != null) venueDetail = null else if (matchDetail != null) matchDetail = null else if (liveStream != null) liveStream = null else if (predictMatch != null) predictMatch = null else if (venueCheckIn != null) venueCheckIn = null else if (eraDetail != null) eraDetail = null else tab = FestTab.HOME
     }
 
@@ -124,37 +134,52 @@ fun App() {
                 ) { key ->
                     when (key) {
                         "boot" -> BootPlate()
-                        "match" -> MatchDetailScreen(
-                            matchId = matchDetail!!,
-                            store = store,
-                            onBack = { matchDetail = null },
-                            onPredict = { matchDetail = null },
-                        )
-                        "live" -> LiveStreamScreen(
-                            matchId = liveStream!!,
-                            store = store,
-                            onBack = { liveStream = null },
-                        )
-                        "predict" -> PredictMatchScreen(
-                            matchId = predictMatch!!,
-                            store = store,
-                            onBack = { predictMatch = null },
-                        )
-                        "checkin" -> VenueCheckInScreen(
-                            matchId = venueCheckIn!!,
-                            store = store,
-                            onBack = { venueCheckIn = null },
-                        )
-                        "era" -> EraDetailScreen(
-                            era = eraDetail!!,
-                            store = store,
-                            onBack = { eraDetail = null },
-                            onSportOpen = { sportDetail = it },
-                            onLegendOpen = { legendDetail = it },
-                            onVenueOpen = { venueDetail = it },
-                            onPredictOpen = { predictMatch = it; eraDetail = null },
-                            onVenueCheckInOpen = { venueCheckIn = it; eraDetail = null },
-                        )
+                        "match" -> {
+                            val id = mountedMatchDetail ?: matchDetail
+                            if (id != null) MatchDetailScreen(
+                                matchId = id,
+                                store = store,
+                                onBack = { matchDetail = null },
+                                onPredict = { matchDetail = null },
+                            )
+                        }
+                        "live" -> {
+                            val id = mountedLiveStream ?: liveStream
+                            if (id != null) LiveStreamScreen(
+                                matchId = id,
+                                store = store,
+                                onBack = { liveStream = null },
+                            )
+                        }
+                        "predict" -> {
+                            val id = mountedPredictMatch ?: predictMatch
+                            if (id != null) PredictMatchScreen(
+                                matchId = id,
+                                store = store,
+                                onBack = { predictMatch = null },
+                            )
+                        }
+                        "checkin" -> {
+                            val id = mountedVenueCheckIn ?: venueCheckIn
+                            if (id != null) VenueCheckInScreen(
+                                matchId = id,
+                                store = store,
+                                onBack = { venueCheckIn = null },
+                            )
+                        }
+                        "era" -> {
+                            val era = mountedEra ?: eraDetail
+                            if (era != null) EraDetailScreen(
+                                era = era,
+                                store = store,
+                                onBack = { eraDetail = null },
+                                onSportOpen = { sportDetail = it },
+                                onLegendOpen = { legendDetail = it },
+                                onVenueOpen = { venueDetail = it },
+                                onPredictOpen = { predictMatch = it; eraDetail = null },
+                                onVenueCheckInOpen = { venueCheckIn = it; eraDetail = null },
+                            )
+                        }
                         else -> Column(Modifier.fillMaxSize()) {
                             UrjaHeader(
                                 era = store.activeEra,

@@ -33,7 +33,6 @@ import com.khetantechnologies.urja.model.HeritageSport
 import com.khetantechnologies.urja.model.LegendProfile
 import com.khetantechnologies.urja.model.UrjaEra
 import com.khetantechnologies.urja.state.UrjaAppStore
-import com.khetantechnologies.urja.SystemBackHandler
 import com.khetantechnologies.urja.ui.components.PageMargin
 import com.khetantechnologies.urja.ui.components.Pill
 import com.khetantechnologies.urja.ui.components.PrimaryButton
@@ -66,7 +65,6 @@ fun EraDetailScreen(
     val style = eraStyle(era)
     val traditional = style <= EraStyle.Heritage
 
-    SystemBackHandler(enabled = true) { onBack() }
 
     Column(
         Modifier
