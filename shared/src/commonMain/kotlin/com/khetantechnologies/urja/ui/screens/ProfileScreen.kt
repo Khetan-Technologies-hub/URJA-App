@@ -31,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.khetantechnologies.urja.model.FestModal
@@ -159,9 +160,21 @@ fun ProfileScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text(tx.title, style = type.title, color = Paper.ink, maxLines = 1)
+                        Text(
+                            tx.title,
+                            style = type.title,
+                            color = Paper.ink,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                         Spacer(Modifier.height(2.dp))
-                        Text("${tx.timestampLabel} • ${tx.detail}", style = type.meta, color = Paper.mutedInk, maxLines = 1)
+                        Text(
+                            "${tx.timestampLabel} • ${tx.detail}",
+                            style = type.meta,
+                            color = Paper.mutedInk,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                     Spacer(Modifier.width(Space.sm))
                     Column(horizontalAlignment = Alignment.End) {

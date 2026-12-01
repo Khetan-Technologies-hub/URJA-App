@@ -59,6 +59,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key.Companion.R
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -247,9 +248,20 @@ fun SectionTitle(
             Text(index.uppercase(), style = type.eyebrow, color = Paper.goldInk)
             Spacer(Modifier.width(8.dp))
         }
-        Text(text, style = type.h2, color = Paper.ink)
+        // The headline yields before the hint does: a long title used to push "VIEW FULL STUB"
+        // off the right edge at 360dp.
+        Text(
+            text,
+            style = type.h2,
+            color = Paper.ink,
+            modifier = Modifier.weight(1f, fill = false),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
         if (hint != null) {
-            Spacer(Modifier.weight(1f))
+            // A fixed gap, not a weighted spacer: a second weighted child would split the free
+            // width with the headline and truncate both.
+            Spacer(Modifier.width(8.dp))
             Row(
                 modifier = Modifier.clip(RoundedCornerShape(9999.dp)).clickable(enabled = onHint != null) { onHint?.invoke() },
                 verticalAlignment = Alignment.CenterVertically,
