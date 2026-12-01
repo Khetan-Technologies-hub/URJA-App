@@ -46,6 +46,7 @@ import com.khetantechnologies.urja.model.FestTab
 import com.khetantechnologies.urja.model.MatchStatus
 import com.khetantechnologies.urja.model.UrjaEra
 import com.khetantechnologies.urja.state.UrjaAppStore
+import com.khetantechnologies.urja.util.currentTimeMillis
 import com.khetantechnologies.urja.ui.components.EraBadge
 import com.khetantechnologies.urja.ui.components.LivePill
 import com.khetantechnologies.urja.ui.components.PageMargin
@@ -105,6 +106,8 @@ fun HomeScreen(
 
         // Fest hero — sets the once-a-year sports-fest mood at the top of the hub.
         FestHeroBanner(accent = accent)
+        Spacer(Modifier.height(Space.sm))
+        FestCountdown(accent = accent)
         Spacer(Modifier.height(Space.sm))
         LiveTicker(matches = store.matches, accent = accent)
         Spacer(Modifier.height(Space.md))
@@ -315,6 +318,70 @@ private fun FestHeroBanner(accent: com.khetantechnologies.urja.ui.theme.EraAccen
             Text("NOV 26 – 30  •  11TH EDITION  •  TIET PATIALA", style = type.monoCode, color = Paper.muted)
             Spacer(Modifier.height(Space.sm))
             Text("~ Ignite the Spirit ~", style = type.bodyText, color = accent.fill)
+        }
+    }
+}
+
+/** Live countdown to the once-a-year fest. */
+@Composable
+private fun FestCountdown(accent: com.khetantechnologies.urja.ui.theme.EraAccent) {
+    val type = LocalPaperType.current
+    // Fest window: Nov 26 (18:00 IST) -> Nov 30 (23:59 IST). Rolls to the next edition
+    // once the current one wraps, so the countdown is always meaningful.
+    val baseStart = 1795696200000L
+    val baseEnd = 1796063399000L
+    val yearMs = 365L * 24 * 60 * 60 * 1000 + 6 * 60 * 60 * 1000 // ~365.25 days
+    var now by remember { mutableStateOf(currentTimeMillis()) }
+    val festStart = if (now > baseEnd) baseStart + yearMs else baseStart
+    val festEnd = if (now > baseEnd) baseEnd + yearMs else baseEnd
+    LaunchedEffect(Unit) {
+        while (true) {
+            now = currentTimeMillis()
+            kotlinx.coroutines.delay(1000)
+        }
+    }
+    val shape = RoundedCornerShape(Radius.control)
+    val remaining = when {
+        now < festStart -> festStart - now
+        now <= festEnd -> 0L // live
+        else -> -1L // ended
+    }
+    val live = now in festStart..festEnd
+    val ended = now > festEnd
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(if (live) Paper.live.copy(alpha = 0.12f) else Paper.card)
+            .border(1.dp, if (live) Paper.live else Paper.goldInk, shape)
+            .padding(horizontal = Space.sm, vertical = Space.xs),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (live) {
+                Box(Modifier.size(8.dp).clip(RoundedCornerShape(9999.dp)).background(Paper.live))
+                Spacer(Modifier.width(Space.xs))
+                Text("FEST IS LIVE", style = type.monoCode, color = Paper.live)
+            } else if (ended) {
+                Text("FEST WRAPPED — SEE YOU NEXT YEAR", style = type.monoCode, color = Paper.mutedInk)
+            } else {
+                val days = remaining / (1000L * 60 * 60 * 24)
+                val hours = (remaining / (1000L * 60 * 60)) % 24
+                val mins = (remaining / (1000L * 60)) % 60
+                val secs = (remaining / 1000L) % 60
+                Text("FEST STARTS IN", style = type.eyebrow, color = Paper.mutedInk)
+                Spacer(Modifier.width(Space.xs))
+                val label = days.toString().padStart(2, '0') + "D " +
+                    hours.toString().padStart(2, '0') + "H " +
+                    mins.toString().padStart(2, '0') + "M " +
+                    secs.toString().padStart(2, '0') + "S"
+                Text(
+                    label,
+                    style = type.monoValue,
+                    color = accent.ink,
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            Text("NOV 26–30", style = type.eyebrow, color = Paper.goldInk)
         }
     }
 }
