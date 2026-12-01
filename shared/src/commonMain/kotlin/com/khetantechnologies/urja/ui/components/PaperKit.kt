@@ -456,12 +456,14 @@ fun PaperCard(
 fun Scoreboard(
     modifier: Modifier = Modifier,
     padding: Dp = Space.card,
+    onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) = PaperCard(
     modifier = modifier,
     background = Paper.dark,
     padding = padding,
     borderColor = Paper.scoreboardRule,
+    onClick = onClick,
     content = content,
 )
 
@@ -477,17 +479,32 @@ fun PrimaryButton(
     enabled: Boolean = true,
     loading: Boolean = false,
     icon: ImageVector? = null,
+    /**
+     * On a [Scoreboard] the ink fill is invisible (1.1:1), so dark surfaces get the gold fill
+     * with ink text instead.
+     */
+    dark: Boolean = false,
 ) {
     val type = LocalPaperType.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val active = enabled && !loading
+    val fill = when {
+        !active -> Paper.disabled
+        dark -> Paper.gold
+        else -> Paper.ink
+    }
+    val label = when {
+        !active -> Paper.disabledText
+        dark -> Paper.ink
+        else -> Paper.page
+    }
     Row(
         modifier = modifier
             .height(44.dp)
             .offset(y = if (pressed && active) 1.dp else 0.dp)
             .clip(RoundedCornerShape(Radius.control))
-            .background(if (active) Paper.ink else Paper.disabled)
+            .background(fill)
             .background(if (pressed && active) Paper.press else Color.Transparent)
             .clickable(
                 enabled = active,
@@ -503,7 +520,7 @@ fun PrimaryButton(
             CircularProgressIndicator(
                 modifier = Modifier.size(16.dp),
                 strokeWidth = 2.dp,
-                color = Paper.page,
+                color = label,
             )
         } else {
             if (icon != null) {
@@ -511,11 +528,11 @@ fun PrimaryButton(
                     icon,
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
-                    tint = if (active) Paper.page else Paper.disabledText,
+                    tint = label,
                 )
                 Spacer(Modifier.width(6.dp))
             }
-            Text(text, style = type.button, color = if (active) Paper.page else Paper.disabledText)
+            Text(text, style = type.button, color = label)
         }
     }
 }
@@ -726,6 +743,44 @@ fun Modifier.cornerBrackets(
     corner(this.size.width - i, i, -1f, 1f)
     corner(i, this.size.height - i, 1f, -1f)
     corner(this.size.width - i, this.size.height - i, -1f, -1f)
+}
+
+/**
+ * One side of a pick: 8dp corners, ink fill when chosen. Reads on a [Scoreboard] surface.
+ */
+@Composable
+fun PickOption(
+    label: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val type = LocalPaperType.current
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val shape = RoundedCornerShape(Radius.control)
+    Box(
+        modifier = modifier
+            .height(36.dp)
+            .offset(y = if (pressed) 1.dp else 0.dp)
+            .clip(shape)
+            .background(if (selected) Paper.ink else Paper.darkRaised)
+            .background(if (pressed) Paper.press else Color.Transparent)
+            .border(1.dp, if (selected) Paper.ink else Paper.scoreboardRule, shape)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            style = type.button.copy(fontSize = 12.sp),
+            color = if (selected) Paper.page else Paper.muted,
+            maxLines = 1,
+        )
+    }
 }
 
 @Composable
