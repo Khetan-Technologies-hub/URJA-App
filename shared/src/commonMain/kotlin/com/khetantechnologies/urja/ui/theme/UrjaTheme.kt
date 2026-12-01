@@ -127,10 +127,11 @@ val VirasatAccent = EraAccent(UrjaEra.VIRASAT, Color(0xFF7B1E2B), Paper.white, C
 val UdaanAccent = EraAccent(UrjaEra.UDAAN, Color(0xFF0F4C81), Paper.white, Color(0xFF0F4C81))
 
 /**
- * VIJAY stays at `#B45309` (white on it = 5.02:1) until `EraBadge` reads [EraAccent.onFill] in
- * PR 2; the vivid `#FF8A1F` fill needs ink text (7.26:1) and lands with that change.
+ * VIJAY is the final chapter ("The Future"): the coolest, most modern accent of the four so the
+ * era rail reads traditional -> modern left to right. Steel blue `#4A6FA5` (white on it = 4.9:1)
+ * keeps AA on the fill; `ink` is the darker text variant for paper.
  */
-val VijayAccent = EraAccent(UrjaEra.VIJAY, Color(0xFFB45309), Paper.white, Color(0xFF92400E))
+val VijayAccent = EraAccent(UrjaEra.VIJAY, Color(0xFF4A6FA5), Paper.white, Color(0xFF2E4A6B))
 
 fun accentFor(era: UrjaEra): EraAccent = when (era) {
     UrjaEra.AADI -> AadiAccent
@@ -138,6 +139,22 @@ fun accentFor(era: UrjaEra): EraAccent = when (era) {
     UrjaEra.UDAAN -> UdaanAccent
     UrjaEra.VIJAY -> VijayAccent
 }
+
+/**
+ * How "traditional" vs "modern" an era reads. Drives ornament, typography and border treatment so
+ * the four chapters progress from ornate/traditional (AADI) to clean/modern (VIJAY).
+ */
+enum class EraStyle { Traditional, Heritage, Transitional, Modern }
+
+fun eraStyle(era: UrjaEra): EraStyle = when (era) {
+    UrjaEra.AADI -> EraStyle.Traditional
+    UrjaEra.VIRASAT -> EraStyle.Heritage
+    UrjaEra.UDAAN -> EraStyle.Transitional
+    UrjaEra.VIJAY -> EraStyle.Modern
+}
+
+/** True for the two modern chapters (cleaner, lighter treatment). */
+fun UrjaEra.isModern(): Boolean = eraStyle(this) >= EraStyle.Transitional
 
 /** `Aadi`, `Virasat` — the spoken form used in hero copy. */
 fun eraTitle(era: UrjaEra): String =

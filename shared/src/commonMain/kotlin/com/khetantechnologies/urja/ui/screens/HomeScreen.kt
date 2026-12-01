@@ -35,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -59,7 +60,9 @@ import com.khetantechnologies.urja.ui.theme.LocalPaperType
 import com.khetantechnologies.urja.ui.theme.Paper
 import com.khetantechnologies.urja.ui.theme.Radius
 import com.khetantechnologies.urja.ui.theme.Space
+import com.khetantechnologies.urja.ui.theme.EraStyle
 import com.khetantechnologies.urja.ui.theme.accentFor
+import com.khetantechnologies.urja.ui.theme.eraStyle
 import com.khetantechnologies.urja.ui.theme.eraSummary
 import com.khetantechnologies.urja.ui.theme.eraTitle
 import org.jetbrains.compose.resources.painterResource
@@ -277,21 +280,46 @@ private fun MatchdayCard(hero: FestShowcase.HeroCard, onPrimary: () -> Unit) {
 private fun ChapterRailItem(era: UrjaEra, active: Boolean, onClick: () -> Unit) {
     val type = LocalPaperType.current
     val accent = accentFor(era)
+    val style = eraStyle(era)
+    val modern = style >= EraStyle.Transitional
+    // Traditional chapters read as ornate (serif ordinal, accent border, top rule); modern ones
+    // as clean (sans ordinal, hairline, flat) — so the rail visibly progresses traditional -> modern.
     val shape = RoundedCornerShape(Radius.plate)
+    val borderWidth = when (style) {
+        EraStyle.Traditional -> if (active) 2.dp else 1.5.dp
+        EraStyle.Heritage -> if (active) 1.5.dp else 1.dp
+        else -> if (active) 1.5.dp else 1.dp
+    }
+    val borderColor = when (style) {
+        EraStyle.Traditional, EraStyle.Heritage -> if (active) Paper.ink else accent.ink
+        else -> if (active) Paper.ink else Paper.goldInk
+    }
+    val ordinalStyle = if (modern) type.title.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold)
+    else type.score.copy(fontSize = 20.sp)
     Column(
         Modifier
             .width(152.dp)
             .height(124.dp)
             .clip(shape)
             .background(Paper.card)
-            .border(if (active) 2.dp else 1.dp, if (active) Paper.ink else Paper.goldInk, shape)
+            .border(borderWidth, borderColor, shape)
             .clickable(onClick = onClick)
             .padding(Space.sm),
     ) {
+        if (!modern) {
+            // Ornamental top rule for the traditional chapters.
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(2.dp)
+                    .background(accent.ink.copy(alpha = if (active) 1f else 0.55f)),
+            )
+            Spacer(Modifier.height(Space.xs))
+        }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "0${era.chapterNumber}",
-                style = type.score.copy(fontSize = 20.sp),
+                style = ordinalStyle,
                 color = accent.ink,
             )
             Spacer(Modifier.weight(1f))
