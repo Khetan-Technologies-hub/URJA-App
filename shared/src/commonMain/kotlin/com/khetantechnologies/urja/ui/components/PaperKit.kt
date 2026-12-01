@@ -457,6 +457,7 @@ fun Scoreboard(
     modifier: Modifier = Modifier,
     padding: Dp = Space.card,
     onClick: (() -> Unit)? = null,
+    live: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) = PaperCard(
     modifier = modifier,
@@ -464,6 +465,7 @@ fun Scoreboard(
     padding = padding,
     borderColor = Paper.scoreboardRule,
     onClick = onClick,
+    live = live,
     content = content,
 )
 
@@ -571,16 +573,28 @@ fun SecondaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     icon: ImageVector? = null,
+    /** On a [Scoreboard] the rule and label switch to the dark-surface alternatives. */
+    dark: Boolean = false,
 ) {
     val type = LocalPaperType.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
+    val content = when {
+        !enabled -> Paper.disabledText
+        dark -> Paper.page
+        else -> Paper.ink
+    }
+    val stroke = when {
+        !enabled -> Paper.border
+        dark -> Paper.muted
+        else -> Paper.ruleStrong
+    }
     Row(
         modifier = modifier
             .height(44.dp)
             .offset(y = if (pressed && enabled) 1.dp else 0.dp)
             .clip(RoundedCornerShape(Radius.control))
-            .border(1.dp, if (enabled) Paper.ruleStrong else Paper.border, RoundedCornerShape(Radius.control))
+            .border(1.dp, stroke, RoundedCornerShape(Radius.control))
             .background(if (pressed && enabled) Paper.press else Color.Transparent)
             .clickable(
                 enabled = enabled,
@@ -597,11 +611,11 @@ fun SecondaryButton(
                 icon,
                 contentDescription = null,
                 modifier = Modifier.size(16.dp),
-                tint = if (enabled) Paper.ink else Paper.disabledText,
+                tint = content,
             )
             Spacer(Modifier.width(6.dp))
         }
-        Text(text, style = type.button, color = if (enabled) Paper.ink else Paper.disabledText)
+        Text(text, style = type.button, color = content)
     }
 }
 

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -33,43 +33,55 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.khetantechnologies.urja.model.FestMatch
 import com.khetantechnologies.urja.model.FestModal
 import com.khetantechnologies.urja.model.MatchStatus
 import com.khetantechnologies.urja.state.UrjaAppStore
-import com.khetantechnologies.urja.ui.components.Scoreboard
+import com.khetantechnologies.urja.ui.components.CenteredEmpty
 import com.khetantechnologies.urja.ui.components.FilterChips
 import com.khetantechnologies.urja.ui.components.Hairline
 import com.khetantechnologies.urja.ui.components.LivePill
 import com.khetantechnologies.urja.ui.components.PageMargin
-import com.khetantechnologies.urja.ui.components.SlotMeter
+import com.khetantechnologies.urja.ui.components.PaperCard
+import com.khetantechnologies.urja.ui.components.Pill
+import com.khetantechnologies.urja.ui.components.PrimaryButton
+import com.khetantechnologies.urja.ui.components.Scoreboard
+import com.khetantechnologies.urja.ui.components.SecondaryButton
 import com.khetantechnologies.urja.ui.components.SectionGap
 import com.khetantechnologies.urja.ui.components.SectionTitle
-import com.khetantechnologies.urja.ui.components.cornerBrackets
+import com.khetantechnologies.urja.ui.components.SlotMeter
 import com.khetantechnologies.urja.ui.content.FestShowcase
 import com.khetantechnologies.urja.ui.theme.LocalPaperType
 import com.khetantechnologies.urja.ui.theme.Paper
+import com.khetantechnologies.urja.ui.theme.Radius
+import com.khetantechnologies.urja.ui.theme.Space
 import org.jetbrains.compose.resources.painterResource
 import urjaapp.shared.generated.resources.Res
 import urjaapp.shared.generated.resources.stream_cricket
 
 /**
- * `3. Live Hub` (390×1035): full-bleed stream plate, crowd-hype strip, sport switcher,
- * live scorecards and the settled-prediction strip.
+ * `3. Live Hub`: a 16:9 stream plate, the crowd-hype bar, the sport switcher, one scoreboard
+ * card shape for every sport, and the settled-prediction strip.
  */
 @Composable
 fun LiveScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit) {
-    val type = LocalPaperType.current
     val liveMatches = store.matches.filter { it.status == MatchStatus.LIVE }
     val featured = liveMatches.firstOrNull { it.isStreamed } ?: liveMatches.firstOrNull()
-    var sport by remember { mutableStateOf("All Live (${liveMatches.size})") }
-    val switches = listOf("All Live (${liveMatches.size})", "Cricket", "Football", "Basketball", "Volleyball")
+    var sport by remember { mutableStateOf("All Live") }
+    val switches = listOf("All Live", "Cricket", "Football", "Basketball", "Volleyball")
+    val counts = switches.associateWith { option ->
+        if (option == "All Live") {
+            liveMatches.size
+        } else {
+            liveMatches.count { it.sport.equals(option, ignoreCase = true) }
+        }
+    }
     val shown = liveMatches.filter {
-        sport.startsWith("All Live") || it.sport.equals(sport, ignoreCase = true)
+        sport == "All Live" || it.sport.equals(sport, ignoreCase = true)
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -78,43 +90,38 @@ fun LiveScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit) {
         }
 
         Column(Modifier.padding(horizontal = PageMargin)) {
-            Spacer(Modifier.height(16.dp))
-            FilterChips(options = switches, selected = sport, onSelect = { sport = it })
+            Spacer(Modifier.height(Space.md))
+            FilterChips(
+                options = switches,
+                selected = sport,
+                onSelect = { sport = it },
+                counts = counts,
+            )
 
             Spacer(Modifier.height(SectionGap))
             if (shown.isEmpty()) {
-                Text(
-                    "No live $sport feed right now — check the schedule.",
-                    style = type.meta,
-                    color = Paper.muted,
-                    modifier = Modifier.padding(vertical = 24.dp),
-                )
+                CenteredEmpty("No $sport feed right now — check the schedule.")
             }
             shown.forEach { match ->
-                if (match.sport.equals("Cricket", ignoreCase = true)) CricketCard(match, onModal)
-                else FootballCard(match, store, onModal)
-                Spacer(Modifier.height(12.dp))
+                ScoreboardCard(match, store, onModal)
+                Spacer(Modifier.height(Space.sm))
             }
 
-            Spacer(Modifier.height(SectionGap - 12.dp))
-            SectionTitle("Match Predictions")
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(SectionGap - Space.sm))
+            SectionTitle("Match Predictions", index = "03")
+            Spacer(Modifier.height(Space.xs))
             PredictionStrip(store)
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(Space.lg))
         }
     }
 }
 
+/** A real 16:9 plate, not a fixed 275dp box, so the picture never letterboxes. */
 @Composable
 private fun StreamPlate(match: FestMatch, onCheer: () -> Unit) {
     val type = LocalPaperType.current
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .height(275.dp)
-            .background(Paper.dark),
-    ) {
-        Box(Modifier.fillMaxWidth().height(219.dp)) {
+    Column(Modifier.fillMaxWidth().background(Paper.dark)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
             Image(
                 painterResource(Res.drawable.stream_cricket),
                 contentDescription = null,
@@ -124,62 +131,60 @@ private fun StreamPlate(match: FestMatch, onCheer: () -> Unit) {
             Box(
                 Modifier.fillMaxSize().background(
                     Brush.verticalGradient(
-                        listOf(Paper.dark.copy(alpha = 0.70f), Paper.dark.copy(alpha = 0.40f)),
+                        0f to Paper.dark.copy(alpha = 0.55f),
+                        0.45f to Color.Transparent,
+                    ),
+                ),
+            )
+            // Scrim under the caption: the pitch is bright and the teams have to stay legible.
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(
+                        0.55f to Color.Transparent,
+                        1f to Paper.dark.copy(alpha = 0.92f),
                     ),
                 ),
             )
             Row(
-                Modifier.fillMaxWidth().padding(12.dp),
+                Modifier.fillMaxWidth().padding(Space.sm),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 LivePill("LIVE • ${FestShowcase.STREAM_VIEWERS} WATCHING")
                 Spacer(Modifier.weight(1f))
+                Pill("CAM 1: PITCH", Paper.dark.copy(alpha = 0.85f), Paper.page)
+                Spacer(Modifier.width(6.dp))
                 Box(
-                    Modifier
-                        .height(24.dp)
-                        .clip(RoundedCornerShape(9999.dp))
-                        .background(Paper.dark)
-                        .border(1.dp, Paper.gold, RoundedCornerShape(9999.dp))
-                        .padding(horizontal = 9.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text("Cam 1: Pitch", style = type.label, color = Paper.page)
-                }
-                Spacer(Modifier.width(4.dp))
-                Box(
-                    Modifier
+                    modifier = Modifier
                         .size(32.dp)
-                        .clip(CircleShape)
-                        .background(Paper.dark)
-                        .border(1.dp, Paper.gold, CircleShape),
+                        .clip(RoundedCornerShape(Radius.control))
+                        .background(Paper.dark.copy(alpha = 0.85f))
+                        .border(1.dp, Paper.gold, RoundedCornerShape(Radius.control))
+                        .clickable { },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Outlined.NorthEast, contentDescription = "Fullscreen", modifier = Modifier.size(14.dp), tint = Paper.page)
+                    Icon(
+                        Icons.Outlined.NorthEast,
+                        contentDescription = "Fullscreen",
+                        modifier = Modifier.size(14.dp),
+                        tint = Paper.page,
+                    )
                 }
             }
             Column(
-                Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Paper.dark)
-                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                Modifier.align(Alignment.BottomStart).padding(horizontal = Space.md, vertical = Space.md),
             ) {
-                Text(
-                    match.venueName.uppercase(),
-                    style = type.label,
-                    color = Paper.gold,
-                )
+                Text(match.venueName.uppercase(), style = type.eyebrow, color = Paper.gold)
+                Spacer(Modifier.height(4.dp))
                 Text(
                     "${match.teamA} vs ${match.teamB}",
                     style = type.h2,
                     color = Paper.page,
+                    maxLines = 2,
                 )
             }
         }
         Row(
             Modifier
-                .align(Alignment.BottomStart)
                 .fillMaxWidth()
                 .height(56.dp)
                 .background(Paper.darkRaised)
@@ -188,7 +193,7 @@ private fun StreamPlate(match: FestMatch, onCheer: () -> Unit) {
         ) {
             Column(Modifier.weight(1f)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("LIVE CROWD HYPE", style = type.label, color = Paper.page)
+                    Text("LIVE CROWD HYPE", style = type.eyebrow, color = Paper.page)
                     Spacer(Modifier.weight(1f))
                     Text("${FestShowcase.HYPE_PERCENT}%", style = type.monoCode, color = Paper.gold)
                 }
@@ -199,147 +204,107 @@ private fun StreamPlate(match: FestMatch, onCheer: () -> Unit) {
                     height = 8.dp,
                 )
             }
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(Space.sm))
             Row(
-                Modifier
-                    .height(32.dp)
-                    .clip(RoundedCornerShape(9999.dp))
+                modifier = Modifier
+                    .clip(RoundedCornerShape(Radius.control))
                     .background(Paper.gold)
                     .clickable(onClick = onCheer)
-                    .padding(horizontal = 12.dp),
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Outlined.LocalFireDepartment, contentDescription = null, modifier = Modifier.size(13.dp), tint = Paper.ink)
-                Spacer(Modifier.width(4.dp))
-                Text("Wolf Cheer", style = type.label, color = Paper.ink)
+                Icon(
+                    Icons.Outlined.LocalFireDepartment,
+                    contentDescription = null,
+                    modifier = Modifier.size(13.dp),
+                    tint = Paper.ink,
+                )
+                Spacer(Modifier.width(5.dp))
+                Text("Wolf Cheer", style = type.eyebrow, color = Paper.ink)
             }
         }
     }
 }
 
+/**
+ * One card for every sport: cricket's innings and football's goals are both two score lines, so
+ * the old split between CricketCard and FootballCard was a styling accident.
+ */
 @Composable
-private fun CricketCard(match: FestMatch, onModal: (FestModal) -> Unit) {
-    val type = LocalPaperType.current
-    Scoreboard {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            LivePill("LIVE • ${match.sport.uppercase()} T20")
-            Spacer(Modifier.weight(1f))
-            Text(match.clockOrDetail.substringBefore(" • "), style = type.monoCode, color = Paper.gold)
-        }
-        Spacer(Modifier.height(12.dp))
-        ScoreRow(match.teamAShort, match.teamA, match.scoreA, leading = true)
-        Spacer(Modifier.height(8.dp))
-        ScoreRow(match.teamBShort, match.teamB, match.scoreB, leading = false)
-        Spacer(Modifier.height(12.dp))
-        Hairline(color = Paper.darkRaised)
-        Spacer(Modifier.height(9.dp))
-        Text(match.clockOrDetail, style = type.monoCode, color = Paper.muted)
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(
-                Modifier
-                    .weight(1f)
-                    .height(32.dp)
-                    .clip(RoundedCornerShape(9999.dp))
-                    .background(Paper.darkRaised)
-                    .border(1.dp, Paper.gold, RoundedCornerShape(9999.dp))
-                    .clickable { },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("Watch Stream", style = type.label, color = Paper.page)
-            }
-            Box(
-                Modifier
-                    .weight(1f)
-                    .height(32.dp)
-                    .clip(RoundedCornerShape(9999.dp))
-                    .background(Paper.gold)
-                    .clickable { onModal(FestModal.OFFLINE_VERIFICATION) },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("Check-In (+150 🪙)", style = type.label, color = Paper.ink)
-            }
-        }
-    }
-}
-
-@Composable
-private fun FootballCard(match: FestMatch, store: UrjaAppStore, onModal: (FestModal) -> Unit) {
+private fun ScoreboardCard(match: FestMatch, store: UrjaAppStore, onModal: (FestModal) -> Unit) {
     val type = LocalPaperType.current
     val prediction = store.predictions[match.id]
-    Scoreboard {
+    Scoreboard(live = true) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             LivePill("LIVE • ${match.sport.uppercase()} ${match.stage.uppercase()}")
             Spacer(Modifier.weight(1f))
-            Text(match.clockOrDetail.substringBefore(" • ").take(6), style = type.monoValue, color = Paper.gold)
-        }
-        Spacer(Modifier.height(12.dp))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(match.teamA, style = type.title, color = Paper.page, textAlign = TextAlign.Center)
-                Spacer(Modifier.height(4.dp))
-                Text(match.teamAShort, style = type.meta, color = Paper.muted)
-            }
             Text(
-                "${match.scoreA} - ${match.scoreB}",
-                style = type.monoBig.copy(fontSize = 22.sp),
+                match.clockOrDetail.substringBefore(" • ").uppercase(),
+                style = type.monoValue.copy(fontSize = 13.sp),
                 color = Paper.gold,
             )
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(match.teamB, style = type.title, color = Paper.muted, textAlign = TextAlign.Center)
-                Spacer(Modifier.height(4.dp))
-                Text(match.teamBShort, style = type.meta, color = Paper.muted)
-            }
         }
-        Spacer(Modifier.height(12.dp))
-        Hairline(color = Paper.darkRaised)
-        Spacer(Modifier.height(9.dp))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            if (prediction != null) {
-                Box(
-                    Modifier
-                        .clip(RoundedCornerShape(9999.dp))
-                        .background(Paper.success)
-                        .padding(horizontal = 8.dp, vertical = 2.dp),
-                ) {
-                    Text("Prediction Locked 🔒 ${prediction.pickedWinner}", style = type.label, color = Paper.white)
-                }
-            }
-            Spacer(Modifier.weight(1f))
-            Text(
-                "Check-In +150 🪙 →",
-                style = type.label,
-                color = Paper.gold,
-                modifier = Modifier.clickable { onModal(FestModal.OFFLINE_VERIFICATION) },
+        Spacer(Modifier.height(Space.sm))
+        ScoreLine(match.teamAShort, match.teamA, match.scoreA, leading = true)
+        Spacer(Modifier.height(10.dp))
+        ScoreLine(match.teamBShort, match.teamB, match.scoreB, leading = false)
+        Spacer(Modifier.height(Space.sm))
+        Hairline(color = Paper.scoreboardRule)
+        Spacer(Modifier.height(10.dp))
+        Text(match.clockOrDetail, style = type.monoCode, color = Paper.muted)
+        if (prediction != null) {
+            Spacer(Modifier.height(10.dp))
+            Pill("PICKED ${prediction.pickedWinner.uppercase()}", Paper.success, Paper.white)
+        }
+        Spacer(Modifier.height(Space.sm))
+        Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+            SecondaryButton(
+                "Watch Stream",
+                onClick = { },
+                modifier = Modifier.weight(1f),
+                dark = true,
+            )
+            PrimaryButton(
+                "Check-In",
+                onClick = { onModal(FestModal.OFFLINE_VERIFICATION) },
+                modifier = Modifier.weight(1f),
+                dark = true,
             )
         }
     }
 }
 
+/** Short code, name, and the score at 34sp tabular — the figure is the point. */
 @Composable
-private fun ScoreRow(short: String, name: String, score: String, leading: Boolean) {
+private fun ScoreLine(short: String, name: String, score: String, leading: Boolean) {
     val type = LocalPaperType.current
+    val shape = RoundedCornerShape(6.dp)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Box(
-            Modifier
-                .size(28.dp)
-                .clip(CircleShape)
+            modifier = Modifier
+                .size(30.dp)
+                .clip(shape)
                 .background(if (leading) Paper.gold else Paper.darkRaised)
-                .then(if (leading) Modifier else Modifier.border(1.dp, Paper.border, CircleShape)),
+                .border(1.dp, if (leading) Paper.gold else Paper.scoreboardRule, shape),
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                short.take(2),
-                style = type.display.copy(fontSize = 11.sp),
+                short.take(2).uppercase(),
+                style = type.eyebrow,
                 color = if (leading) Paper.ink else Paper.muted,
             )
         }
-        Spacer(Modifier.width(8.dp))
-        Text(name, style = type.title, color = if (leading) Paper.page else Paper.muted)
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.width(10.dp))
+        Text(
+            name,
+            style = type.title,
+            color = if (leading) Paper.page else Paper.muted,
+            maxLines = 1,
+            modifier = Modifier.weight(1f),
+        )
         Text(
             score,
-            style = if (leading) type.monoBig else type.monoValue,
+            style = if (leading) type.score else type.monoValue.copy(fontSize = 22.sp),
             color = if (leading) Paper.gold else Paper.muted,
         )
     }
@@ -350,48 +315,35 @@ private fun PredictionStrip(store: UrjaAppStore) {
     val type = LocalPaperType.current
     val entry = store.predictions.entries.firstOrNull()
     val match = entry?.let { store.matches.firstOrNull { m -> m.id == it.key } }
+    val points = entry?.value?.pointsAwarded ?: 0
 
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(Paper.card)
-            .border(1.dp, Paper.gold, RoundedCornerShape(16.dp))
-            .padding(17.dp),
-    ) {
+    PaperCard {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                match?.let { "${it.sport.uppercase()} • ${it.startTimeLabel}" } ?: "PREDICTIONS",
-                style = type.label,
+                match?.let { "${it.sport.uppercase()} • ${it.startTimeLabel.uppercase()}" } ?: "PREDICTIONS",
+                style = type.eyebrow,
                 color = Paper.goldInk,
             )
             Spacer(Modifier.weight(1f))
-            val points = entry?.value?.pointsAwarded ?: 0
-            Box(
-                Modifier
-                    .clip(RoundedCornerShape(9999.dp))
-                    .background(if (points > 0) Paper.success else Paper.darkRaised)
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-            ) {
-                Text(
-                    if (points > 0) "Won +$points 🪙" else "Awaiting result",
-                    style = type.monoCode,
-                    color = Paper.white,
-                )
-            }
+            Pill(
+                text = if (points > 0) "WON +$points" else "AWAITING RESULT",
+                background = if (points > 0) Paper.success else Paper.card,
+                contentColor = if (points > 0) Paper.white else Paper.mutedInk,
+                borderColor = if (points > 0) null else Paper.border,
+            )
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(Space.xs))
         Text(
             match?.let { "${it.teamA} vs ${it.teamB}" } ?: "No predictions yet",
             style = type.title,
             color = Paper.ink,
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
         Text(
             entry?.value?.let { "Your pick: ${it.pickedWinner} • ${it.savedAtLabel}" }
                 ?: "Predict a winner on Arena Hub to start earning coins.",
             style = type.meta,
-            color = Paper.bodyDeep,
+            color = Paper.mutedInk,
         )
     }
 }
