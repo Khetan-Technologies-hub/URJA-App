@@ -6,7 +6,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -40,14 +42,15 @@ import com.khetantechnologies.urja.ui.components.UrjaNavBar
 import com.khetantechnologies.urja.ui.screens.FestModalSheet
 import com.khetantechnologies.urja.model.UrjaEra
 import com.khetantechnologies.urja.ui.screens.EraDetailScreen
-import com.khetantechnologies.urja.ui.screens.LegendDetailScreen
+import com.khetantechnologies.urja.ui.screens.LegendDetailPopup
+import com.khetantechnologies.urja.ui.screens.SportDetailPopup
+import com.khetantechnologies.urja.ui.screens.VenueDetailPopup
 import com.khetantechnologies.urja.ui.screens.LiveStreamScreen
 import com.khetantechnologies.urja.ui.screens.PredictMatchScreen
+import com.khetantechnologies.urja.ui.screens.SportDetailPopup
 import com.khetantechnologies.urja.ui.screens.VenueCheckInScreen
-import com.khetantechnologies.urja.ui.screens.VenueDetailScreen
+import com.khetantechnologies.urja.ui.screens.VenueDetailPopup
 import com.khetantechnologies.urja.ui.screens.MatchDetailScreen
-import com.khetantechnologies.urja.ui.screens.SportDetailScreen
-import com.khetantechnologies.urja.ui.screens.VenueDetailScreen
 import com.khetantechnologies.urja.ui.screens.HomeScreen
 import com.khetantechnologies.urja.ui.screens.LiveScreen
 import com.khetantechnologies.urja.ui.screens.ProfileScreen
@@ -106,24 +109,6 @@ fun App() {
                         onBack = { matchDetail = null },
                         onPredict = { matchDetail = null },
                     )
-                } else if (sportDetail != null) {
-                    SportDetailScreen(
-                        sportId = sportDetail!!,
-                        store = store,
-                        onBack = { sportDetail = null },
-                    )
-                } else if (legendDetail != null) {
-                    LegendDetailScreen(
-                        legendId = legendDetail!!,
-                        store = store,
-                        onBack = { legendDetail = null },
-                    )
-                } else if (venueDetail != null) {
-                    VenueDetailScreen(
-                        venueId = venueDetail!!,
-                        store = store,
-                        onBack = { venueDetail = null },
-                    )
                 } else if (liveStream != null) {
                     LiveStreamScreen(
                         matchId = liveStream!!,
@@ -148,9 +133,9 @@ fun App() {
                         store = store,
                         onBack = { eraDetail = null },
                         onEnterEra = { eraDetail = null },
-                        onSportOpen = { sportDetail = it; eraDetail = null },
-                        onLegendOpen = { legendDetail = it; eraDetail = null },
-                        onVenueOpen = { venueDetail = it; eraDetail = null },
+                        onSportOpen = { sportDetail = it },
+                        onLegendOpen = { legendDetail = it },
+                        onVenueOpen = { venueDetail = it },
                         onPredictOpen = { predictMatch = it; eraDetail = null },
                         onVenueCheckInOpen = { venueCheckIn = it; eraDetail = null },
                     )
@@ -209,6 +194,55 @@ fun App() {
                 mounted?.let { sheet ->
                     FestModalSheet(sheet, store, onClose = { modal = null })
                 }
+            }
+
+            // Sport detail popup.
+            AnimatedVisibility(
+                visible = sportDetail != null,
+                enter = fadeIn(tween(Motion.enter, easing = Motion.standard)) + slideInVertically(
+                    animationSpec = tween(Motion.enter, easing = Motion.standard),
+                    initialOffsetY = { it },
+                ),
+                exit = fadeOut(tween(Motion.exit, easing = Motion.leaving)) + slideOutVertically(
+                    animationSpec = tween(Motion.exit, easing = Motion.leaving),
+                    targetOffsetY = { it },
+                ),
+                label = "sport-popup",
+            ) {
+                val sport = (store.aadiSports + store.virasatSports).firstOrNull { it.id == sportDetail }
+                if (sport != null) SportDetailPopup(sport = sport, onClose = { sportDetail = null })
+            }
+            // Legend detail popup.
+            AnimatedVisibility(
+                visible = legendDetail != null,
+                enter = fadeIn(tween(Motion.enter, easing = Motion.standard)) + slideInVertically(
+                    animationSpec = tween(Motion.enter, easing = Motion.standard),
+                    initialOffsetY = { it },
+                ),
+                exit = fadeOut(tween(Motion.exit, easing = Motion.leaving)) + slideOutVertically(
+                    animationSpec = tween(Motion.exit, easing = Motion.leaving),
+                    targetOffsetY = { it },
+                ),
+                label = "legend-popup",
+            ) {
+                val legend = store.legends.firstOrNull { it.id == legendDetail }
+                if (legend != null) LegendDetailPopup(legend = legend, onClose = { legendDetail = null })
+            }
+            // Venue detail popup.
+            AnimatedVisibility(
+                visible = venueDetail != null,
+                enter = fadeIn(tween(Motion.enter, easing = Motion.standard)) + slideInVertically(
+                    animationSpec = tween(Motion.enter, easing = Motion.standard),
+                    initialOffsetY = { it },
+                ),
+                exit = fadeOut(tween(Motion.exit, easing = Motion.leaving)) + slideOutVertically(
+                    animationSpec = tween(Motion.exit, easing = Motion.leaving),
+                    targetOffsetY = { it },
+                ),
+                label = "venue-popup",
+            ) {
+                val venue = store.venues.firstOrNull { it.id == venueDetail }
+                if (venue != null) VenueDetailPopup(venue = venue, onClose = { venueDetail = null })
             }
         }
     }
