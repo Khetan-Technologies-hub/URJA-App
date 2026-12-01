@@ -238,46 +238,6 @@ fun HomeScreen(
 
         Spacer(Modifier.height(Space.xs))
 
-        // Era banner: makes it obvious which chapter the hub is currently scoped to.
-
-        Row(
-
-            Modifier
-
-                .fillMaxWidth()
-
-                .clip(RoundedCornerShape(Radius.control))
-
-                .background(accent.fill.copy(alpha = 0.12f))
-
-                .border(1.dp, accent.ink.copy(alpha = 0.4f), RoundedCornerShape(Radius.control))
-
-                .padding(horizontal = Space.sm, vertical = Space.xs),
-
-            verticalAlignment = Alignment.CenterVertically,
-
-        ) {
-
-            Text(eraBadge(activeEra), style = type.monoCode, color = accent.ink)
-
-            Spacer(Modifier.width(Space.xs))
-
-            Text(
-
-                eraTitle(activeEra) + " era — " + eraSummary(activeEra),
-
-                style = type.meta,
-
-                color = Paper.ink,
-
-                maxLines = 1,
-
-            )
-
-        }
-
-        Spacer(Modifier.height(Space.sm))
-
 
 
         MatchdayCard(
@@ -1054,8 +1014,6 @@ private fun ChapterRailItem(era: UrjaEra, active: Boolean, onClick: () -> Unit) 
             )
 
             Spacer(Modifier.weight(1f))
-
-            if (active) Pill("NOW", Paper.ink, Paper.page)
 
         }
 
