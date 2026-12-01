@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -42,12 +43,19 @@ import com.khetantechnologies.urja.model.FestModal
 import com.khetantechnologies.urja.state.UrjaAppStore
 import com.khetantechnologies.urja.ui.components.EraBadge
 import com.khetantechnologies.urja.ui.components.Hairline
+import com.khetantechnologies.urja.ui.components.LabelValue
 import com.khetantechnologies.urja.ui.components.PageMargin
+import com.khetantechnologies.urja.ui.components.PaperCard
 import com.khetantechnologies.urja.ui.components.Perforation
+import com.khetantechnologies.urja.ui.components.Pill
+import com.khetantechnologies.urja.ui.components.PrimaryButton
+import com.khetantechnologies.urja.ui.components.SecondaryButton
 import com.khetantechnologies.urja.ui.components.SlotMeter
 import com.khetantechnologies.urja.ui.content.FestShowcase
 import com.khetantechnologies.urja.ui.theme.LocalPaperType
 import com.khetantechnologies.urja.ui.theme.Paper
+import com.khetantechnologies.urja.ui.theme.Radius
+import com.khetantechnologies.urja.ui.theme.Space
 
 /**
  * The three sheets the design file draws as full-height frames: offline check-in verification,
@@ -72,22 +80,29 @@ fun FestModalSheet(modal: FestModal, store: UrjaAppStore, onClose: () -> Unit) {
                 .fillMaxWidth()
                 .widthIn(max = 430.dp)
                 .heightIn(max = 760.dp)
-                .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+                .clip(RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet))
                 .background(Paper.page)
-                .border(1.dp, Paper.gold, RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)),
+                .border(1.dp, Paper.gold, RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet))
+                // Keeps the sheet's actions clear of the system gesture bar.
+                .navigationBarsPadding(),
         ) {
             Box(
                 Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Box(Modifier.width(40.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Paper.border))
+                Box(
+                    Modifier
+                        .size(width = 36.dp, height = 4.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(Paper.border),
+                )
             }
             Column(
                 Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = PageMargin)
-                    .padding(bottom = 24.dp),
+                    .padding(bottom = Space.xl),
             ) {
                 when (modal) {
                     FestModal.OFFLINE_VERIFICATION -> CheckInSheet(store, onClose)
@@ -99,25 +114,30 @@ fun FestModalSheet(modal: FestModal, store: UrjaAppStore, onClose: () -> Unit) {
     }
 }
 
+/** Eyebrow, headline, one line of support copy, and the close control in the trailing corner. */
 @Composable
-private fun SheetHeading(title: String, subtitle: String, onClose: () -> Unit) {
+private fun SheetHeading(eyebrow: String, title: String, subtitle: String, onClose: () -> Unit) {
     val type = LocalPaperType.current
+    Spacer(Modifier.height(Space.md))
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
         Column(Modifier.weight(1f)) {
-            Text(title, style = type.h1, color = Paper.ink)
+            Text(eyebrow, style = type.eyebrow, color = Paper.goldInk)
             Spacer(Modifier.height(4.dp))
-            Text(subtitle, style = type.meta, color = Paper.body)
+            Text(title, style = type.h1, color = Paper.ink)
+            Spacer(Modifier.height(6.dp))
+            Text(subtitle, style = type.meta, color = Paper.mutedInk)
         }
+        Spacer(Modifier.width(Space.sm))
         Box(
             Modifier
                 .size(32.dp)
                 .clip(CircleShape)
                 .background(Paper.card)
-                .border(1.dp, Paper.gold, CircleShape)
+                .border(1.dp, Paper.ruleStrong, CircleShape)
                 .clickable(onClick = onClose),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Outlined.Close, contentDescription = "Close", modifier = Modifier.size(14.dp), tint = Paper.ink)
+            Icon(Icons.Outlined.Close, contentDescription = "Close", modifier = Modifier.size(15.dp), tint = Paper.ink)
         }
     }
 }
@@ -129,134 +149,119 @@ private fun CheckInSheet(store: UrjaAppStore, onClose: () -> Unit) {
     val match = store.matches.firstOrNull { it.id == "m_cric_live" }
 
     SheetHeading(
+        eyebrow = "PROOF OF PRESENCE",
         title = "Offline\nVerification",
         subtitle = "Prove you are at the arena to claim +150 URJA Coins.",
         onClose = onClose,
     )
-    Spacer(Modifier.height(16.dp))
+    Spacer(Modifier.height(Space.md))
 
     listOf(
         "Scan Arena QR" to "Fastest — point at the gate board",
         "Enable Location + Camera" to "Fallback — geofence and photo proof",
     ).forEachIndexed { index, (title, body) ->
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(if (option == index) Paper.activeTint else Paper.card)
-                .border(if (option == index) 2.dp else 1.dp, Paper.gold, RoundedCornerShape(12.dp))
-                .clickable { option = index }
-                .padding(if (option == index) 12.dp else 13.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        PaperCard(
+            padding = Space.sm,
+            selected = option == index,
+            onClick = { option = index },
         ) {
-            Box(
-                Modifier
-                    .size(32.dp)
-                    .clip(CircleShape)
-                    .background(Paper.dark),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    if (index == 0) Icons.Outlined.QrCode2 else Icons.Outlined.LocationOn,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                    tint = Paper.gold,
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier
+                        .size(32.dp)
+                        .clip(RoundedCornerShape(Radius.control))
+                        .background(if (option == index) Paper.ink else Paper.page)
+                        .then(
+                            if (option == index) Modifier else Modifier.border(1.dp, Paper.gold, RoundedCornerShape(Radius.control)),
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        if (index == 0) Icons.Outlined.QrCode2 else Icons.Outlined.LocationOn,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = if (option == index) Paper.page else Paper.goldInk,
+                    )
+                }
+                Spacer(Modifier.width(Space.sm))
+                Column(Modifier.weight(1f)) {
+                    Text(title, style = type.title, color = Paper.ink)
+                    Spacer(Modifier.height(2.dp))
+                    Text(body, style = type.meta, color = Paper.mutedInk)
+                }
+                Spacer(Modifier.width(Space.xs))
+                Text(
+                    if (option == index) "SELECTED" else "OPTION ${index + 1}",
+                    style = type.eyebrow,
+                    color = if (option == index) Paper.goldInk else Paper.muted,
                 )
             }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(title, style = type.title, color = Paper.ink)
-                Spacer(Modifier.height(2.dp))
-                Text(body, style = type.meta, color = Paper.body)
-            }
-            Spacer(Modifier.width(8.dp))
-            Box(
-                Modifier
-                    .clip(RoundedCornerShape(9999.dp))
-                    .background(Paper.dark)
-                    .padding(horizontal = 8.dp, vertical = 2.dp),
-            ) {
-                Text("OPTION ${index + 1}", style = type.label, color = Paper.gold)
-            }
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(Space.xs))
     }
 
-    Spacer(Modifier.height(8.dp))
+    Spacer(Modifier.height(Space.sm))
     if (match != null) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(Paper.card)
-                .border(1.dp, Paper.border, RoundedCornerShape(12.dp))
-                .padding(13.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text("CHECKING IN AT", style = type.label, color = Paper.goldInk)
-                Spacer(Modifier.height(2.dp))
-                Text("${match.teamA} vs ${match.teamB}", style = type.rowTitle, color = Paper.ink)
-                Spacer(Modifier.height(2.dp))
-                Text("${match.venueName} • ${match.clockOrDetail}", style = type.meta, color = Paper.body)
+        PaperCard(padding = Space.sm) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("CHECKING IN AT", style = type.eyebrow, color = Paper.mutedInk)
+                    Spacer(Modifier.height(3.dp))
+                    Text("${match.teamA} vs ${match.teamB}", style = type.title, color = Paper.ink)
+                    Spacer(Modifier.height(3.dp))
+                    Text("${match.venueName} • ${match.clockOrDetail}", style = type.meta, color = Paper.mutedInk)
+                }
+                EraBadge(FestShowcase.eraForDay(match.dayNumber))
             }
-            EraBadge(FestShowcase.eraForDay(match.dayNumber))
         }
     }
 
-    Spacer(Modifier.height(16.dp))
-    Text("REQUIREMENTS", style = type.label, color = Paper.ink)
-    Spacer(Modifier.height(8.dp))
+    Spacer(Modifier.height(Space.md))
+    Text("REQUIREMENTS", style = type.eyebrow, color = Paper.ink)
+    Spacer(Modifier.height(Space.xs))
     listOf(
         "Within 50 m of the venue geofence",
         "Only while the match is LIVE",
         "One verified check-in per day",
     ).forEach { rule ->
         Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.CheckCircle, contentDescription = null, modifier = Modifier.size(14.dp), tint = Paper.successInk)
-            Spacer(Modifier.width(8.dp))
-            Text(rule, style = type.meta, color = Paper.bodyDeep)
+            Icon(
+                Icons.Outlined.CheckCircle,
+                contentDescription = null,
+                modifier = Modifier.size(14.dp),
+                tint = Paper.successInk,
+            )
+            Spacer(Modifier.width(Space.xs))
+            Text(rule, style = type.meta, color = Paper.mutedInk)
         }
     }
 
-    Spacer(Modifier.height(16.dp))
+    Spacer(Modifier.height(Space.md))
     Text(
         "Check-ins are verified against the arena geofence. Fake submissions lock your account for the rest of the day.",
         style = type.meta,
-        color = Paper.muted,
+        color = Paper.mutedInk,
     )
 
-    Spacer(Modifier.height(16.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(
-            Modifier
-                .weight(1f)
-                .height(44.dp)
-                .clip(RoundedCornerShape(9999.dp))
-                .border(1.dp, Paper.gold, RoundedCornerShape(9999.dp))
-                .clickable(onClick = onClose),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text("Cancel", style = type.button, color = Paper.ink)
-        }
-        Box(
-            Modifier
-                .weight(1.6f)
-                .height(44.dp)
-                .clip(RoundedCornerShape(9999.dp))
-                .background(Paper.gold)
-                .clickable {
-                    store.submitVenueCheckIn(
-                        matchId = match?.id ?: "m_cric_live",
-                        photoSourceLabel = if (option == 0) "Arena QR" else "Camera + GPS",
-                        distanceMeters = 22,
-                    )
-                    onClose()
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            Text("Submit Proof & Claim +150 🪙", style = type.button, color = Paper.ink)
-        }
+    Spacer(Modifier.height(Space.md))
+    Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+        SecondaryButton(
+            text = "Cancel",
+            onClick = onClose,
+            modifier = Modifier.weight(1f),
+        )
+        PrimaryButton(
+            text = "Submit & Claim +150",
+            onClick = {
+                store.submitVenueCheckIn(
+                    matchId = match?.id ?: "m_cric_live",
+                    photoSourceLabel = if (option == 0) "Arena QR" else "Camera + GPS",
+                    distanceMeters = 22,
+                )
+                onClose()
+            },
+            modifier = Modifier.weight(1.6f),
+        )
     }
 }
 
@@ -264,11 +269,12 @@ private fun CheckInSheet(store: UrjaAppStore, onClose: () -> Unit) {
 private fun NotificationsSheet(onClose: () -> Unit) {
     val type = LocalPaperType.current
     SheetHeading(
+        eyebrow = "INBOX",
         title = "Notifications",
         subtitle = "3 unread • predictions, stamps and gate alerts.",
         onClose = onClose,
     )
-    Spacer(Modifier.height(16.dp))
+    Spacer(Modifier.height(Space.md))
 
     FestShowcase.notifications.forEachIndexed { index, item ->
         if (index > 0) Hairline()
@@ -282,38 +288,32 @@ private fun NotificationsSheet(onClose: () -> Unit) {
             FestShowcase.Tone.SUCCESS -> Paper.white
             FestShowcase.Tone.GOLD -> Paper.ink
         }
-        Row(Modifier.fillMaxWidth().padding(vertical = 13.dp)) {
+        Row(Modifier.fillMaxWidth().padding(vertical = Space.sm)) {
             Box(
                 Modifier.size(32.dp).clip(CircleShape).background(toneBg),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(item.icon, contentDescription = null, modifier = Modifier.size(16.dp), tint = toneFg)
             }
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(Space.sm))
             Column(Modifier.weight(1f)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(item.label, style = type.label, color = Paper.goldInk)
+                    Text(item.label, style = type.eyebrow, color = Paper.goldInk)
                     Spacer(Modifier.weight(1f))
                     Text(item.timeLabel, style = type.monoCode, color = Paper.muted)
                 }
                 Spacer(Modifier.height(4.dp))
-                Text(item.body, style = type.meta, color = Paper.bodyDeep)
+                Text(item.body, style = type.meta, color = Paper.ink)
             }
         }
     }
 
-    Spacer(Modifier.height(16.dp))
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .height(44.dp)
-            .clip(RoundedCornerShape(9999.dp))
-            .background(Paper.gold)
-            .clickable(onClick = onClose),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text("Mark All Read & Close", style = type.button, color = Paper.ink)
-    }
+    Spacer(Modifier.height(Space.md))
+    PrimaryButton(
+        text = "Mark All Read & Close",
+        onClick = onClose,
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 @Composable
@@ -322,85 +322,64 @@ private fun TicketSheet(onClose: () -> Unit) {
     val stub = FestShowcase.ticketStubs.first()
 
     SheetHeading(
+        eyebrow = "GATE PASS",
         title = "Entry Pass",
         subtitle = "Show this stub at the gate. Screenshot works offline.",
         onClose = onClose,
     )
-    Spacer(Modifier.height(16.dp))
+    Spacer(Modifier.height(Space.md))
 
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(Paper.card)
-            .border(1.dp, Paper.gold, RoundedCornerShape(16.dp))
-            .padding(16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text("URJA'27 • TIET PATIALA", style = type.label, color = Paper.goldInk)
+    PaperCard(padding = Space.md) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("URJA'27 • TIET PATIALA", style = type.eyebrow, color = Paper.goldInk)
+            Spacer(Modifier.weight(1f))
+            Pill("OFFLINE READY", Paper.page, Paper.goldInk, borderColor = Paper.gold)
+        }
         Spacer(Modifier.height(8.dp))
         Text(stub.title, style = type.h1, color = Paper.ink)
         Spacer(Modifier.height(4.dp))
-        Text(stub.where, style = type.meta, color = Paper.bodyDeep)
-        Spacer(Modifier.height(12.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Column {
-                Text("DATE", style = type.label, color = Paper.muted)
-                Text("26 NOV 2026", style = type.monoValue, color = Paper.ink)
-            }
-            Column {
-                Text("GATE", style = type.label, color = Paper.muted)
-                Text("06:30 PM", style = type.monoValue, color = Paper.ink)
-            }
-            Column {
-                Text("PASS", style = type.label, color = Paper.muted)
-                Text(stub.code, style = type.monoValue, color = Paper.goldInk)
-            }
+        Text(stub.where, style = type.meta, color = Paper.mutedInk)
+        Spacer(Modifier.height(Space.md))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.md)) {
+            LabelValue("Date", "26 NOV", Modifier.weight(1f))
+            LabelValue("Gate", "06:30 PM", Modifier.weight(1f))
+            LabelValue("Pass", stub.code, Modifier.weight(1f), Paper.goldInk)
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(Space.md))
         Perforation()
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(Space.md))
         Box(
             Modifier
+                .align(Alignment.CenterHorizontally)
                 .size(148.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(Radius.control))
                 .background(Paper.page)
-                .border(1.dp, Paper.gold, RoundedCornerShape(12.dp)),
+                .border(1.dp, Paper.ruleStrong, RoundedCornerShape(Radius.control)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(Icons.Outlined.QrCode2, contentDescription = "QR code", modifier = Modifier.size(96.dp), tint = Paper.ink)
         }
-        Spacer(Modifier.height(12.dp))
-        Text(stub.statusLabel, style = type.label, color = Paper.successInk)
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(Space.sm))
+        Box(Modifier.align(Alignment.CenterHorizontally)) {
+            Pill(stub.statusLabel.uppercase(), Paper.success, Paper.white)
+        }
+        Spacer(Modifier.height(Space.md))
         SlotMeter(fraction = 0.62f, track = Paper.page)
         Spacer(Modifier.height(6.dp))
-        Text("Gate closes in 42 mins", style = type.meta, color = Paper.body)
+        Text("Gate closes in 42 mins", style = type.eyebrow, color = Paper.mutedInk)
     }
 
-    Spacer(Modifier.height(16.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(
-            Modifier
-                .weight(1f)
-                .height(44.dp)
-                .clip(RoundedCornerShape(9999.dp))
-                .background(Paper.gold)
-                .clickable(onClick = onClose),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text("Add to Wallet", style = type.button, color = Paper.ink)
-        }
-        Box(
-            Modifier
-                .weight(1f)
-                .height(44.dp)
-                .clip(RoundedCornerShape(9999.dp))
-                .border(1.dp, Paper.gold, RoundedCornerShape(9999.dp))
-                .clickable(onClick = onClose),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text("Close", style = type.button, color = Paper.ink)
-        }
+    Spacer(Modifier.height(Space.md))
+    Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+        PrimaryButton(
+            text = "Add to Wallet",
+            onClick = onClose,
+            modifier = Modifier.weight(1f),
+        )
+        SecondaryButton(
+            text = "Close",
+            onClick = onClose,
+            modifier = Modifier.weight(1f),
+        )
     }
 }
