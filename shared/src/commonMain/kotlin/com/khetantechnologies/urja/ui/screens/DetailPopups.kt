@@ -29,6 +29,7 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.layout.widthIn
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
@@ -176,12 +177,12 @@ private fun ImageHeader(painter: androidx.compose.ui.graphics.painter.Painter, t
 private fun DetailSheet(onClose: () -> Unit, content: @Composable () -> Unit) {
     val type = LocalPaperType.current
     val scope = rememberCoroutineScope()
-    val offsetY = remember { Animatable(0f) }
+    // Live offset during drag (mutable so it recomposes immediately).
+    val dragOffset = remember { mutableStateOf(0f) }
+    // Draggable state accumulates delta into dragOffset.
     val dragState = rememberDraggableState { delta ->
-        scope.launch {
-            val next = (offsetY.value + delta).coerceAtLeast(0f)
-            offsetY.snapTo(next)
-        }
+        val next = kotlin.math.max(dragOffset.value + delta, 0f)
+        dragOffset.value = next
     }
     Box(Modifier.fillMaxSize()) {
         Box(
@@ -197,7 +198,7 @@ private fun DetailSheet(onClose: () -> Unit, content: @Composable () -> Unit) {
         Column(
             Modifier
                 .align(Alignment.BottomCenter)
-                .offset(y = offsetY.value.dp)
+                .offset { IntOffset(0, dragOffset.value.toInt()) }
                 .fillMaxWidth()
                 .widthIn(max = 430.dp)
                 .heightIn(max = 760.dp)
@@ -213,11 +214,15 @@ private fun DetailSheet(onClose: () -> Unit, content: @Composable () -> Unit) {
                     .draggable(
                         orientation = Orientation.Vertical,
                         state = dragState,
-                        onDragStopped = {
-                            if (offsetY.value > 120f) {
+                        onDragStopped = { _ ->
+                            if (dragOffset.value > 120f) {
                                 onClose()
                             } else {
-                                scope.launch { offsetY.animateTo(0f) }
+                                scope.launch {
+                                    val start = dragOffset.value
+                                    val anim = Animatable(start)
+                                    anim.animateTo(0f) { dragOffset.value = value }
+                                }
                             }
                         },
                     )
