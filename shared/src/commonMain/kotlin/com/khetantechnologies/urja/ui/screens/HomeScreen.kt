@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,6 +27,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -99,6 +101,12 @@ fun HomeScreen(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = PageMargin),
     ) {
+        Spacer(Modifier.height(Space.md))
+
+        // Fest hero — sets the once-a-year sports-fest mood at the top of the hub.
+        FestHeroBanner(accent = accent)
+        Spacer(Modifier.height(Space.sm))
+        LiveTicker(matches = store.matches, accent = accent)
         Spacer(Modifier.height(Space.md))
 
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
@@ -285,6 +293,72 @@ private fun eraHero(era: UrjaEra): FestShowcase.HeroCard = when (era) {
         trailing = "+300 🪙 Check-In",
         live = false,
     )
+}
+
+/** Bold fest banner: sets the once-a-year sports-fest mood. */
+@Composable
+private fun FestHeroBanner(accent: com.khetantechnologies.urja.ui.theme.EraAccent) {
+    val type = LocalPaperType.current
+    val shape = RoundedCornerShape(Radius.plate)
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(Brush.verticalGradient(listOf(Paper.dark, Paper.ink)))
+            .border(1.dp, Paper.scoreboardRule, shape)
+            .padding(Space.card),
+    ) {
+        Column {
+            Text("URJA'27", style = type.display.copy(fontSize = 34.sp, letterSpacing = 2.sp), color = Paper.page)
+            Text("THE EVOLUTION OF INDIAN SPORTS", style = type.eyebrow, color = Paper.gold)
+            Spacer(Modifier.height(Space.xs))
+            Text("NOV 26 – 30  •  11TH EDITION  •  TIET PATIALA", style = type.monoCode, color = Paper.muted)
+            Spacer(Modifier.height(Space.sm))
+            Text("~ Ignite the Spirit ~", style = type.bodyText, color = accent.fill)
+        }
+    }
+}
+
+/** Scrolling live-score ticker for fest energy. */
+@Composable
+private fun LiveTicker(matches: List<com.khetantechnologies.urja.model.FestMatch>, accent: com.khetantechnologies.urja.ui.theme.EraAccent) {
+    val type = LocalPaperType.current
+    val scrollState = rememberScrollState()
+    LaunchedEffect(matches) {
+        while (true) {
+            scrollState.animateScrollTo(scrollState.maxValue, animationSpec = androidx.compose.animation.core.tween(12000))
+            scrollState.scrollTo(0)
+        }
+    }
+    val shape = RoundedCornerShape(Radius.control)
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(Paper.card)
+            .border(1.dp, Paper.goldInk, shape)
+            .padding(vertical = Space.xs),
+    ) {
+        Row(
+            Modifier.horizontalScroll(scrollState),
+            horizontalArrangement = Arrangement.spacedBy(Space.lg),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Spacer(Modifier.width(Space.sm))
+            matches.take(8).forEach { m ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (m.status == com.khetantechnologies.urja.model.MatchStatus.LIVE) {
+                        Box(Modifier.size(8.dp).clip(RoundedCornerShape(9999.dp)).background(Paper.live))
+                        Spacer(Modifier.width(4.dp))
+                    }
+                    Text("${m.teamA} ${m.scoreA}-${m.scoreB} ${m.teamB}", style = type.monoCode, color = Paper.ink)
+                    Spacer(Modifier.width(Space.xs))
+                    Text(if (m.status == com.khetantechnologies.urja.model.MatchStatus.LIVE) "LIVE" else m.status.name, style = type.eyebrow, color = if (m.status == com.khetantechnologies.urja.model.MatchStatus.LIVE) Paper.live else Paper.mutedInk)
+                }
+            }
+            Spacer(Modifier.width(Space.sm))
+        }
+    }
 }
 
 /**
