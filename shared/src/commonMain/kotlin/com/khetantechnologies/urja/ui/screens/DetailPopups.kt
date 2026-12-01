@@ -50,6 +50,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -181,8 +184,34 @@ private fun DetailSheet(onClose: () -> Unit, content: @Composable () -> Unit) {
     val scope = rememberCoroutineScope()
     // Live offset during drag (mutable so it recomposes immediately).
     val dragOffset = remember { mutableStateOf(0f) }
-    // Track if we're currently dragging
-    val isDragging = remember { mutableStateOf(false) }
+    // Scroll state for the content area.
+    val scrollState = rememberScrollState()
+
+    // Nested scroll connection: when content is scrolled to top and user drags down,
+    // intercept the scroll and move the sheet instead.
+    val nestedScrollConnection = remember {
+        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+            override fun onPreScroll(available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
+                if (scrollState.value == 0 && available.y > 0) {
+                    // Content at top, dragging down -> move sheet
+                    val consumed = kotlin.math.min(available.y, Float.MAX_VALUE)
+                    dragOffset.value += consumed
+                    return androidx.compose.ui.geometry.Offset(0f, consumed)
+                }
+                return androidx.compose.ui.geometry.Offset.Zero
+            }
+
+            override fun onPostScroll(consumed: androidx.compose.ui.geometry.Offset, available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
+                // If sheet is offset and user drags up, move sheet up
+                if (dragOffset.value > 0 && available.y < 0) {
+                    val consumedAmount = kotlin.math.min(-available.y, dragOffset.value)
+                    dragOffset.value -= consumedAmount
+                    return androidx.compose.ui.geometry.Offset(0f, -consumedAmount)
+                }
+                return androidx.compose.ui.geometry.Offset.Zero
+            }
+        }
+    }
 
     Box(Modifier.fillMaxSize()) {
         Box(
@@ -205,9 +234,10 @@ private fun DetailSheet(onClose: () -> Unit, content: @Composable () -> Unit) {
                 .clip(RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet))
                 .background(Paper.page)
                 .border(1.dp, Paper.goldInk, RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet))
+                .nestedScroll(nestedScrollConnection)
                 .navigationBarsPadding(),
         ) {
-            // Draggable handle area
+            // Draggable handle area (always draggable)
             Box(
                 Modifier
                     .fillMaxWidth()
@@ -215,7 +245,7 @@ private fun DetailSheet(onClose: () -> Unit, content: @Composable () -> Unit) {
                     .pointerInput(Unit) {
                         detectVerticalDragGestures(
                             onDragStart = { _ ->
-                                isDragging.value = true
+                                // no-op
                             },
                             onVerticalDrag = { change, dragAmount ->
                                 change.consume()
@@ -223,7 +253,6 @@ private fun DetailSheet(onClose: () -> Unit, content: @Composable () -> Unit) {
                                 dragOffset.value = next
                             },
                             onDragEnd = {
-                                isDragging.value = false
                                 if (dragOffset.value > 120f) {
                                     onClose()
                                 } else {
@@ -235,7 +264,6 @@ private fun DetailSheet(onClose: () -> Unit, content: @Composable () -> Unit) {
                                 }
                             },
                             onDragCancel = {
-                                isDragging.value = false
                                 scope.launch {
                                     val start = dragOffset.value
                                     val anim = Animatable(start)
@@ -256,7 +284,7 @@ private fun DetailSheet(onClose: () -> Unit, content: @Composable () -> Unit) {
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(scrollState)
                     .padding(horizontal = PageMargin)
                     .padding(bottom = Space.xl),
             ) {
