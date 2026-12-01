@@ -76,7 +76,7 @@ fun App() {
     var modal by remember { mutableStateOf<FestModal?>(null) }
     var eraDetail by remember { mutableStateOf<UrjaEra?>(null) }
     var matchDetail by remember { mutableStateOf<String?>(null) }
-    var sportDetail by remember { mutableStateOf<String?>("sport_wrestling_aadi") }
+    var sportDetail by remember { mutableStateOf<String?>(null) }
     var legendDetail by remember { mutableStateOf<String?>(null) }
     var venueDetail by remember { mutableStateOf<String?>(null) }
     var liveStream by remember { mutableStateOf<String?>(null) }
