@@ -33,6 +33,7 @@ import com.khetantechnologies.urja.model.HeritageSport
 import com.khetantechnologies.urja.model.LegendProfile
 import com.khetantechnologies.urja.model.UrjaEra
 import com.khetantechnologies.urja.state.UrjaAppStore
+import com.khetantechnologies.urja.SystemBackHandler
 import com.khetantechnologies.urja.ui.components.PageMargin
 import com.khetantechnologies.urja.ui.components.Pill
 import com.khetantechnologies.urja.ui.components.PrimaryButton
@@ -44,7 +45,6 @@ import com.khetantechnologies.urja.ui.theme.Paper
 import com.khetantechnologies.urja.ui.theme.accentFor
 import com.khetantechnologies.urja.ui.theme.eraBadge
 import com.khetantechnologies.urja.ui.theme.eraStyle
-import com.khetantechnologies.urja.ui.theme.eraTitle
 
 /**
  * Full-screen detail for one of the four eras: heritage sports, legends, milestones and future
@@ -55,7 +55,6 @@ fun EraDetailScreen(
     era: UrjaEra,
     store: UrjaAppStore,
     onBack: () -> Unit,
-    onEnterEra: () -> Unit,
     onSportOpen: (String) -> Unit = {},
     onLegendOpen: (String) -> Unit = {},
     onVenueOpen: (String) -> Unit = {},
@@ -66,6 +65,8 @@ fun EraDetailScreen(
     val accent = accentFor(era)
     val style = eraStyle(era)
     val traditional = style <= EraStyle.Heritage
+
+    SystemBackHandler(enabled = true) { onBack() }
 
     Column(
         Modifier
@@ -133,23 +134,6 @@ fun EraDetailScreen(
 
         Spacer(Modifier.height(Space.lg))
 
-        // CTA.
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(Radius.control))
-                .background(if (traditional) accent.ink else Paper.ink)
-                .clickable(onClick = onEnterEra)
-                .padding(vertical = 14.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                "Enter ${eraTitle(era)} era",
-                style = type.button,
-                color = Paper.page,
-            )
-        }
-        Spacer(Modifier.height(Space.xl))
     }
 }
 

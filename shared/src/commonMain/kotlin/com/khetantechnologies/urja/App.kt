@@ -100,7 +100,7 @@ fun App() {
     }
 
     SystemBackHandler(enabled = modal != null || tab != FestTab.HOME || sportDetail != null || legendDetail != null || venueDetail != null || matchDetail != null || eraDetail != null || liveStream != null || predictMatch != null || venueCheckIn != null) {
-        if (modal != null) modal = null else if (eraDetail != null) eraDetail = null else if (matchDetail != null) matchDetail = null else if (sportDetail != null) sportDetail = null else if (legendDetail != null) legendDetail = null else if (venueDetail != null) venueDetail = null else if (liveStream != null) liveStream = null else if (predictMatch != null) predictMatch = null else if (venueCheckIn != null) venueCheckIn = null else tab = FestTab.HOME
+        if (modal != null) modal = null else if (sportDetail != null) sportDetail = null else if (legendDetail != null) legendDetail = null else if (venueDetail != null) venueDetail = null else if (matchDetail != null) matchDetail = null else if (liveStream != null) liveStream = null else if (predictMatch != null) predictMatch = null else if (venueCheckIn != null) venueCheckIn = null else if (eraDetail != null) eraDetail = null else tab = FestTab.HOME
     }
 
     UrjaTheme(era = store.activeEra) {
@@ -149,7 +149,6 @@ fun App() {
                             era = eraDetail!!,
                             store = store,
                             onBack = { eraDetail = null },
-                            onEnterEra = { eraDetail = null },
                             onSportOpen = { sportDetail = it },
                             onLegendOpen = { legendDetail = it },
                             onVenueOpen = { venueDetail = it },
