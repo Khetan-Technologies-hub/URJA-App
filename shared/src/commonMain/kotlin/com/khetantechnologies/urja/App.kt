@@ -40,6 +40,7 @@ import com.khetantechnologies.urja.ui.components.UrjaNavBar
 import com.khetantechnologies.urja.ui.screens.FestModalSheet
 import com.khetantechnologies.urja.model.UrjaEra
 import com.khetantechnologies.urja.ui.screens.EraDetailScreen
+import com.khetantechnologies.urja.ui.screens.MatchDetailScreen
 import com.khetantechnologies.urja.ui.screens.HomeScreen
 import com.khetantechnologies.urja.ui.screens.LiveScreen
 import com.khetantechnologies.urja.ui.screens.ProfileScreen
@@ -63,6 +64,7 @@ fun App() {
     var tab by remember { mutableStateOf(FestTab.HOME) }
     var modal by remember { mutableStateOf<FestModal?>(null) }
     var eraDetail by remember { mutableStateOf<UrjaEra?>(null) }
+    var matchDetail by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(store) {
         store.loadInitialData()
@@ -71,7 +73,7 @@ fun App() {
     }
 
     SystemBackHandler(enabled = modal != null || tab != FestTab.HOME) {
-        if (modal != null) modal = null else tab = FestTab.HOME
+        if (modal != null) modal = null else if (eraDetail != null) eraDetail = null else if (matchDetail != null) matchDetail = null else tab = FestTab.HOME
     }
 
     UrjaTheme(era = store.activeEra) {
@@ -90,6 +92,13 @@ fun App() {
                         store = store,
                         onBack = { eraDetail = null },
                         onEnterEra = { eraDetail = null },
+                    )
+                } else if (matchDetail != null) {
+                    MatchDetailScreen(
+                        matchId = matchDetail!!,
+                        store = store,
+                        onBack = { matchDetail = null },
+                        onPredict = { matchDetail = null },
                     )
                 } else {
                     UrjaHeader(
@@ -122,9 +131,9 @@ fun App() {
                         modifier = Modifier.weight(1f),
                     ) { current ->
                         when (current) {
-                            FestTab.HOME -> HomeScreen(store, onTab = { tab = it }, onModal = { modal = it }, onEraOpen = { eraDetail = it })
+                            FestTab.HOME -> HomeScreen(store, onTab = { tab = it }, onModal = { modal = it }, onEraOpen = { eraDetail = it }, onMatchOpen = { matchDetail = it })
                             FestTab.SCHEDULE -> ScheduleScreen(store, onModal = { modal = it })
-                            FestTab.LIVE -> LiveScreen(store, onModal = { modal = it })
+                            FestTab.LIVE -> LiveScreen(store, onModal = { modal = it }, onMatchOpen = { matchDetail = it })
                             FestTab.REWARDS -> RewardsScreen(store, onModal = { modal = it })
                             FestTab.PROFILE -> ProfileScreen(store, onModal = { modal = it })
                         }

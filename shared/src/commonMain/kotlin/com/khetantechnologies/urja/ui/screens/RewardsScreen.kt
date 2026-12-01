@@ -89,14 +89,14 @@ fun RewardsScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit) {
                 )
                 Spacer(Modifier.width(Space.sm))
                 Column(Modifier.weight(1f)) {
-                    Text(FestShowcase.RANK_TIER_LABEL, style = type.eyebrow, color = Paper.gold)
+                    Text(FestShowcase.RANK_TIER_LABEL, style = type.eyebrow, color = Paper.page)
                     Spacer(Modifier.height(2.dp))
                     Text(formatPoints(coins), style = type.monoBig, color = Paper.page)
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text("URJA COINS", style = type.eyebrow, color = Paper.muted)
                     Spacer(Modifier.height(2.dp))
-                    Text("$remaining TO ALPHA", style = type.monoCode, color = Paper.gold)
+                    Text("$remaining TO ALPHA", style = type.monoCode, color = Paper.page)
                 }
             }
             Spacer(Modifier.height(Space.md))

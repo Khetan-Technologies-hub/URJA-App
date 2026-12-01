@@ -68,7 +68,7 @@ import urjaapp.shared.generated.resources.stream_cricket
  * card shape for every sport, and the settled-prediction strip.
  */
 @Composable
-fun LiveScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit) {
+fun LiveScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onMatchOpen: (String) -> Unit = {}) {
     val liveMatches = store.matches.filter { it.status == MatchStatus.LIVE }
     val featured = liveMatches.firstOrNull { it.isStreamed } ?: liveMatches.firstOrNull()
     var sport by remember { mutableStateOf("All Live") }
@@ -103,7 +103,7 @@ fun LiveScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit) {
                 CenteredEmpty("No $sport feed right now — check the schedule.")
             }
             shown.forEach { match ->
-                ScoreboardCard(match, store, onModal)
+                ScoreboardCard(match, store, onModal, onMatchOpen)
                 Spacer(Modifier.height(Space.sm))
             }
 
@@ -173,7 +173,7 @@ private fun StreamPlate(match: FestMatch, onCheer: () -> Unit) {
             Column(
                 Modifier.align(Alignment.BottomStart).padding(horizontal = Space.md, vertical = Space.md),
             ) {
-                Text(match.venueName.uppercase(), style = type.eyebrow, color = Paper.gold)
+                Text(match.venueName.uppercase(), style = type.eyebrow, color = Paper.page)
                 Spacer(Modifier.height(4.dp))
                 Text(
                     "${match.teamA} vs ${match.teamB}",
@@ -195,7 +195,7 @@ private fun StreamPlate(match: FestMatch, onCheer: () -> Unit) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("LIVE CROWD HYPE", style = type.eyebrow, color = Paper.page)
                     Spacer(Modifier.weight(1f))
-                    Text("${FestShowcase.HYPE_PERCENT}%", style = type.monoCode, color = Paper.gold)
+                    Text("${FestShowcase.HYPE_PERCENT}%", style = type.monoCode, color = Paper.page)
                 }
                 Spacer(Modifier.height(6.dp))
                 SlotMeter(
@@ -231,17 +231,17 @@ private fun StreamPlate(match: FestMatch, onCheer: () -> Unit) {
  * the old split between CricketCard and FootballCard was a styling accident.
  */
 @Composable
-private fun ScoreboardCard(match: FestMatch, store: UrjaAppStore, onModal: (FestModal) -> Unit) {
+private fun ScoreboardCard(match: FestMatch, store: UrjaAppStore, onModal: (FestModal) -> Unit, onMatchOpen: (String) -> Unit = {}) {
     val type = LocalPaperType.current
     val prediction = store.predictions[match.id]
-    Scoreboard(live = true) {
+    Scoreboard(live = true, onClick = { onMatchOpen(match.id) }) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             LivePill("LIVE • ${match.sport.uppercase()} ${match.stage.uppercase()}")
             Spacer(Modifier.weight(1f))
             Text(
                 match.clockOrDetail.substringBefore(" • ").uppercase(),
                 style = type.monoValue.copy(fontSize = 13.sp),
-                color = Paper.gold,
+                color = Paper.page,
             )
         }
         Spacer(Modifier.height(Space.sm))
