@@ -6,7 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,15 +14,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.LocationOn
-import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material.icons.outlined.SportsSoccer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,24 +29,30 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.khetantechnologies.urja.model.FestMatch
 import com.khetantechnologies.urja.model.FestModal
 import com.khetantechnologies.urja.state.UrjaAppStore
+import com.khetantechnologies.urja.ui.components.CenteredEmpty
 import com.khetantechnologies.urja.ui.components.EraBadge
 import com.khetantechnologies.urja.ui.components.FilterChips
+import com.khetantechnologies.urja.ui.components.Hairline
+import com.khetantechnologies.urja.ui.components.LabelValue
+import com.khetantechnologies.urja.ui.components.MetaRow
 import com.khetantechnologies.urja.ui.components.PageMargin
+import com.khetantechnologies.urja.ui.components.PaperCard
+import com.khetantechnologies.urja.ui.components.Pill
 import com.khetantechnologies.urja.ui.components.SectionGap
 import com.khetantechnologies.urja.ui.content.FestShowcase
 import com.khetantechnologies.urja.ui.theme.LocalPaperType
 import com.khetantechnologies.urja.ui.theme.Paper
+import com.khetantechnologies.urja.ui.theme.Radius
+import com.khetantechnologies.urja.ui.theme.Space
 import com.khetantechnologies.urja.ui.theme.accentFor
 
 /**
- * `2. Schedule & Calendar` (390×884): view toggle, day strip, sport chips and the chronological
- * timeline of event cards.
+ * `2. Schedule & Calendar`: a two-state view switch, the day rail, sport chips with counts and the
+ * chronological timeline.
  */
 @Composable
 fun ScheduleScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit) {
@@ -64,11 +65,13 @@ fun ScheduleScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit) {
         .map { it.dayNumber to it.dayLabel.substringAfter("·").trim().uppercase() }
         .distinct()
         .sortedBy { it.first }
+    val dayMatches = store.matches.filter { it.dayNumber == day }
     val sportFilters = listOf("All Sports") + store.matches.map { it.sport }.distinct().sorted()
-
-    val visible = store.matches.filter { match ->
-        match.dayNumber == day && (sport == "All Sports" || match.sport == sport)
+    val counts = buildMap {
+        put("All Sports", dayMatches.size)
+        sportFilters.drop(1).forEach { key -> put(key, dayMatches.count { it.sport == key }) }
     }
+    val visible = dayMatches.filter { sport == "All Sports" || it.sport == sport }
 
     Column(
         Modifier
@@ -76,100 +79,104 @@ fun ScheduleScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit) {
             .verticalScroll(rememberScrollState())
             .padding(horizontal = PageMargin),
     ) {
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(Space.sm))
+        // The toggle sits beside the eyebrow, not the headline: at 360dp the two together ran
+        // out of room and the title bled under the control.
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Fest\nTimeline", style = type.h1.copy(lineHeight = 30.sp), color = Paper.ink)
+            Text("PROGRAMME", style = type.eyebrow, color = Paper.goldInk)
             Spacer(Modifier.weight(1f))
             ViewToggle(view) { view = it }
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(6.dp))
+        Text("Fest Timeline", style = type.h1, color = Paper.ink)
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        Spacer(Modifier.height(Space.md))
+        Row(horizontalArrangement = Arrangement.spacedBy(Space.xs), modifier = Modifier.fillMaxWidth()) {
             days.forEach { (number, dateLabel) ->
                 DayTile(
-                    dayLabel = "DAY $number",
+                    dayLabel = number.toString().padStart(2, '0'),
                     dateLabel = dateLabel,
                     selected = day == number,
                     modifier = Modifier.weight(1f),
                 ) { day = number }
             }
         }
-        Spacer(Modifier.height(12.dp))
-        FilterChips(options = sportFilters, selected = sport, onSelect = { sport = it })
+
+        Spacer(Modifier.height(Space.sm))
+        FilterChips(options = sportFilters, selected = sport, onSelect = { sport = it }, counts = counts)
 
         Spacer(Modifier.height(SectionGap))
         if (view == 0) {
             if (visible.isEmpty()) {
-                Text(
-                    "No matches on this day for $sport.",
-                    style = type.meta,
-                    color = Paper.muted,
-                    modifier = Modifier.padding(vertical = 32.dp),
-                )
+                CenteredEmpty("No $sport on day $day. Try another day or sport.")
             }
             visible.forEachIndexed { index, match ->
                 TimelineRow(
                     match = match,
-                    showDivider = index != visible.lastIndex,
+                    last = index == visible.lastIndex,
                     onGetTicket = { onModal(FestModal.TICKET_STUB) },
                 )
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(Space.sm))
             }
         } else {
             store.venues.forEach { venue ->
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Paper.card)
-                        .border(1.dp, Paper.gold, RoundedCornerShape(12.dp))
-                        .padding(13.dp),
-                ) {
+                PaperCard {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Outlined.LocationOn, contentDescription = null, modifier = Modifier.size(14.dp), tint = Paper.goldInk)
+                        Icon(
+                            Icons.Outlined.LocationOn,
+                            contentDescription = null,
+                            modifier = Modifier.size(15.dp),
+                            tint = Paper.goldInk,
+                        )
                         Spacer(Modifier.width(6.dp))
-                        Text(venue.name, style = type.title, color = Paper.ink)
+                        Text(venue.name, style = type.h2, color = Paper.ink)
                     }
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        "${venue.campusZone} • ${venue.capacity} capacity • ${venue.demoDistanceMeters} m away",
-                        style = type.meta,
-                        color = Paper.body,
+                    Spacer(Modifier.height(6.dp))
+                    MetaRow(
+                        Icons.Outlined.LocationOn,
+                        "${venue.campusZone} • ${venue.demoDistanceMeters} m away",
+                        color = Paper.mutedInk,
                     )
+                    Spacer(Modifier.height(Space.sm))
+                    Hairline()
+                    Spacer(Modifier.height(Space.sm))
+                    Row(horizontalArrangement = Arrangement.spacedBy(Space.lg)) {
+                        LabelValue("Capacity", venue.capacity.toString())
+                        LabelValue("Zone", venue.campusZone)
+                    }
                 }
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(Space.sm))
             }
         }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(Space.xl))
     }
 }
 
+/** Two fixed-width segments, ink on the active one — no width jump when switching. */
 @Composable
 private fun ViewToggle(selected: Int, onSelect: (Int) -> Unit) {
     val type = LocalPaperType.current
     Row(
         Modifier
-            .height(46.dp)
-            .clip(RoundedCornerShape(9999.dp))
+            .clip(RoundedCornerShape(Radius.control))
             .background(Paper.card)
-            .border(1.dp, Paper.gold, RoundedCornerShape(9999.dp))
-            .padding(5.dp),
+            .border(1.dp, Paper.ruleStrong, RoundedCornerShape(Radius.control))
+            .padding(3.dp),
     ) {
-        listOf("Timeline\nList", "Live Arena\nMap").forEachIndexed { index, label ->
+        listOf("Timeline", "Map").forEachIndexed { index, label ->
             Box(
                 Modifier
-                    .height(36.dp)
-                    .width(if (index == 0) 85.dp else 99.dp)
-                    .clip(RoundedCornerShape(9999.dp))
-                    .background(if (selected == index) Paper.gold else Paper.card)
+                    .height(32.dp)
+                    .width(74.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(if (selected == index) Paper.ink else Paper.card)
                     .clickable { onSelect(index) },
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    label,
-                    style = type.label.copy(lineHeight = 14.sp),
-                    color = if (selected == index) Paper.ink else Paper.bodyDeep,
-                    textAlign = TextAlign.Center,
+                    label.uppercase(),
+                    style = type.eyebrow,
+                    color = if (selected == index) Paper.page else Paper.mutedInk,
                 )
             }
         }
@@ -181,96 +188,88 @@ private fun DayTile(dayLabel: String, dateLabel: String, selected: Boolean, modi
     val type = LocalPaperType.current
     Column(
         modifier = modifier
-            .height(48.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (selected) Paper.gold else Paper.card)
-            .border(1.dp, if (selected) Paper.gold else Paper.border, RoundedCornerShape(12.dp))
+            .height(58.dp)
+            .clip(RoundedCornerShape(Radius.plate))
+            .background(if (selected) Paper.ink else Paper.card)
+            .border(
+                1.dp,
+                if (selected) Paper.ink else Paper.goldInk,
+                RoundedCornerShape(Radius.plate),
+            )
             .clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Text(dayLabel, style = type.label, color = if (selected) Paper.ink else Paper.body)
-        Spacer(Modifier.height(2.dp))
-        Text(dateLabel, style = type.monoCode, color = Paper.ink)
+        Text(
+            "DAY $dayLabel",
+            style = type.eyebrow,
+            color = if (selected) Paper.gold else Paper.mutedInk,
+        )
+        Spacer(Modifier.height(3.dp))
+        Text(
+            dateLabel,
+            style = type.monoCode,
+            color = if (selected) Paper.page else Paper.ink,
+            maxLines = 1,
+        )
     }
 }
 
 @Composable
-private fun TimelineRow(match: FestMatch, showDivider: Boolean, onGetTicket: () -> Unit) {
+private fun TimelineRow(match: FestMatch, last: Boolean, onGetTicket: () -> Unit) {
     val type = LocalPaperType.current
     val availed = FestShowcase.ticketStubs.any { it.matchId == match.id }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(Modifier.width(64.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    val accent = accentFor(FestShowcase.eraForDay(match.dayNumber))
+
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+        // Time column: the only place a time is set in the app, so it stays tabular.
+        Column(Modifier.width(64.dp)) {
             Spacer(Modifier.height(4.dp))
-            Text(match.startTimeLabel.substringBefore(" IST"), style = type.monoCode, color = Paper.goldInk)
-            Spacer(Modifier.height(8.dp))
+            Text(
+                match.startTimeLabel.substringBefore(" IST").trim(),
+                style = type.monoCode,
+                color = Paper.ink,
+                maxLines = 1,
+                softWrap = false,
+            )
+            Spacer(Modifier.height(3.dp))
+            Text("IST", style = type.eyebrow, color = Paper.mutedInk)
+            Spacer(Modifier.height(Space.sm))
             Box(
                 Modifier
-                    .width(1.dp)
-                    .height(120.dp)
-                    .background(if (showDivider) Paper.gold else Paper.border),
+                    .width(2.dp)
+                    .height(if (last) 24.dp else 120.dp)
+                    .background(if (last) Paper.border else Paper.ruleStrong),
             )
         }
-        Column(
-            Modifier
-                .weight(1f)
-                .clip(RoundedCornerShape(16.dp))
-                .background(Paper.card)
-                .border(1.dp, Paper.gold, RoundedCornerShape(16.dp))
-                .padding(13.dp),
-        ) {
+
+        PaperCard(Modifier.weight(1f), padding = Space.sm) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.SportsSoccer, contentDescription = null, modifier = Modifier.size(13.dp), tint = Paper.goldInk)
-                Spacer(Modifier.width(4.dp))
-                Text(match.sport.uppercase(), style = type.label, color = Paper.goldInk)
+                Pill(match.sport.uppercase(), accent.fill, accent.onFill)
                 Spacer(Modifier.weight(1f))
                 EraBadge(FestShowcase.eraForDay(match.dayNumber))
             }
             Spacer(Modifier.height(8.dp))
-            Text(
-                "${match.teamA} vs\n${match.teamB}",
-                style = type.h2,
-                color = Paper.ink,
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "${match.venueName} • ${match.stage}",
-                style = type.meta,
-                color = Paper.bodyDeep,
-            )
-            Spacer(Modifier.height(12.dp))
+            Text("${match.teamA} vs\n${match.teamB}", style = type.h2, color = Paper.ink)
+            Spacer(Modifier.height(6.dp))
+            Text("${match.venueName} • ${match.stage}", style = type.meta, color = Paper.mutedInk)
+            Spacer(Modifier.height(Space.sm))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 if (availed) {
-                    Box(
-                        Modifier
-                            .clip(RoundedCornerShape(9999.dp))
-                            .background(Paper.success)
-                            .padding(horizontal = 12.dp, vertical = 4.dp),
-                    ) {
-                        Text("Ticket Availed ✓", style = type.label, color = Paper.white)
-                    }
+                    Pill("TICKET AVAILED", Paper.success, Paper.white)
                 } else {
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(9999.dp))
-                            .background(Paper.page)
-                            .border(1.dp, Paper.gold, RoundedCornerShape(9999.dp))
-                            .clickable(onClick = onGetTicket)
-                            .padding(horizontal = 13.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text("Get Free Ticket", style = type.label, color = Paper.goldInk)
-                    }
+                    Pill(
+                        "GET FREE TICKET",
+                        Paper.ink,
+                        Paper.page,
+                        Modifier.clickable(onClick = onGetTicket),
+                    )
                 }
                 Spacer(Modifier.weight(1f))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (availed) {
-                        Icon(Icons.Outlined.Schedule, contentDescription = null, modifier = Modifier.size(12.dp), tint = Paper.goldInk)
-                        Spacer(Modifier.width(4.dp))
-                        Text("15m Alert", style = type.label, color = Paper.ink)
-                    } else {
-                        Text("+150 🪙", style = type.monoCode, color = Paper.body)
-                    }
+                if (availed) {
+                    Text("15M ALERT ON", style = type.eyebrow, color = Paper.successInk)
+                } else {
+                    Text("+150 🪙", style = type.monoCode, color = Paper.goldInk)
                 }
             }
         }

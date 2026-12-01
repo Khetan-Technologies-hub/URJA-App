@@ -1,11 +1,20 @@
 package com.khetantechnologies.urja.ui.components
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,19 +42,25 @@ import androidx.compose.material.icons.outlined.MonetizationOn
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Sensors
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key.Companion.R
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -54,17 +69,21 @@ import com.khetantechnologies.urja.model.UrjaEra
 import com.khetantechnologies.urja.model.formatPoints
 import com.khetantechnologies.urja.ui.theme.LocalEraAccent
 import com.khetantechnologies.urja.ui.theme.LocalPaperType
+import com.khetantechnologies.urja.ui.theme.Motion
 import com.khetantechnologies.urja.ui.theme.Paper
+import com.khetantechnologies.urja.ui.theme.Radius
+import com.khetantechnologies.urja.ui.theme.Space
 import com.khetantechnologies.urja.ui.theme.accentFor
 import com.khetantechnologies.urja.ui.theme.eraBadge
 import com.khetantechnologies.urja.ui.theme.eraChip
 import org.jetbrains.compose.resources.painterResource
 import urjaapp.shared.generated.resources.Res
 import urjaapp.shared.generated.resources.urja_logo_2027
+import kotlin.math.roundToInt
 
-/** 16dp page margin and 20dp section rhythm, straight from the artboards. */
-val PageMargin = 16.dp
-val SectionGap = 20.dp
+/** 16dp page margin and the 24dp section rhythm of the 4/8 spacing scale. */
+val PageMargin = Space.md
+val SectionGap = Space.lg
 
 // ---------------------------------------------------------------- chrome
 
@@ -90,7 +109,7 @@ fun UrjaHeader(
                     .height(24.dp)
                     .clip(RoundedCornerShape(9999.dp))
                     .background(Paper.card)
-                    .border(1.dp, Paper.gold, RoundedCornerShape(9999.dp))
+                    .border(1.dp, Paper.goldInk, RoundedCornerShape(9999.dp))
                     .padding(horizontal = 9.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -103,29 +122,34 @@ fun UrjaHeader(
             Spacer(Modifier.weight(1f))
             CoinsPill(coins = coins, onClick = onCoins)
             Spacer(Modifier.width(8.dp))
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clickable(onClick = onBell),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.Outlined.Notifications, contentDescription = "Notifications", modifier = Modifier.size(24.dp), tint = Paper.gold)
+            Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
+                // Clip before clickable so the press ripple stays a circle around the bell
+                // instead of a square filling the header cell.
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(CircleShape)
+                        .clickable(onClick = onBell),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Outlined.Notifications, contentDescription = "Notifications", modifier = Modifier.size(24.dp), tint = Paper.goldInk)
+                }
+                // A plain dot marks unread. No count, so no digits to clip and nothing to
+                // cover on the bell; it sits on the glyph's top-right corner, outside the
+                // clipped tap target.
                 if (unread) {
                     Box(
-                        modifier = Modifier.align(Alignment.TopEnd).offset(x = (-4).dp, y = (3).dp)
-                            .size(16.dp).clip(CircleShape).background(Paper.live),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            "3",
-                            style = type.monoCode.copy(fontSize = 11.sp),
-                            color = Paper.white,
-                        )
-                    }
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .offset(x = (-6).dp, y = (5.5).dp)
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(Paper.live),
+                    )
                 }
             }
         }
-        Hairline(color = Paper.gold)
+        Hairline(color = Paper.goldInk)
     }
 }
 
@@ -137,14 +161,14 @@ private fun CoinsPill(coins: Int, onClick: () -> Unit) {
             .height(26.dp)
             .clip(RoundedCornerShape(9999.dp))
             .background(Paper.card)
-            .border(1.dp, Paper.gold, RoundedCornerShape(9999.dp))
+            .border(1.dp, Paper.goldInk, RoundedCornerShape(9999.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(formatPoints(coins), style = type.monoCode, color = Paper.gold)
+        Text(formatPoints(coins), style = type.monoValue.copy(fontSize = 13.sp), color = Paper.goldInk)
         Spacer(Modifier.width(4.dp))
-        Icon(Icons.Outlined.MonetizationOn, contentDescription = null, modifier = Modifier.size(15.dp), tint = Paper.gold)
+        Icon(Icons.Outlined.MonetizationOn, contentDescription = null, modifier = Modifier.size(15.dp), tint = Paper.goldInk)
     }
 }
 
@@ -156,21 +180,36 @@ fun UrjaNavBar(
     val type = LocalPaperType.current
     // The parchment fills the gesture area too, so no page-coloured strip sits under the bar.
     Column(Modifier.fillMaxWidth().background(Paper.nav).navigationBarsPadding()) {
-        Hairline(color = Paper.gold)
+        Hairline(color = Paper.goldInk)
         Row(
             Modifier.fillMaxWidth().height(57.dp).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.Top,
         ) {
             FestTab.entries.forEach { tab ->
                 val active = tab == selected
+                // The tick slides open from the centre instead of snapping between tabs.
+                val tickWidth by animateDpAsState(
+                    targetValue = if (active) 18.dp else 0.dp,
+                    animationSpec = tween(Motion.state, easing = Motion.standard),
+                    label = "nav-tick-width",
+                )
+                val tickAlpha by animateFloatAsState(
+                    targetValue = if (active) 1f else 0f,
+                    animationSpec = tween(Motion.state, easing = Motion.standard),
+                    label = "nav-tick-alpha",
+                )
                 Column(
                     // Full-height tap target; padding rather than a 40dp box so neither the
                     // 22dp icon nor the label gets clipped.
                     modifier = Modifier
                         .weight(1f)
                         .height(57.dp)
+                        // Clip before clickable so the press ripple is a soft rounded capsule
+                        // rather than a full square tab.
+                        .padding(horizontal = 6.dp, vertical = 3.dp)
+                        .clip(RoundedCornerShape(Radius.control))
                         .clickable { onSelect(tab) }
-                        .padding(top = 9.dp),
+                        .padding(top = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
@@ -179,15 +218,25 @@ fun UrjaNavBar(
                             contentDescription = tab.label,
                             // 21dp keeps each glyph at the 15–19dp the file draws it at.
                             modifier = Modifier.size(21.dp),
-                            tint = if (active) Paper.gold else Paper.body,
+                            // gold on paper is 2.82:1 — the icon shares the label's ink.
+                            tint = if (active) Paper.goldInk else Paper.mutedInk,
                         )
                     }
                     Spacer(Modifier.height(4.dp))
                     Text(
                         text = tab.label,
-                        style = type.label,
-                        color = if (active) Paper.goldInk else Paper.body,
+                        style = type.eyebrow.copy(fontSize = 9.sp, letterSpacing = 0.8.sp),
+                        color = if (active) Paper.goldInk else Paper.mutedInk,
                         maxLines = 1,
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    // A rounded gold capsule, not the hard-edged square bar.
+                    Box(
+                        Modifier
+                            .width(tickWidth)
+                            .height(2.5.dp)
+                            .clip(RoundedCornerShape(Radius.pill))
+                            .background(Paper.goldInk.copy(alpha = tickAlpha)),
                     )
                 }
             }
@@ -211,15 +260,31 @@ fun SectionTitle(
     modifier: Modifier = Modifier,
     hint: String? = null,
     onHint: (() -> Unit)? = null,
+    index: String? = null,
 ) {
     val type = LocalPaperType.current
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(text, style = type.h2, color = Paper.ink)
+        if (index != null) {
+            Text(index.uppercase(), style = type.eyebrow, color = Paper.goldInk)
+            Spacer(Modifier.width(8.dp))
+        }
+        // The headline yields before the hint does: a long title used to push "VIEW FULL STUB"
+        // off the right edge at 360dp.
+        Text(
+            text,
+            style = type.h2,
+            color = Paper.ink,
+            modifier = Modifier.weight(1f, fill = false),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
         if (hint != null) {
-            Spacer(Modifier.weight(1f))
+            // A fixed gap, not a weighted spacer: a second weighted child would split the free
+            // width with the headline and truncate both.
+            Spacer(Modifier.width(8.dp))
             Row(
                 modifier = Modifier.clip(RoundedCornerShape(9999.dp)).clickable(enabled = onHint != null) { onHint?.invoke() },
                 verticalAlignment = Alignment.CenterVertically,
@@ -238,7 +303,7 @@ fun ScreenTitle(title: String, subtitle: String, trailing: @Composable (() -> Un
         Column(Modifier.weight(1f)) {
             Text(title, style = type.h1, color = Paper.ink)
             Spacer(Modifier.height(4.dp))
-            Text(subtitle, style = type.meta, color = Paper.body)
+            Text(subtitle, style = type.meta, color = Paper.mutedInk)
         }
         trailing?.invoke()
     }
@@ -246,13 +311,25 @@ fun ScreenTitle(title: String, subtitle: String, trailing: @Composable (() -> Un
 
 // ---------------------------------------------------------------- primitives
 
+/**
+ * Press is a 1dp sink, animated over [Motion.press]. An instant jump reads as a repaint; 90ms
+ * reads as the surface taking the tap.
+ */
+@Composable
+private fun pressSink(active: Boolean): Dp =
+    animateDpAsState(
+        targetValue = if (active) 1.dp else 0.dp,
+        animationSpec = tween(Motion.press),
+        label = "press-sink",
+    ).value
+
 @Composable
 fun Hairline(color: Color = Paper.border, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth().height(1.dp).background(color))
 }
 
 @Composable
-fun Perforation(color: Color = Paper.gold, modifier: Modifier = Modifier) {
+fun Perforation(color: Color = Paper.goldInk, modifier: Modifier = Modifier) {
     Canvas(modifier.fillMaxWidth().height(1.dp)) {
         drawLine(
             color = color,
@@ -264,16 +341,34 @@ fun Perforation(color: Color = Paper.gold, modifier: Modifier = Modifier) {
     }
 }
 
+/**
+ * Era chip: fixed 22dp height, 4dp corners, eyebrow label. The label colour comes from the
+ * accent's [com.khetantechnologies.urja.ui.theme.EraAccent.onFill] so a lighter fill (VIJAY)
+ * can never end up with unreadable white text.
+ */
 @Composable
-fun EraBadge(era: UrjaEra, modifier: Modifier = Modifier, label: String = eraBadge(era)) {
+fun EraBadge(
+    era: UrjaEra,
+    modifier: Modifier = Modifier,
+    label: String = eraBadge(era),
+    current: Boolean = false,
+) {
     val type = LocalPaperType.current
+    val accent = accentFor(era)
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(9999.dp))
-            .background(accentFor(era).fill)
-            .padding(horizontal = 7.dp, vertical = 3.dp),
+            .height(22.dp)
+            .clip(RoundedCornerShape(4.dp))
+            .background(accent.fill)
+            .padding(horizontal = 7.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        Text(label, style = type.label.copy(fontSize = 10.sp, letterSpacing = 0.5.sp), color = Paper.white)
+        Text(
+            text = if (current) "$label • NOW" else label,
+            style = type.eyebrow.copy(fontSize = 10.sp),
+            color = accent.onFill,
+            maxLines = 1,
+        )
     }
 }
 
@@ -297,13 +392,24 @@ fun Pill(
     ) {
         leading?.invoke()
         if (leading != null) Spacer(Modifier.width(5.dp))
-        Text(text, style = type.label.copy(fontSize = 10.sp), color = contentColor)
+        Text(text, style = type.eyebrow, color = contentColor)
     }
 }
 
 @Composable
 fun LivePill(label: String = "LIVE") {
     val type = LocalPaperType.current
+    // Only the dot pulses — a breathing card reads as a bug, not as a live feed.
+    val pulse = rememberInfiniteTransition(label = "live-pulse")
+    val dotAlpha by pulse.animateFloat(
+        initialValue = 1f,
+        targetValue = 0.35f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1200, easing = Motion.standard),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "live-dot",
+    )
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(4.dp))
@@ -311,9 +417,9 @@ fun LivePill(label: String = "LIVE") {
             .padding(horizontal = 6.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(5.dp).clip(CircleShape).background(Paper.white))
+        Box(Modifier.size(5.dp).clip(CircleShape).background(Paper.white.copy(alpha = dotAlpha)))
         Spacer(Modifier.width(4.dp))
-        Text(label, style = type.label.copy(fontSize = 9.sp, letterSpacing = 0.8.sp), color = Paper.white)
+        Text(label, style = type.eyebrow.copy(fontSize = 9.sp), color = Paper.white)
     }
 }
 
@@ -322,9 +428,9 @@ fun CoinChip(coins: Int, onClick: (() -> Unit)? = null) {
     val type = LocalPaperType.current
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(9999.dp))
+            .clip(RoundedCornerShape(Radius.control))
             .background(Paper.white)
-            .border(1.dp, Paper.gold, RoundedCornerShape(9999.dp))
+            .border(1.dp, Paper.goldInk, RoundedCornerShape(Radius.control))
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .height(28.dp)
             .padding(horizontal = 9.dp),
@@ -336,34 +442,154 @@ fun CoinChip(coins: Int, onClick: (() -> Unit)? = null) {
     }
 }
 
+/**
+ * The one card. 12dp plate corners, a 1dp rule, and three states:
+ * - [selected]: a 2dp ink border instead of a gold hairline
+ * - [live]: a 3dp live bar down the left edge
+ * - [onClick]: press collapses the card by 1dp and lays a [Paper.press] wash over it
+ */
 @Composable
 fun PaperCard(
     modifier: Modifier = Modifier,
     background: Color = Paper.card,
-    padding: Dp = 16.dp,
-    borderColor: Color? = Paper.gold,
+    padding: Dp = Space.card,
+    borderColor: Color? = Paper.goldInk,
+    selected: Boolean = false,
+    live: Boolean = false,
+    onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val shape = RoundedCornerShape(Radius.plate)
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .offset(y = pressSink(pressed))
+            .clip(shape)
             .background(background)
-            .then(if (borderColor != null) Modifier.border(1.dp, borderColor, RoundedCornerShape(16.dp)) else Modifier)
+            .drawBehind {
+                if (live) drawRect(color = Paper.live, size = Size(3.dp.toPx(), size.height))
+            }
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(
+                        interactionSource = interaction,
+                        indication = null,
+                        onClick = onClick,
+                    )
+                } else {
+                    Modifier
+                },
+            )
+            .background(if (pressed) Paper.press else Color.Transparent)
+            .then(
+                if (borderColor != null) {
+                    Modifier.border(
+                        width = if (selected) 2.dp else 1.dp,
+                        color = if (selected) Paper.ink else borderColor,
+                        shape = shape,
+                    )
+                } else {
+                    Modifier
+                },
+            )
             .padding(padding),
         content = content,
     )
 }
 
+/** The dark scoreboard plate — the visual signature, capped at three per screen. */
 @Composable
-fun DarkCard(
+fun Scoreboard(
     modifier: Modifier = Modifier,
-    padding: Dp = 16.dp,
+    padding: Dp = Space.card,
+    onClick: (() -> Unit)? = null,
+    live: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
-) = PaperCard(modifier, background = Paper.dark, padding = padding, borderColor = Paper.gold, content = content)
+) = PaperCard(
+    modifier = modifier,
+    background = Paper.dark,
+    padding = padding,
+    borderColor = Paper.scoreboardRule,
+    onClick = onClick,
+    live = live,
+    content = content,
+)
 
+/**
+ * Primary action: ink fill, paper label, 8dp corners. States: default, pressed (1dp sink),
+ * disabled (grey fill + [Paper.disabledText]) and loading (spinner, width held by the label slot).
+ */
 @Composable
-fun GoldButton(
+fun PrimaryButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    loading: Boolean = false,
+    icon: ImageVector? = null,
+    /**
+     * On a [Scoreboard] the ink fill is invisible (1.1:1), so dark surfaces get the gold fill
+     * with ink text instead.
+     */
+    dark: Boolean = false,
+) {
+    val type = LocalPaperType.current
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val active = enabled && !loading
+    val fill = when {
+        !active -> Paper.disabled
+        dark -> Paper.gold
+        else -> Paper.ink
+    }
+    val label = when {
+        !active -> Paper.disabledText
+        dark -> Paper.ink
+        else -> Paper.page
+    }
+    Row(
+        modifier = modifier
+            .height(44.dp)
+            .offset(y = pressSink(pressed && active))
+            .clip(RoundedCornerShape(Radius.control))
+            .background(fill)
+            .background(if (pressed && active) Paper.press else Color.Transparent)
+            .clickable(
+                enabled = active,
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick,
+            )
+            .padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (loading) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(16.dp),
+                strokeWidth = 2.dp,
+                color = label,
+            )
+        } else {
+            if (icon != null) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                    tint = label,
+                )
+                Spacer(Modifier.width(6.dp))
+            }
+            Text(text, style = type.button, color = label)
+        }
+    }
+}
+
+/** Gold is reserved for the one coin-earning action on a screen. */
+@Composable
+fun CoinButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -374,7 +600,7 @@ fun GoldButton(
     Row(
         modifier = modifier
             .height(44.dp)
-            .clip(RoundedCornerShape(9999.dp))
+            .clip(RoundedCornerShape(Radius.control))
             .background(if (enabled) Paper.gold else Paper.disabled)
             .clickable(enabled = enabled, onClick = onClick),
         horizontalArrangement = Arrangement.Center,
@@ -384,59 +610,90 @@ fun GoldButton(
             Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp), tint = Paper.ink)
             Spacer(Modifier.width(6.dp))
         }
-        Text(text, style = type.button, color = if (enabled) Paper.ink else Paper.muted)
+        Text(text, style = type.button, color = if (enabled) Paper.ink else Paper.disabledText)
     }
 }
 
 @Composable
-fun OutlineButton(
+fun SecondaryButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     icon: ImageVector? = null,
+    /** On a [Scoreboard] the rule and label switch to the dark-surface alternatives. */
+    dark: Boolean = false,
 ) {
     val type = LocalPaperType.current
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val content = when {
+        !enabled -> Paper.disabledText
+        dark -> Paper.page
+        else -> Paper.ink
+    }
+    val stroke = when {
+        !enabled -> Paper.border
+        dark -> Paper.muted
+        else -> Paper.ruleStrong
+    }
     Row(
         modifier = modifier
             .height(44.dp)
-            .clip(RoundedCornerShape(9999.dp))
-            .border(1.dp, if (enabled) Paper.gold else Paper.border, RoundedCornerShape(9999.dp))
-            .clickable(enabled = enabled, onClick = onClick)
+            .offset(y = pressSink(pressed && enabled))
+            .clip(RoundedCornerShape(Radius.control))
+            .border(1.dp, stroke, RoundedCornerShape(Radius.control))
+            .background(if (pressed && enabled) Paper.press else Color.Transparent)
+            .clickable(
+                enabled = enabled,
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick,
+            )
             .padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp), tint = Paper.goldInk)
+            Icon(
+                icon,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+                tint = content,
+            )
             Spacer(Modifier.width(6.dp))
         }
-        Text(text, style = type.button, color = if (enabled) Paper.ink else Paper.muted)
+        Text(text, style = type.button, color = content)
     }
 }
 
+/**
+ * Slot meter: ten ticks instead of a progress bar, so a capacity reads as spots taken rather
+ * than as a generic loading state. Same call shape as the old ProgressPill.
+ */
 @Composable
-fun ProgressPill(
+fun SlotMeter(
     fraction: Float,
     modifier: Modifier = Modifier,
     track: Color = Paper.darkRaised,
     fill: Color = Paper.gold,
     height: Dp = 8.dp,
+    ticks: Int = 10,
 ) {
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(height)
-            .clip(RoundedCornerShape(9999.dp))
-            .background(track),
+    val filled = (fraction.coerceIn(0f, 1f) * ticks).roundToInt()
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Box(
-            Modifier
-                .fillMaxWidth(fraction.coerceIn(0f, 1f))
-                .height(height)
-                .clip(RoundedCornerShape(9999.dp))
-                .background(fill),
-        )
+        repeat(ticks) { index ->
+            Box(
+                Modifier
+                    .weight(1f)
+                    .height(height)
+                    .clip(RoundedCornerShape(1.dp))
+                    .background(if (index < filled) fill else track),
+            )
+        }
     }
 }
 
@@ -454,7 +711,7 @@ fun IconBadge(
             .size(size)
             .clip(CircleShape)
             .background(background)
-            .then(if (bordered) Modifier.border(1.dp, Paper.gold, CircleShape) else Modifier),
+            .then(if (bordered) Modifier.border(1.dp, Paper.goldInk, CircleShape) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = null, modifier = Modifier.size(size * 0.48f), tint = tint)
@@ -483,6 +740,7 @@ fun FilterChips(
     selected: String,
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
+    counts: Map<String, Int>? = null,
 ) {
     val type = LocalPaperType.current
     Row(
@@ -491,17 +749,39 @@ fun FilterChips(
     ) {
         options.forEach { option ->
             val active = option == selected
+            val interaction = remember { MutableInteractionSource() }
+            val pressed by interaction.collectIsPressedAsState()
+            val count = counts?.get(option)
             Box(
                 modifier = Modifier
-                    .height(28.dp)
-                    .clip(RoundedCornerShape(9999.dp))
-                    .background(if (active) Paper.dark else Color.Transparent)
-                    .border(1.dp, if (active) Paper.dark else Paper.border, RoundedCornerShape(9999.dp))
-                    .clickable { onSelect(option) }
+                    .height(32.dp)
+                    .clip(RoundedCornerShape(Radius.control))
+                    .background(if (active) Paper.ink else Color.Transparent)
+                    .background(if (pressed) Paper.press else Color.Transparent)
+                    .border(
+                        1.dp,
+                        if (active) Paper.ink else Paper.ruleStrong,
+                        RoundedCornerShape(Radius.control),
+                    )
+                    .clickable(
+                        interactionSource = interaction,
+                        indication = null,
+                        onClick = { onSelect(option) },
+                    )
                     .padding(horizontal = 12.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(option, style = type.label, color = if (active) Paper.page else Paper.body)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(option, style = type.label, color = if (active) Paper.page else Paper.ink)
+                    if (count != null) {
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            count.toString(),
+                            style = type.monoCode,
+                            color = if (active) Paper.gold else Paper.mutedInk,
+                        )
+                    }
+                }
             }
         }
     }
@@ -527,8 +807,46 @@ fun Modifier.cornerBrackets(
     corner(this.size.width - i, this.size.height - i, -1f, -1f)
 }
 
+/**
+ * One side of a pick: 8dp corners, ink fill when chosen. Reads on a [Scoreboard] surface.
+ */
 @Composable
-fun MetaRow(icon: ImageVector, text: String, modifier: Modifier = Modifier, color: Color = Paper.body) {
+fun PickOption(
+    label: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val type = LocalPaperType.current
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val shape = RoundedCornerShape(Radius.control)
+    Box(
+        modifier = modifier
+            .height(36.dp)
+            .offset(y = pressSink(pressed))
+            .clip(shape)
+            .background(if (selected) Paper.ink else Paper.darkRaised)
+            .background(if (pressed) Paper.press else Color.Transparent)
+            .border(1.dp, if (selected) Paper.ink else Paper.scoreboardRule, shape)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            style = type.button.copy(fontSize = 12.sp),
+            color = if (selected) Paper.page else Paper.muted,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+fun MetaRow(icon: ImageVector, text: String, modifier: Modifier = Modifier, color: Color = Paper.mutedInk) {
     val type = LocalPaperType.current
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, contentDescription = null, modifier = Modifier.size(13.dp), tint = color)
@@ -541,9 +859,9 @@ fun MetaRow(icon: ImageVector, text: String, modifier: Modifier = Modifier, colo
 fun LabelValue(label: String, value: String, modifier: Modifier = Modifier, valueColor: Color = Paper.ink) {
     val type = LocalPaperType.current
     Column(modifier) {
-        Text(label, style = type.label.copy(fontSize = 10.sp), color = Paper.muted)
+        Text(label.uppercase(), style = type.eyebrow, color = Paper.mutedInk)
         Spacer(Modifier.height(3.dp))
-        Text(value, style = type.monoCode, color = valueColor)
+        Text(value, style = type.monoValue, color = valueColor)
     }
 }
 
@@ -553,12 +871,26 @@ fun PaperSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Uni
     val type = LocalPaperType.current
     Box(Modifier.fillMaxSize().background(Paper.page)) {
         Column(Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    Modifier
+                        .size(width = 32.dp, height = 4.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(Paper.border),
+                )
+            }
             Row(
                 modifier = Modifier.fillMaxWidth().height(57.dp).padding(horizontal = PageMargin),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
-                    modifier = Modifier.size(32.dp).clip(CircleShape).border(1.dp, Paper.gold, CircleShape)
+                    modifier = Modifier.size(32.dp)                        .clip(CircleShape)
+                        .border(1.dp, Paper.goldInk, CircleShape)
                         .clickable(onClick = onDismiss),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -569,7 +901,7 @@ fun PaperSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Uni
                 Spacer(Modifier.weight(1f))
                 Spacer(Modifier.size(32.dp))
             }
-            Hairline(color = Paper.gold)
+            Hairline(color = Paper.goldInk)
             content()
         }
     }
@@ -578,7 +910,12 @@ fun PaperSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Uni
 @Composable
 fun CenteredEmpty(text: String, modifier: Modifier = Modifier) {
     val type = LocalPaperType.current
-    Box(modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) {
-        Text(text, style = type.meta, color = Paper.muted, textAlign = TextAlign.Center)
+    Column(
+        modifier.fillMaxWidth().padding(vertical = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text("—", style = type.score, color = Paper.mutedInk)
+        Spacer(Modifier.height(8.dp))
+        Text(text, style = type.meta, color = Paper.mutedInk, textAlign = TextAlign.Center)
     }
 }

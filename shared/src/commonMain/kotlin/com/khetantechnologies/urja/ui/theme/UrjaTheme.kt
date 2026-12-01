@@ -1,5 +1,6 @@
 package com.khetantechnologies.urja.ui.theme
 
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.lightColorScheme
@@ -69,24 +70,67 @@ object Paper {
     /** Warm divider, `#D3C4B1`. */
     val border = Color(0xFFD3C4B1)
 
-    val live = Color(0xFFDC2626)
+    /**
+     * Text-safe secondary ink, `#6B5F4E`: 5.57:1 on [page], ~4.7:1 on [card].
+     * Use this for every meta line and label — [muted] no longer passes AA on paper.
+     */
+    val mutedInk = Color(0xFF6B5F4E)
+
+    /** Heavier rule, `#8A7A63`: table rules, active underline, outline-button border. Non-text. */
+    val ruleStrong = Color(0xFF8A7A63)
+
+    /** Divider inside a [dark] plate, `#3A342E` — [darkRaised] is a surface, not a rule. */
+    val scoreboardRule = Color(0xFF3A342E)
+
+    /** Pressed-state wash over any surface. */
+    val press = ink.copy(alpha = 0.08f)
+
+    /** Disabled label, `#6E6252`: 4.60:1 on [disabled]. */
+    val disabledText = Color(0xFF6E6252)
+
+    /** Live dot and live plates, `#C81E1E` (white on it = 5.74:1). */
+    val live = Color(0xFFC81E1E)
     val success = Color(0xFF15803D)
     val successInk = Color(0xFF166534)
     val disabled = Color(0xFFE6E2D9)
+
+    /**
+     * @deprecated the selected state is a 2dp [ink] border from PR 2 on; kept so the screens
+     * that still read it compile until then.
+     */
+    @Deprecated("Selection is an ink border from PR 2; do not use in new code.")
     val activeTint = Color(0xFFFFEED8)
 }
 
-/** The era, as an accent only — the file never changes the substrate per era. */
+/**
+ * The era, as an accent only — the file never changes the substrate per era.
+ *
+ * Each accent carries three values so a fill, a label on that fill and a label on paper can
+ * never be mixed up: [fill] for plates and badges, [onFill] for text sitting on [fill], and
+ * [ink] for text sitting on the [Paper.page] substrate.
+ *
+ * Fills come from `docs/BACKLOG.md` so the four chapters stay distinguishable: VIRASAT is no
+ * longer identical to [Paper.goldInk] and VIJAY is no longer identical to [Paper.successInk].
+ */
 @Immutable
 data class EraAccent(
     val era: UrjaEra,
     val fill: Color,
+    /** Text on [fill]: white for the three dark accents, ink once VIJAY becomes `#FF8A1F`. */
+    val onFill: Color,
+    /** Text on paper, e.g. a chapter heading. */
+    val ink: Color,
 )
 
-val AadiAccent = EraAccent(UrjaEra.AADI, Color(0xFF9A3412))
-val VirasatAccent = EraAccent(UrjaEra.VIRASAT, Color(0xFF7D5800))
-val UdaanAccent = EraAccent(UrjaEra.UDAAN, Color(0xFF1E40AF))
-val VijayAccent = EraAccent(UrjaEra.VIJAY, Color(0xFF166534))
+val AadiAccent = EraAccent(UrjaEra.AADI, Color(0xFFA4471F), Paper.white, Color(0xFFA4471F))
+val VirasatAccent = EraAccent(UrjaEra.VIRASAT, Color(0xFF7B1E2B), Paper.white, Color(0xFF7B1E2B))
+val UdaanAccent = EraAccent(UrjaEra.UDAAN, Color(0xFF0F4C81), Paper.white, Color(0xFF0F4C81))
+
+/**
+ * VIJAY stays at `#B45309` (white on it = 5.02:1) until `EraBadge` reads [EraAccent.onFill] in
+ * PR 2; the vivid `#FF8A1F` fill needs ink text (7.26:1) and lands with that change.
+ */
+val VijayAccent = EraAccent(UrjaEra.VIJAY, Color(0xFFB45309), Paper.white, Color(0xFF92400E))
 
 fun accentFor(era: UrjaEra): EraAccent = when (era) {
     UrjaEra.AADI -> AadiAccent
@@ -143,6 +187,10 @@ data class PaperType(
     val monoValue: TextStyle,
     /** JetBrains Mono 12/16 semibold — codes, times, telemetry. */
     val monoCode: TextStyle,
+    /** Plus Jakarta 10/12 bold +1.2, uppercased at the call site — the programme eyebrow. */
+    val eyebrow: TextStyle,
+    /** JetBrains Mono 34/36 bold −0.8 — the scoreboard digit. */
+    val score: TextStyle,
 )
 
 private fun style(
@@ -171,22 +219,57 @@ private fun rememberPaperType(): PaperType {
         Font(Res.font.jetbrains_bold, FontWeight.Bold),
     )
     return PaperType(
-        display = style(displayFamily, FontWeight.Bold, 40, 46, 1f),
+        display = style(displayFamily, FontWeight.Bold, 40, 44, 0.8f),
         ui = ui,
         mono = mono,
-        h1 = style(displayFamily, FontWeight.Bold, 24, 30, 0.25f),
-        h2 = style(displayFamily, FontWeight.Bold, 18, 24, 0.25f),
-        ticketTitle = style(displayFamily, FontWeight.Bold, 28, 34, 0.5f),
-        title = style(ui, FontWeight.Bold, 16, 22),
-        rowTitle = style(ui, FontWeight.Medium, 14, 20),
+        h1 = style(displayFamily, FontWeight.Bold, 24, 28, 0.1f),
+        h2 = style(displayFamily, FontWeight.Bold, 18, 22, 0.1f),
+        ticketTitle = style(displayFamily, FontWeight.Bold, 28, 32, 0.5f),
+        title = style(ui, FontWeight.Bold, 16, 21),
+        rowTitle = style(ui, FontWeight.Medium, 14, 19),
         bodyText = style(ui, FontWeight.Medium, 14, 20),
-        meta = style(ui, FontWeight.Medium, 12, 17),
-        label = style(ui, FontWeight.Bold, 11, 14, 0.5f),
-        button = style(ui, FontWeight.Bold, 13, 18, 0.2f),
+        meta = style(ui, FontWeight.Medium, 12, 16),
+        label = style(ui, FontWeight.Bold, 11, 14, 0.6f),
+        button = style(ui, FontWeight.Bold, 13, 16, 0.2f),
         monoBig = style(mono, FontWeight.Bold, 22, 26, -0.5f),
         monoValue = style(mono, FontWeight.Bold, 15, 20),
         monoCode = style(mono, FontWeight.SemiBold, 12, 16),
+        eyebrow = style(ui, FontWeight.Bold, 10, 12, 1.2f),
+        score = style(mono, FontWeight.Bold, 34, 36, -0.8f),
     )
+}
+
+/** 4pt base, 8pt rhythm. Replace the ad-hoc 13/17/9/5 padding literals with these. */
+object Space {
+    val xxs = 4.dp
+    val xs = 8.dp
+    val sm = 12.dp
+    val md = 16.dp
+    val lg = 24.dp
+    val xl = 32.dp
+    val xxl = 48.dp
+    val card = md
+    val row = sm
+    val section = lg
+}
+
+/** Shape roles: editorial blocks square, controls 8, plates 12, status pills only. */
+object Radius {
+    val control = 8.dp
+    val plate = 12.dp
+    val sheet = 16.dp
+    val pill = 9999.dp
+}
+
+/** One duration + easing set for the whole app. */
+object Motion {
+    const val press = 90
+    const val state = 180
+    const val enter = 260
+    const val exit = 180
+
+    val standard = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+    val leaving = CubicBezierEasing(0.4f, 0f, 1f, 1f)
 }
 
 val LocalPaperType = staticCompositionLocalOf<PaperType> {
@@ -233,14 +316,15 @@ fun UrjaTheme(
                 bodyLarge = type.bodyText,
                 bodyMedium = type.meta,
                 labelLarge = type.button,
+                labelMedium = type.eyebrow,
                 labelSmall = type.label,
             ),
             shapes = Shapes(
-                extraSmall = RoundedCornerShape(6.dp),
-                small = RoundedCornerShape(12.dp),
-                medium = RoundedCornerShape(16.dp),
-                large = RoundedCornerShape(20.dp),
-                extraLarge = RoundedCornerShape(9999.dp),
+                extraSmall = RoundedCornerShape(Radius.control),
+                small = RoundedCornerShape(Radius.control),
+                medium = RoundedCornerShape(Radius.plate),
+                large = RoundedCornerShape(Radius.sheet),
+                extraLarge = RoundedCornerShape(Radius.plate),
             ),
             content = content,
         )

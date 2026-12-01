@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,11 +23,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.EmojiEvents
-import androidx.compose.material.icons.outlined.LocalFireDepartment
-import androidx.compose.material.icons.outlined.NorthEast
-import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,7 +46,10 @@ import com.khetantechnologies.urja.state.UrjaAppStore
 import com.khetantechnologies.urja.ui.components.EraBadge
 import com.khetantechnologies.urja.ui.components.LivePill
 import com.khetantechnologies.urja.ui.components.PageMargin
-import com.khetantechnologies.urja.ui.components.ProgressPill
+import com.khetantechnologies.urja.ui.components.PickOption
+import com.khetantechnologies.urja.ui.components.Pill
+import com.khetantechnologies.urja.ui.components.PrimaryButton
+import com.khetantechnologies.urja.ui.components.Scoreboard
 import com.khetantechnologies.urja.ui.components.SectionGap
 import com.khetantechnologies.urja.ui.components.SectionTitle
 import com.khetantechnologies.urja.ui.components.cornerBrackets
@@ -58,6 +57,8 @@ import com.khetantechnologies.urja.ui.content.FestShowcase
 import com.khetantechnologies.urja.ui.theme.LocalEra
 import com.khetantechnologies.urja.ui.theme.LocalPaperType
 import com.khetantechnologies.urja.ui.theme.Paper
+import com.khetantechnologies.urja.ui.theme.Radius
+import com.khetantechnologies.urja.ui.theme.Space
 import com.khetantechnologies.urja.ui.theme.accentFor
 import com.khetantechnologies.urja.ui.theme.eraSummary
 import com.khetantechnologies.urja.ui.theme.eraTitle
@@ -67,8 +68,11 @@ import urjaapp.shared.generated.resources.hero_court
 import urjaapp.shared.generated.resources.hero_torch
 
 /**
- * `1. Home — Arena Hub` (390×1328): featured hero rail, the 2×2 evolution grid, live tickers,
- * key moments and the locked prediction card.
+ * `1. Home — Arena Hub`: one matchday plate, the four-chapter rail, live scoreboards, key
+ * moments and the locked prediction.
+ *
+ * The 2×2 era grid is gone: four chapters read better as a numbered rail, and it frees the
+ * vertical space the grid took.
  */
 @Composable
 fun HomeScreen(
@@ -81,6 +85,7 @@ fun HomeScreen(
     val liveMatches = store.matches.filter { it.status == MatchStatus.LIVE }
     val predictionMatch = store.matches.firstOrNull { it.id == "m_foot_up" }
         ?: store.matches.firstOrNull { it.status == MatchStatus.UPCOMING }
+    val hero = FestShowcase.hero
 
     Column(
         Modifier
@@ -88,49 +93,44 @@ fun HomeScreen(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = PageMargin),
     ) {
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(Space.md))
 
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
             Text("Arena Hub", style = type.h1, color = Paper.ink)
             Spacer(Modifier.weight(1f))
-            Text(FestShowcase.edition, style = type.label, color = Paper.goldInk)
+            Text(FestShowcase.edition, style = type.eyebrow, color = Paper.goldInk)
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(Space.sm))
 
+        MatchdayCard(
+            hero = hero,
+            onPrimary = {
+                if (hero.live) onTab(FestTab.LIVE) else onModal(FestModal.TICKET_STUB)
+            },
+        )
+
+        Spacer(Modifier.height(SectionGap))
+        SectionTitle("Evolution of Sports", hint = "4 Eras of India", index = "01")
+        Spacer(Modifier.height(Space.sm))
         LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            contentPadding = PaddingValues(end = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(Space.xs),
+            contentPadding = PaddingValues(end = PageMargin),
         ) {
-            items(FestShowcase.heroes) { hero ->
-                HeroCard(
-                    hero = hero,
-                    onPrimary = {
-                        when {
-                            hero.live -> onTab(FestTab.LIVE)
-                            else -> onModal(FestModal.TICKET_STUB)
-                        }
-                    },
+            items(UrjaEra.entries) { era ->
+                ChapterRailItem(
+                    era = era,
+                    active = era == activeEra,
+                    onClick = { store.selectEra(era) },
                 )
             }
         }
-
-        Spacer(Modifier.height(SectionGap))
-        SectionTitle("Evolution of Sports", hint = "4 Eras of India")
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            EraTile(UrjaEra.AADI, activeEra == UrjaEra.AADI, Modifier.weight(1f)) { store.selectEra(UrjaEra.AADI) }
-            EraTile(UrjaEra.VIRASAT, activeEra == UrjaEra.VIRASAT, Modifier.weight(1f)) { store.selectEra(UrjaEra.VIRASAT) }
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            EraTile(UrjaEra.UDAAN, activeEra == UrjaEra.UDAAN, Modifier.weight(1f)) { store.selectEra(UrjaEra.UDAAN) }
-            EraTile(UrjaEra.VIJAY, activeEra == UrjaEra.VIJAY, Modifier.weight(1f)) { store.selectEra(UrjaEra.VIJAY) }
-        }
+        Spacer(Modifier.height(Space.xs))
+        ChapterProgress(active = activeEra)
 
         Spacer(Modifier.height(SectionGap))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(10.dp).clip(CircleShape).background(Paper.live))
-            Spacer(Modifier.width(6.dp))
+            Box(Modifier.size(8.dp).clip(CircleShape).background(Paper.live))
+            Spacer(Modifier.width(Space.xs))
             Text("Live Now", style = type.h2, color = Paper.ink)
             Spacer(Modifier.weight(1f))
             Row(
@@ -140,55 +140,70 @@ fun HomeScreen(
                 Text("All ${liveMatches.size} Live →", style = type.button, color = Paper.goldInk)
             }
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(Space.sm))
         LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            contentPadding = PaddingValues(end = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(Space.sm),
+            contentPadding = PaddingValues(end = PageMargin),
         ) {
             items(liveMatches) { match ->
-                Column(
-                    Modifier
-                        .width(256.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Paper.dark)
-                        .border(1.dp, Paper.gold, RoundedCornerShape(12.dp))
-                        .clickable { onTab(FestTab.LIVE) }
-                        .padding(13.dp),
-                ) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        LivePill("LIVE • ${match.sport.uppercase()}")
-                        Spacer(Modifier.weight(1f))
-                        Text(match.clockOrDetail.take(9).uppercase(), style = type.monoCode, color = Paper.muted)
+                Box(Modifier.width(248.dp)) {
+                    Scoreboard(
+                        padding = Space.sm,
+                        onClick = { onTab(FestTab.LIVE) },
+                    ) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            LivePill("LIVE • ${match.sport.uppercase()}")
+                            Spacer(Modifier.weight(1f))
+                            Text(
+                                match.clockOrDetail.take(9).uppercase(),
+                                style = type.monoCode,
+                                color = Paper.muted,
+                            )
+                        }
+                        Spacer(Modifier.height(Space.xs))
+                        TickerTeam(match.teamA, match.scoreA, leading = true)
+                        Spacer(Modifier.height(6.dp))
+                        TickerTeam(match.teamB, match.scoreB, leading = false)
                     }
-                    Spacer(Modifier.height(8.dp))
-                    TickerTeam(match.teamA, match.scoreA, leading = true)
-                    Spacer(Modifier.height(8.dp))
-                    TickerTeam(match.teamB, match.scoreB, leading = false)
                 }
             }
         }
 
         Spacer(Modifier.height(SectionGap))
-        SectionTitle("Key Moments")
-        Spacer(Modifier.height(8.dp))
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(end = 16.dp)) {
+        SectionTitle("Key Moments", index = "02")
+        Spacer(Modifier.height(Space.xs))
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(Space.sm),
+            contentPadding = PaddingValues(end = PageMargin),
+        ) {
             items(FestShowcase.keyMoments) { moment ->
-                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(64.dp)) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.width(64.dp),
+                ) {
                     Box(
                         modifier = Modifier
-                            .size(64.dp)
-                            .clip(CircleShape)
+                            .size(60.dp)
+                            .clip(RoundedCornerShape(Radius.plate))
                             .background(Paper.card)
-                            .border(2.dp, Paper.gold, CircleShape)
-                            .padding(4.dp)
-                            .clip(CircleShape)
-                            .background(Paper.dark),
+                            .border(1.dp, Paper.goldInk, RoundedCornerShape(Radius.plate)),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(moment.icon, contentDescription = null, modifier = Modifier.size(24.dp), tint = Paper.gold)
+                        Icon(
+                            moment.icon,
+                            contentDescription = null,
+                            modifier = Modifier.size(22.dp),
+                            tint = Paper.goldInk,
+                        )
                     }
-                    Spacer(Modifier.height(4.dp))
-                    Text(moment.label, style = type.label, color = Paper.ink, textAlign = TextAlign.Center)
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        moment.label,
+                        style = type.eyebrow,
+                        color = Paper.ink,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                    )
                 }
             }
         }
@@ -202,61 +217,107 @@ fun HomeScreen(
                 away = predictionMatch.teamB,
             )
         }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(Space.lg))
     }
 }
 
+/**
+ * The one plate that carries the day: era pin, live state, kickoff in tabular mono, and a single
+ * primary action. Replaces the horizontal hero rail.
+ */
 @Composable
-private fun HeroCard(hero: FestShowcase.HeroCard, onPrimary: () -> Unit) {
+private fun MatchdayCard(hero: FestShowcase.HeroCard, onPrimary: () -> Unit) {
     val type = LocalPaperType.current
     val painter = painterResource(if (hero.live) Res.drawable.hero_court else Res.drawable.hero_torch)
+    val shape = RoundedCornerShape(Radius.plate)
     Column(
         Modifier
-            .width(332.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .fillMaxWidth()
+            .clip(shape)
             .background(Paper.dark)
-            .border(1.dp, Paper.gold, RoundedCornerShape(16.dp)),
+            .border(1.dp, Paper.scoreboardRule, shape),
     ) {
-        Box(Modifier.fillMaxWidth().height(176.dp)) {
+        Box(Modifier.fillMaxWidth().height(196.dp)) {
             Image(painter, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             Box(
                 Modifier.fillMaxSize().background(
                     Brush.verticalGradient(
-                        listOf(Paper.dark.copy(alpha = 0.60f), Paper.dark.copy(alpha = 0f)),
+                        listOf(Paper.dark.copy(alpha = 0.55f), Paper.dark.copy(alpha = 0f)),
                     ),
                 ),
             )
             Box(Modifier.fillMaxSize().cornerBrackets(inset = 10.dp, arm = 8.dp, color = Paper.gold))
-            Box(Modifier.padding(12.dp)) { EraBadge(hero.era) }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(Space.sm),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                EraBadge(hero.era)
+                Spacer(Modifier.weight(1f))
+                if (hero.live) LivePill()
+            }
         }
-        Column(Modifier.padding(16.dp)) {
-            Text(
-                hero.title,
-                style = type.h2.copy(lineHeight = 24.sp),
-                color = Paper.page,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(hero.meta, style = type.meta, color = Paper.muted)
-            Spacer(Modifier.height(12.dp))
+        Column(Modifier.padding(Space.card)) {
+            Text("MATCHDAY • ${hero.venue.uppercase()}", style = type.eyebrow, color = Paper.gold)
+            Spacer(Modifier.height(6.dp))
+            Text(hero.title, style = type.h2, color = Paper.page)
+            Spacer(Modifier.height(6.dp))
+            Text(hero.kickoff.uppercase(), style = type.monoValue.copy(fontSize = 12.sp), color = Paper.muted)
+            Spacer(Modifier.height(Space.sm))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Row(
-                    modifier = Modifier
-                        .height(34.dp)
-                        .clip(RoundedCornerShape(9999.dp))
-                        .background(Paper.gold)
-                        .clickable(onClick = onPrimary)
-                        .padding(horizontal = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (hero.live) {
-                        Box(Modifier.size(8.dp).clip(CircleShape).background(Paper.live))
-                        Spacer(Modifier.width(4.dp))
-                    }
-                    Text(hero.primary, style = type.button, color = Paper.ink)
-                }
+                PrimaryButton(hero.primary, onPrimary, dark = true)
                 Spacer(Modifier.weight(1f))
                 Text(hero.trailing, style = type.monoCode, color = Paper.gold)
             }
+        }
+    }
+}
+
+/** One chapter of the journey: ordinal, era name, what it holds. */
+@Composable
+private fun ChapterRailItem(era: UrjaEra, active: Boolean, onClick: () -> Unit) {
+    val type = LocalPaperType.current
+    val accent = accentFor(era)
+    val shape = RoundedCornerShape(Radius.plate)
+    Column(
+        Modifier
+            .width(152.dp)
+            .height(124.dp)
+            .clip(shape)
+            .background(Paper.card)
+            .border(if (active) 2.dp else 1.dp, if (active) Paper.ink else Paper.goldInk, shape)
+            .clickable(onClick = onClick)
+            .padding(Space.sm),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "0${era.chapterNumber}",
+                style = type.score.copy(fontSize = 20.sp),
+                color = accent.ink,
+            )
+            Spacer(Modifier.weight(1f))
+            if (active) Pill("NOW", Paper.ink, Paper.page)
+        }
+        Spacer(Modifier.weight(1f))
+        Text(eraTitle(era), style = type.title, color = Paper.ink, maxLines = 1)
+        Spacer(Modifier.height(2.dp))
+        Text(eraSummary(era), style = type.meta, color = Paper.mutedInk, maxLines = 2)
+    }
+}
+
+/** Four segments under the rail: where the reader is in the journey. */
+@Composable
+private fun ChapterProgress(active: UrjaEra) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        UrjaEra.entries.forEach { era ->
+            Box(
+                Modifier
+                    .weight(1f)
+                    .height(2.dp)
+                    .background(if (era == active) Paper.ink else Paper.border),
+            )
         }
     }
 }
@@ -265,45 +326,19 @@ private fun HeroCard(hero: FestShowcase.HeroCard, onPrimary: () -> Unit) {
 private fun TickerTeam(team: String, score: String, leading: Boolean) {
     val type = LocalPaperType.current
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(team, style = type.rowTitle, color = if (leading) Paper.page else Paper.muted)
-        Spacer(Modifier.weight(1f))
-        Text(score, style = type.monoValue, color = if (leading) Paper.gold else Paper.muted)
-    }
-}
-
-@Composable
-private fun EraTile(era: UrjaEra, active: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val type = LocalPaperType.current
-    val accent = accentFor(era)
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (active) Paper.activeTint else Paper.card)
-            .border(if (active) 2.dp else 1.dp, Paper.gold, RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
-            .padding(if (active) 12.dp else 13.dp),
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            EraBadge(era, label = if (active) "ERA ${era.chapterNumber} • NOW" else "ERA ${era.chapterNumber}")
-            Spacer(Modifier.weight(1f))
-            Icon(eraIcon(era), contentDescription = null, modifier = Modifier.size(16.dp), tint = accent.fill)
-        }
-        Spacer(Modifier.height(4.dp))
-        Text(eraTitle(era), style = type.h2, color = Paper.ink)
-        Spacer(Modifier.height(4.dp))
         Text(
-            eraSummary(era),
-            style = type.meta,
-            color = if (active) Paper.bodyDeep else Paper.body,
+            team,
+            style = type.rowTitle,
+            color = if (leading) Paper.page else Paper.muted,
+            maxLines = 1,
+        )
+        Spacer(Modifier.weight(1f))
+        Text(
+            score,
+            style = if (leading) type.monoBig.copy(fontSize = 18.sp) else type.monoValue,
+            color = if (leading) Paper.gold else Paper.muted,
         )
     }
-}
-
-private fun eraIcon(era: UrjaEra) = when (era) {
-    UrjaEra.AADI -> Icons.Outlined.LocalFireDepartment
-    UrjaEra.VIRASAT -> Icons.Outlined.EmojiEvents
-    UrjaEra.UDAAN -> Icons.Outlined.NorthEast
-    UrjaEra.VIJAY -> Icons.Outlined.Shield
 }
 
 @Composable
@@ -314,36 +349,17 @@ private fun PredictionCard(store: UrjaAppStore, matchId: String, home: String, a
     val homePick = FestShowcase.HOME_PICK_PERCENT
     val awayPick = FestShowcase.AWAY_PICK_PERCENT
 
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(Paper.dark)
-            .border(1.dp, Paper.gold, RoundedCornerShape(16.dp))
-            .padding(17.dp),
-    ) {
+    Scoreboard {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("MATCH PREDICTION • SEMIS", style = type.label, color = Paper.gold)
+            Text("MATCH PREDICTION • SEMIS", style = type.eyebrow, color = Paper.gold)
             Spacer(Modifier.weight(1f))
-            Box(
-                Modifier
-                    .clip(RoundedCornerShape(9999.dp))
-                    .background(Paper.darkRaised)
-                    .border(1.dp, Paper.gold, RoundedCornerShape(9999.dp))
-                    .padding(horizontal = 9.dp, vertical = 5.dp),
-            ) {
-                Text("+100 🪙", style = type.monoCode, color = Paper.gold)
-            }
+            Text("+100", style = type.monoValue, color = Paper.gold)
         }
-        Spacer(Modifier.height(12.dp))
-        Text(
-            "Predict Winner: $home vs $away",
-            style = type.title,
-            color = Paper.page,
-        )
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PickButton(
+        Spacer(Modifier.height(Space.sm))
+        Text("Predict Winner: $home vs $away", style = type.title, color = Paper.page)
+        Spacer(Modifier.height(Space.sm))
+        Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+            PickOption(
                 label = "$home ($homePick%)",
                 selected = pick == home,
                 modifier = Modifier.weight(1f),
@@ -351,7 +367,7 @@ private fun PredictionCard(store: UrjaAppStore, matchId: String, home: String, a
                 pick = home
                 store.savePrediction(matchId, home, emptyMap())
             }
-            PickButton(
+            PickOption(
                 label = "${away.substringBefore(" ")} ($awayPick%)",
                 selected = pick == away,
                 modifier = Modifier.weight(1f),
@@ -360,9 +376,15 @@ private fun PredictionCard(store: UrjaAppStore, matchId: String, home: String, a
                 store.savePrediction(matchId, away, emptyMap())
             }
         }
-        Spacer(Modifier.height(12.dp))
-        ProgressPill(fraction = homePick / 100f)
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(Space.sm))
+        SplitBar(homeFraction = homePick / 100f)
+        Spacer(Modifier.height(6.dp))
+        Row(Modifier.fillMaxWidth()) {
+            Text("$homePick% $home", style = type.monoCode, color = Paper.muted, maxLines = 1)
+            Spacer(Modifier.weight(1f))
+            Text("$awayPick% ${away.substringBefore(" ")}", style = type.monoCode, color = Paper.muted, maxLines = 1)
+        }
+        Spacer(Modifier.height(Space.sm))
         Text(
             if (pick == null) "Tap a side to lock your prediction before the match starts"
             else "Locked: $pick • ${saved?.savedAtLabel ?: "Saved"}",
@@ -372,18 +394,28 @@ private fun PredictionCard(store: UrjaAppStore, matchId: String, home: String, a
     }
 }
 
+/** Two-sided crowd split: the pick doesn't need slot ticks, it needs a majority. */
 @Composable
-private fun PickButton(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val type = LocalPaperType.current
-    Box(
-        modifier = modifier
-            .height(36.dp)
-            .clip(RoundedCornerShape(9999.dp))
-            .background(if (selected) Paper.gold else Paper.darkRaised)
-            .border(1.dp, if (selected) Paper.gold else Paper.border, RoundedCornerShape(9999.dp))
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
+private fun SplitBar(homeFraction: Float) {
+    val shape = RoundedCornerShape(1.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(6.dp)
+            .clip(shape),
     ) {
-        Text(label, style = type.button, color = if (selected) Paper.ink else Paper.page)
+        Box(
+            Modifier
+                .weight(homeFraction.coerceIn(0.02f, 0.98f))
+                .fillMaxHeight()
+                .background(Paper.gold),
+        )
+        Spacer(Modifier.width(2.dp))
+        Box(
+            Modifier
+                .weight((1f - homeFraction).coerceIn(0.02f, 0.98f))
+                .fillMaxHeight()
+                .background(Paper.darkRaised),
+        )
     }
 }
