@@ -264,7 +264,7 @@ private fun eraHero(era: UrjaEra): FestShowcase.HeroCard = when (era) {
         era = UrjaEra.AADI,
         title = "Opening Ceremony:\nThe Torch of Aadi",
         venue = "Main Athletics Track",
-        kickoff = "Nov 26, 06:00 PM",
+        kickoff = "Feb 18, 06:00 PM",
         primary = "Claim Free Ticket",
         trailing = "+150 🪙 Check-In",
         live = false,
@@ -273,7 +273,7 @@ private fun eraHero(era: UrjaEra): FestShowcase.HeroCard = when (era) {
         era = UrjaEra.VIRASAT,
         title = "Kabaddi Nationals:\nLegacy on the Mat",
         venue = "Main Cricket Oval",
-        kickoff = "Nov 27, 05:00 PM",
+        kickoff = "Feb 19, 05:00 PM",
         primary = "Claim Free Ticket",
         trailing = "+200 🪙 Check-In",
         live = false,
@@ -282,7 +282,7 @@ private fun eraHero(era: UrjaEra): FestShowcase.HeroCard = when (era) {
         era = UrjaEra.UDAAN,
         title = "Live Tonight:\nUDAAN Kickoff",
         venue = "Indoor Complex",
-        kickoff = "Nov 28, 07:00 PM",
+        kickoff = "Feb 20, 07:00 PM",
         primary = "Watch Live",
         trailing = "+100 🪙 Check-In",
         live = true,
@@ -291,7 +291,7 @@ private fun eraHero(era: UrjaEra): FestShowcase.HeroCard = when (era) {
         era = UrjaEra.VIJAY,
         title = "Finals:\nVijay Showdown",
         venue = "Main Stadium",
-        kickoff = "Nov 30, 06:30 PM",
+        kickoff = "Feb 22, 06:30 PM",
         primary = "Predict & Win",
         trailing = "+300 🪙 Check-In",
         live = false,
@@ -307,7 +307,7 @@ private fun FestHeroBanner(accent: com.khetantechnologies.urja.ui.theme.EraAccen
         Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(Brush.verticalGradient(listOf(Paper.dark, Paper.ink)))
+            .background(Brush.verticalGradient(listOf(Paper.dark, Paper.card)))
             .border(1.dp, Paper.scoreboardRule, shape)
             .padding(Space.card),
     ) {
@@ -315,7 +315,7 @@ private fun FestHeroBanner(accent: com.khetantechnologies.urja.ui.theme.EraAccen
             Text("URJA'27", style = type.display.copy(fontSize = 34.sp, letterSpacing = 2.sp), color = Paper.page)
             Text("THE EVOLUTION OF INDIAN SPORTS", style = type.eyebrow, color = Paper.gold)
             Spacer(Modifier.height(Space.xs))
-            Text("NOV 26 – 30  •  11TH EDITION  •  TIET PATIALA", style = type.monoCode, color = Paper.muted)
+            Text("FEB 18 – 22  •  11TH EDITION  •  TIET PATIALA", style = type.monoCode, color = Paper.muted)
             Spacer(Modifier.height(Space.sm))
             Text("~ Ignite the Spirit ~", style = type.bodyText, color = accent.fill)
         }
@@ -326,10 +326,10 @@ private fun FestHeroBanner(accent: com.khetantechnologies.urja.ui.theme.EraAccen
 @Composable
 private fun FestCountdown(accent: com.khetantechnologies.urja.ui.theme.EraAccent) {
     val type = LocalPaperType.current
-    // Fest window: Nov 26 (18:00 IST) -> Nov 30 (23:59 IST). Rolls to the next edition
-    // once the current one wraps, so the countdown is always meaningful.
-    val baseStart = 1795696200000L
-    val baseEnd = 1796063399000L
+    // Fest window: Feb 18 (18:00 IST) -> Feb 22 (23:59 IST), 2027. Rolls to the next
+    // edition once the current one wraps, so the countdown is always meaningful.
+    val baseStart = 1802953800000L
+    val baseEnd = 1803320999000L
     val yearMs = 365L * 24 * 60 * 60 * 1000 + 6 * 60 * 60 * 1000 // ~365.25 days
     var now by remember { mutableStateOf(currentTimeMillis()) }
     val festStart = if (now > baseEnd) baseStart + yearMs else baseStart
@@ -381,7 +381,7 @@ private fun FestCountdown(accent: com.khetantechnologies.urja.ui.theme.EraAccent
                 )
             }
             Spacer(Modifier.weight(1f))
-            Text("NOV 26–30", style = type.eyebrow, color = Paper.goldInk)
+            Text("FEB 18–22", style = type.eyebrow, color = Paper.goldInk)
         }
     }
 }

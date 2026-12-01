@@ -3,7 +3,7 @@ package com.khetantechnologies.urja.ui.theme
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
-import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -32,67 +32,64 @@ import urjaapp.shared.generated.resources.jetbrains_semibold
  * out of the design file, so nothing here is invented.
  */
 object Paper {
-    /** Page stock, `#F6F2E9`. */
-    val page = Color(0xFFF6F2E9)
+    /** Page stock — logo canvas, near-black warm. */
+    val page = Color(0xFF0E0C0A)
 
-    /** Parchment cards, `#E8DEC8`. */
-    val card = Color(0xFFE8DEC8)
+    /** Raised cards on the dark canvas. */
+    val card = Color(0xFF1C1A16)
 
-    /** Bottom navigation / header tint, `#EFE8D8`. */
-    val nav = Color(0xFFEFE8D8)
+    /** Bottom navigation / header tint. */
+    val nav = Color(0xFF17150F)
 
     val white = Color(0xFFFFFFFF)
 
-    /** Titles, `#1C1C16`. */
-    val ink = Color(0xFF1C1C16)
+    /** Titles on dark — warm off-white. */
+    val ink = Color(0xFFF2ECDF)
 
-    /** Body copy, `#4F4537`. */
-    val body = Color(0xFF4F4537)
+    /** Body copy. */
+    val body = Color(0xFFC9BFA9)
 
-    /** Secondary copy inside cards, `#382F22`. */
-    val bodyDeep = Color(0xFF382F22)
+    /** Secondary copy inside cards. */
+    val bodyDeep = Color(0xFFE0D6C0)
 
-    /** Long-play meta, unplayed scores, `#9B8F7D`. */
-    val muted = Color(0xFF9B8F7D)
+    /** Long-play meta, unplayed scores. */
+    val muted = Color(0xFF8A7F6B)
 
-    /** The hairline and the accent, `#B8892D`. */
+    /** The hairline and the accent — gold from the logo. */
     val gold = Color(0xFFB8892D)
 
-    /** Gold as text on paper, `#7D5800`. */
-    val goldInk = Color(0xFF7D5800)
+    /** Gold as text on dark — brighter for legibility. */
+    val goldInk = Color(0xFFD4A84A)
 
-    /** Hero, stream and rank plates, `#181615`. */
-    val dark = Color(0xFF181615)
+    /** Hero, stream and rank plates — deeper black. */
+    val dark = Color(0xFF080706)
 
-    /** Chips sitting on a dark plate, `#262321`. */
-    val darkRaised = Color(0xFF262321)
+    /** Chips sitting on a dark plate. */
+    val darkRaised = Color(0xFF141210)
 
-    /** Warm divider, `#D3C4B1`. */
-    val border = Color(0xFFD3C4B1)
+    /** Warm divider on dark. */
+    val border = Color(0xFF2A2620)
 
-    /**
-     * Text-safe secondary ink, `#6B5F4E`: 5.57:1 on [page], ~4.7:1 on [card].
-     * Use this for every meta line and label — [muted] no longer passes AA on paper.
-     */
-    val mutedInk = Color(0xFF6B5F4E)
+    /** Text-safe secondary ink on dark. */
+    val mutedInk = Color(0xFFA89E8A)
 
-    /** Heavier rule, `#8A7A63`: table rules, active underline, outline-button border. Non-text. */
-    val ruleStrong = Color(0xFF8A7A63)
+    /** Heavier rule on dark. */
+    val ruleStrong = Color(0xFF5A5040)
 
-    /** Divider inside a [dark] plate, `#3A342E` — [darkRaised] is a surface, not a rule. */
-    val scoreboardRule = Color(0xFF3A342E)
+    /** Divider inside a [dark] plate. */
+    val scoreboardRule = Color(0xFF2A2620)
 
     /** Pressed-state wash over any surface. */
-    val press = ink.copy(alpha = 0.08f)
+    val press = white.copy(alpha = 0.08f)
 
-    /** Disabled label, `#6E6252`: 4.60:1 on [disabled]. */
-    val disabledText = Color(0xFF6E6252)
+    /** Disabled label. */
+    val disabledText = Color(0xFF8A7F6B)
 
-    /** Live dot and live plates, `#C81E1E` (white on it = 5.74:1). */
+    /** Live dot and live plates. */
     val live = Color(0xFFC81E1E)
     val success = Color(0xFF15803D)
-    val successInk = Color(0xFF166534)
-    val disabled = Color(0xFFE6E2D9)
+    val successInk = Color(0xFF4ADE80)
+    val disabled = Color(0xFF1C1A16)
 
     /**
      * @deprecated the selected state is a 2dp [ink] border from PR 2 on; kept so the screens
@@ -302,7 +299,7 @@ fun UrjaTheme(
 ) {
     val type = rememberPaperType()
     val accent = accentFor(era)
-    val scheme = lightColorScheme(
+    val scheme = darkColorScheme(
         primary = Paper.gold,
         onPrimary = Paper.ink,
         secondary = Paper.goldInk,

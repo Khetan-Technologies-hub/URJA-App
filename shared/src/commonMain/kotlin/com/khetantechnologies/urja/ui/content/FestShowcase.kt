@@ -147,7 +147,7 @@ object FestShowcase {
         era = UrjaEra.AADI,
         title = "Opening Ceremony:\nThe Torch of Aadi",
         venue = "Main Athletics Track",
-        kickoff = "Nov 26, 06:00 PM",
+        kickoff = "Feb 18, 06:00 PM",
         primary = "Claim Free Ticket",
         trailing = "+150 🪙 Check-In",
         live = false,
