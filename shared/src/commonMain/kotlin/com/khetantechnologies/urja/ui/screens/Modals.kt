@@ -44,7 +44,7 @@ import com.khetantechnologies.urja.ui.components.EraBadge
 import com.khetantechnologies.urja.ui.components.Hairline
 import com.khetantechnologies.urja.ui.components.PageMargin
 import com.khetantechnologies.urja.ui.components.Perforation
-import com.khetantechnologies.urja.ui.components.ProgressPill
+import com.khetantechnologies.urja.ui.components.SlotMeter
 import com.khetantechnologies.urja.ui.content.FestShowcase
 import com.khetantechnologies.urja.ui.theme.LocalPaperType
 import com.khetantechnologies.urja.ui.theme.Paper
@@ -373,7 +373,7 @@ private fun TicketSheet(onClose: () -> Unit) {
         Spacer(Modifier.height(12.dp))
         Text(stub.statusLabel, style = type.label, color = Paper.successInk)
         Spacer(Modifier.height(12.dp))
-        ProgressPill(fraction = 0.62f, track = Paper.page)
+        SlotMeter(fraction = 0.62f, track = Paper.page)
         Spacer(Modifier.height(6.dp))
         Text("Gate closes in 42 mins", style = type.meta, color = Paper.body)
     }

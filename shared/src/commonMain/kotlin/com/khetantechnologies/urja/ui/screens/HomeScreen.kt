@@ -50,7 +50,7 @@ import com.khetantechnologies.urja.state.UrjaAppStore
 import com.khetantechnologies.urja.ui.components.EraBadge
 import com.khetantechnologies.urja.ui.components.LivePill
 import com.khetantechnologies.urja.ui.components.PageMargin
-import com.khetantechnologies.urja.ui.components.ProgressPill
+import com.khetantechnologies.urja.ui.components.SlotMeter
 import com.khetantechnologies.urja.ui.components.SectionGap
 import com.khetantechnologies.urja.ui.components.SectionTitle
 import com.khetantechnologies.urja.ui.components.cornerBrackets
@@ -361,7 +361,7 @@ private fun PredictionCard(store: UrjaAppStore, matchId: String, home: String, a
             }
         }
         Spacer(Modifier.height(12.dp))
-        ProgressPill(fraction = homePick / 100f)
+        SlotMeter(fraction = homePick / 100f)
         Spacer(Modifier.height(12.dp))
         Text(
             if (pick == null) "Tap a side to lock your prediction before the match starts"

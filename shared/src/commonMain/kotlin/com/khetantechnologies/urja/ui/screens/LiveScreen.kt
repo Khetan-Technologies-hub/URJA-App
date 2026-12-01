@@ -41,12 +41,12 @@ import com.khetantechnologies.urja.model.FestMatch
 import com.khetantechnologies.urja.model.FestModal
 import com.khetantechnologies.urja.model.MatchStatus
 import com.khetantechnologies.urja.state.UrjaAppStore
-import com.khetantechnologies.urja.ui.components.DarkCard
+import com.khetantechnologies.urja.ui.components.Scoreboard
 import com.khetantechnologies.urja.ui.components.FilterChips
 import com.khetantechnologies.urja.ui.components.Hairline
 import com.khetantechnologies.urja.ui.components.LivePill
 import com.khetantechnologies.urja.ui.components.PageMargin
-import com.khetantechnologies.urja.ui.components.ProgressPill
+import com.khetantechnologies.urja.ui.components.SlotMeter
 import com.khetantechnologies.urja.ui.components.SectionGap
 import com.khetantechnologies.urja.ui.components.SectionTitle
 import com.khetantechnologies.urja.ui.components.cornerBrackets
@@ -193,7 +193,7 @@ private fun StreamPlate(match: FestMatch, onCheer: () -> Unit) {
                     Text("${FestShowcase.HYPE_PERCENT}%", style = type.monoCode, color = Paper.gold)
                 }
                 Spacer(Modifier.height(6.dp))
-                ProgressPill(
+                SlotMeter(
                     fraction = FestShowcase.HYPE_PERCENT / 100f,
                     track = Paper.dark,
                     height = 8.dp,
@@ -220,7 +220,7 @@ private fun StreamPlate(match: FestMatch, onCheer: () -> Unit) {
 @Composable
 private fun CricketCard(match: FestMatch, onModal: (FestModal) -> Unit) {
     val type = LocalPaperType.current
-    DarkCard {
+    Scoreboard {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             LivePill("LIVE • ${match.sport.uppercase()} T20")
             Spacer(Modifier.weight(1f))
@@ -267,7 +267,7 @@ private fun CricketCard(match: FestMatch, onModal: (FestModal) -> Unit) {
 private fun FootballCard(match: FestMatch, store: UrjaAppStore, onModal: (FestModal) -> Unit) {
     val type = LocalPaperType.current
     val prediction = store.predictions[match.id]
-    DarkCard {
+    Scoreboard {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             LivePill("LIVE • ${match.sport.uppercase()} ${match.stage.uppercase()}")
             Spacer(Modifier.weight(1f))

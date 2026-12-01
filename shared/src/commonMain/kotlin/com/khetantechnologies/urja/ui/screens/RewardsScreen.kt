@@ -39,9 +39,9 @@ import com.khetantechnologies.urja.model.FestModal
 import com.khetantechnologies.urja.model.GoodieItem
 import com.khetantechnologies.urja.model.formatPoints
 import com.khetantechnologies.urja.state.UrjaAppStore
-import com.khetantechnologies.urja.ui.components.DarkCard
+import com.khetantechnologies.urja.ui.components.Scoreboard
 import com.khetantechnologies.urja.ui.components.PageMargin
-import com.khetantechnologies.urja.ui.components.ProgressPill
+import com.khetantechnologies.urja.ui.components.SlotMeter
 import com.khetantechnologies.urja.ui.components.SectionGap
 import com.khetantechnologies.urja.ui.components.SectionTitle
 import com.khetantechnologies.urja.ui.content.FestShowcase
@@ -76,7 +76,7 @@ fun RewardsScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit) {
     ) {
         Spacer(Modifier.height(16.dp))
 
-        DarkCard {
+        Scoreboard {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.EmojiEvents, contentDescription = null, modifier = Modifier.size(26.dp), tint = Paper.gold)
                 Spacer(Modifier.width(8.dp))
@@ -100,7 +100,7 @@ fun RewardsScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit) {
                 }
             }
             Spacer(Modifier.height(12.dp))
-            ProgressPill(fraction = progress)
+            SlotMeter(fraction = progress)
             Spacer(Modifier.height(6.dp))
             Row(Modifier.fillMaxWidth()) {
                 Text(FestShowcase.RANK_NAME, style = type.meta, color = Paper.muted)
