@@ -59,12 +59,13 @@ import com.khetantechnologies.urja.ui.theme.eraStyle
  * wallet and the coin ledger.
  */
 @Composable
-fun ProfileScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit) {
+fun ProfileScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onEditProfile: () -> Unit = {}) {
     val type = LocalPaperType.current
     val user = store.currentUser
     val name = user?.name ?: "Guest Athlete"
     val college = user?.college ?: "TIET Patiala"
     val roll = user?.rollNumber ?: "—"
+    val branch = user?.branch.orEmpty()
     val stamped = FestShowcase.stamps.count { it.verified }
 
     Column(
@@ -97,6 +98,10 @@ fun ProfileScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit) {
                     Text(name, style = type.h2, color = Paper.ink, maxLines = 1)
                     Spacer(Modifier.height(4.dp))
                     Text(college, style = type.meta, color = Paper.mutedInk)
+                    if (branch.isNotBlank()) {
+                        Spacer(Modifier.height(2.dp))
+                        Text(branch, style = type.meta, color = Paper.mutedInk)
+                    }
                     Spacer(Modifier.height(Space.sm))
                     Row(horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalAlignment = Alignment.CenterVertically) {
                         Pill("${formatPoints(store.pointsBalance)} 🪙", Paper.dark, Paper.page)
@@ -122,25 +127,17 @@ fun ProfileScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit) {
         }
 
         Spacer(Modifier.height(Space.sm))
-        if (store.isSignedIn) {
-            SecondaryButton(
-                text = "Sign out",
-                modifier = Modifier.fillMaxWidth(),
-                onClick = { store.signOut() },
-            )
-        } else {
-            PrimaryButton(
-                text = "Sign in / Create account",
-                modifier = Modifier.fillMaxWidth(),
-                onClick = { store.openAuthPrompt() },
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "Sign in to save registrations, predictions, points and check-ins across devices.",
-                style = type.meta,
-                color = Paper.mutedInk,
-            )
-        }
+        PrimaryButton(
+            text = "Edit profile",
+            modifier = Modifier.fillMaxWidth(),
+            onClick = onEditProfile,
+        )
+        Spacer(Modifier.height(4.dp))
+        SecondaryButton(
+            text = "Sign out",
+            modifier = Modifier.fillMaxWidth(),
+            onClick = { store.signOut() },
+        )
 
         Spacer(Modifier.height(SectionGap))
         SectionTitle("4-Era Digital Passport", index = "01", hint = "$stamped OF 4")

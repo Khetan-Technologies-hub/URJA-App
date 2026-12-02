@@ -177,7 +177,7 @@ private fun ViewToggle(selected: Int, onSelect: (Int) -> Unit) {
                 Text(
                     label.uppercase(),
                     style = type.eyebrow,
-                    color = if (selected == index) Paper.page else Paper.mutedInk,
+                    color = if (selected == index) Paper.page else Paper.ink,
                 )
             }
         }
@@ -204,7 +204,7 @@ private fun DayTile(dayLabel: String, dateLabel: String, selected: Boolean, modi
         Text(
             "DAY $dayLabel",
             style = type.eyebrow,
-            color = if (selected) Paper.gold else Paper.mutedInk,
+            color = if (selected) Paper.page else Paper.ink,
         )
         Spacer(Modifier.height(3.dp))
         Text(
@@ -234,7 +234,7 @@ private fun TimelineRow(match: FestMatch, last: Boolean, onGetTicket: () -> Unit
                 softWrap = false,
             )
             Spacer(Modifier.height(3.dp))
-            Text("IST", style = type.eyebrow, color = Paper.mutedInk)
+            Text("IST", style = type.eyebrow, color = Paper.ink)
             Spacer(Modifier.height(Space.sm))
             Box(
                 Modifier

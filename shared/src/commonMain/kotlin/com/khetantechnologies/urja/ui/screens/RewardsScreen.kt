@@ -212,7 +212,7 @@ private fun ProductCard(item: GoodieItem, coins: Int, modifier: Modifier, onRede
                     .fillMaxWidth()
                     .height(132.dp)
                     .clip(RoundedCornerShape(8.dp))
-                    .background(Paper.page),
+                    .background(Paper.pageGradient),
             ) {
                 if (image != null) {
                     Image(
@@ -263,7 +263,7 @@ private fun WideRewardRow(item: GoodieItem, coins: Int, onRedeem: () -> Unit) {
                 Modifier
                     .size(88.dp)
                     .clip(RoundedCornerShape(8.dp))
-                    .background(Paper.page),
+                    .background(Paper.pageGradient),
                 contentAlignment = Alignment.Center,
             ) {
                 if (image != null) {

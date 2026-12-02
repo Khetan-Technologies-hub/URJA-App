@@ -53,8 +53,6 @@ enum class UrjaEra(
 sealed interface UrjaRoute {
     data object Intro : UrjaRoute
     data object Welcome : UrjaRoute
-    data object SignUp : UrjaRoute
-    data object SignIn : UrjaRoute
     data object Hub : UrjaRoute
     data object Schedule : UrjaRoute
     data object Live : UrjaRoute
@@ -133,7 +131,25 @@ data class UserProfile(
     val rollNumber: String,
     val sportsOfInterest: List<String>,
     val passCode: String,
-)
+    val branch: String = "",
+    val phone: String = "",
+    /** False until the athlete has filled the mandatory roll number / branch / college / phone form. */
+    val profileComplete: Boolean = false,
+) {
+    /**
+     * The flag alone is not enough: documents written by older builds carry placeholder values
+     * such as `URJ27-XXXX` / `URJA 2027`. Those must never count as a completed profile.
+     */
+    val hasCompletedProfile: Boolean
+        get() = profileComplete &&
+            rollNumber.isNotBlank() &&
+            !rollNumber.startsWith("URJ27-") &&
+            branch.isNotBlank() &&
+            college.isNotBlank() &&
+            college != "URJA 2027" &&
+            phone.length == 10 &&
+            phone.all { it.isDigit() }
+}
 
 data class HeritageSport(
     val id: String,

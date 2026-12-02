@@ -96,7 +96,7 @@ fun AnimatedVisibilityScope.FestModalSheet(modal: FestModal, store: UrjaAppStore
                 .widthIn(max = 430.dp)
                 .heightIn(max = 760.dp)
                 .clip(RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet))
-                .background(Paper.page)
+                .background(Paper.pageGradient)
                 .border(1.dp, Paper.goldInk, RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet))
                 // Keeps the sheet's actions clear of the system gesture bar.
                 .navigationBarsPadding(),
@@ -299,7 +299,7 @@ private fun NotificationsSheet(onClose: () -> Unit) {
             FestShowcase.Tone.GOLD -> Paper.gold
         }
         val toneFg = when (item.tone) {
-            FestShowcase.Tone.DARK -> Paper.gold
+            FestShowcase.Tone.DARK -> Paper.page
             FestShowcase.Tone.SUCCESS -> Paper.white
             FestShowcase.Tone.GOLD -> Paper.ink
         }
@@ -368,7 +368,7 @@ private fun TicketSheet(onClose: () -> Unit) {
                 .align(Alignment.CenterHorizontally)
                 .size(148.dp)
                 .clip(RoundedCornerShape(Radius.control))
-                .background(Paper.page)
+                .background(Paper.pageGradient)
                 .border(1.dp, Paper.ruleStrong, RoundedCornerShape(Radius.control)),
             contentAlignment = Alignment.Center,
         ) {

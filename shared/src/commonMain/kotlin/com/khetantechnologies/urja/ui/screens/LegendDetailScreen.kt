@@ -52,7 +52,7 @@ fun LegendDetailScreen(
     Column(
         Modifier
             .fillMaxSize()
-            .background(Paper.page)
+            .background(Paper.pageGradient)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = PageMargin)
             .navigationBarsPadding(),

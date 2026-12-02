@@ -1,89 +1,98 @@
 package com.khetantechnologies.urja.data
 
+import com.khetantechnologies.urja.auth.GoogleSignInResult
+import com.khetantechnologies.urja.auth.launchGoogleSignIn
 import com.khetantechnologies.urja.model.PointSource
 import com.khetantechnologies.urja.model.PointTransaction
 import com.khetantechnologies.urja.model.PointsConfig
 import com.khetantechnologies.urja.model.UserProfile
 import dev.gitlive.firebase.Firebase
+import dev.gitlive.firebase.auth.GoogleAuthProvider
 import dev.gitlive.firebase.auth.auth
 import dev.gitlive.firebase.firestore.firestore
 import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 /**
  * Firebase-backed implementation of the URJA repository contracts.
  *
- * - Auth: real Firebase Authentication (email/password).
- * - Catalog / matches / engagement: reuses the curated demo seed data (fest content is not
- *   user-specific and is shipped with the app).
+ * - Auth: Google Sign-In only (via Firebase Authentication).
+ * - Catalog / matches / engagement: reuses the curated demo seed data.
  * - User state: persisted as a single JSON document in Firestore so registrations, predictions,
- *   points and check-ins sync across devices. Only the owning user can read or write it
- *   (see `firestore.rules`).
+ *   points and check-ins sync across devices. Only the owning user can read or write it.
  */
-class FirebaseUrjaRepository : DemoUrjaRepository(), UserStateRepository {
+
+class FirebaseUrjaRepository : DemoUrjaRepository(), UserStateRepository, ProfileRepository {
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     private val users get() = Firebase.firestore.collection("users")
 
-    override suspend fun signUp(
-        name: String,
-        email: String,
-        password: String,
-        college: String,
-        rollNumber: String,
-        sports: List<String>,
-    ): Result<UserProfile> {
+    override suspend fun signInWithGoogle(): Result<UserProfile> {
+        val googleResult = launchGoogleSignIn()
+        val google = googleResult.getOrElse { return Result.failure(it) }
         return try {
-            val authResult = Firebase.auth.createUserWithEmailAndPassword(email.trim(), password)
-            val uid = authResult.user?.uid
-                ?: return Result.failure(IllegalStateException("Account creation did not return a user."))
-            val profile = UserProfile(
-                id = uid,
-                name = name.trim(),
-                email = email.trim().lowercase(),
-                college = college,
-                rollNumber = rollNumber.trim().ifEmpty { "URJ27-${uid.takeLast(4).uppercase()}" },
-                sportsOfInterest = sports.ifEmpty { listOf("Cricket") },
-                passCode = "URJA27-${name.trim().uppercase().filter { it.isLetter() }.take(4).ifEmpty { "ATH" }}${(uid.hashCode() and 0xFFF) % 900 + 100}",
+            val authResult = Firebase.auth.signInWithCredential(
+                GoogleAuthProvider.credential(google.idToken, google.accessToken),
             )
-            users.document(uid).set(mapOf("profileJson" to json.encodeToString(profile)))
-            // A brand-new athlete starts with the welcome bonus and nothing else.
-            saveUserState(
-                uid,
-                UserState(
-                    transactions = listOf(
-                        PointTransaction(
-                            id = "tx_welcome",
-                            title = "AADI Athlete Onboarding Bonus",
-                            source = PointSource.BONUS,
-                            pointsDelta = PointsConfig.SIGNUP_WELCOME_POINTS,
-                            timestampLabel = "Day 1 · 09:00 AM",
-                            detail = "Welcome to URJA 2027",
+            val user = authResult.user
+                ?: return Result.failure(IllegalStateException("Sign-in did not return a user."))
+            val uid = user.uid
+            val snapshot = users.document(uid).get()
+            val profileJson = snapshot.get("profileJson") as? String
+            val hasStructuredProfile = (snapshot.get("name") as? String) != null
+            if (!hasStructuredProfile && profileJson == null) {
+                // Brand-new athlete: create the profile and seed the welcome bonus.
+                val profile = UserProfile(
+                    id = uid,
+                    name = user.displayName ?: user.email?.substringBefore("@") ?: "Athlete",
+                    email = (user.email ?: "").trim().lowercase(),
+                    college = "",
+                    rollNumber = "",
+                    sportsOfInterest = listOf("Cricket"),
+                    passCode = "URJA27-${(user.displayName ?: "ATH").uppercase().filter { it.isLetter() }.take(4).ifEmpty { "ATH" }}${(uid.hashCode() and 0xFFF) % 900 + 100}",
+                )
+                // Structured write through the same path used for profile edits.
+                runCatching { saveProfile(profile) }
+                cacheProfile(profile)
+                saveUserState(
+                    uid,
+                    UserState(
+                        transactions = listOf(
+                            PointTransaction(
+                                id = "tx_welcome",
+                                title = "AADI Athlete Onboarding Bonus",
+                                source = PointSource.BONUS,
+                                pointsDelta = PointsConfig.SIGNUP_WELCOME_POINTS,
+                                timestampLabel = "Day 1 · 09:00 AM",
+                                detail = "Welcome to URJA 2027",
+                            ),
                         ),
                     ),
-                ),
-            )
-            Result.success(profile)
+                )
+                Result.success(profile)
+            } else {
+                val profile = loadProfile(uid, user.displayName, user.email)
+                // Normalize older documents so every field also exists at the top level
+                // (instead of only inside the profileJson string).
+                runCatching { saveProfile(profile) }
+                cacheProfile(profile)
+                Result.success(profile)
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Result.failure(e)
-        }
-    }
-
-    override suspend fun signIn(email: String, password: String): Result<UserProfile> {
-        return try {
-            val authResult = Firebase.auth.signInWithEmailAndPassword(email.trim(), password)
-            val user = authResult.user
-                ?: return Result.failure(IllegalArgumentException("Email or password is incorrect."))
-            Result.success(loadProfile(user.uid, user.displayName, user.email))
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            // One generic message for both unknown email and wrong password.
-            Result.failure(IllegalArgumentException("Email or password is incorrect."))
+            val message = e.message?.lowercase().orEmpty()
+            if (message.contains("network") || message.contains("unable to resolve host") ||
+                message.contains("timeout") || message.contains("ioexception")
+            ) {
+                Result.failure(IllegalStateException("No Internet. Check your connection and try again.", e))
+            } else {
+                Result.failure(IllegalArgumentException("Sign-in failed. Please try again.", e))
+            }
         }
     }
 
@@ -91,54 +100,129 @@ class FirebaseUrjaRepository : DemoUrjaRepository(), UserStateRepository {
     suspend fun restoreSession(): UserProfile? {
         val user = Firebase.auth.currentUser ?: return null
         return try {
-            loadProfile(user.uid, user.displayName, user.email)
+            val profile = loadProfile(user.uid, user.displayName, user.email)
+            // An incomplete profile means the athlete never finished the mandatory form.
+            // Treat the session as signed-out so the Google sign-in screen is shown again.
+            if (!profile.hasCompletedProfile) {
+                clearCachedProfile()
+                Firebase.auth.signOut()
+                return null
+            }
+            runCatching { saveProfile(profile) }
+            cacheProfile(profile)
+            profile
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            // Offline launch: fall back to a profile derived from the cached account
-            // instead of crashing before the user can even see the Hub.
-            UserProfile(
-                id = user.uid,
-                name = user.displayName ?: user.email?.substringBefore("@") ?: "Athlete",
-                email = (user.email ?: "").trim().lowercase(),
-                college = "URJA 2027",
-                rollNumber = "URJ27-${user.uid.takeLast(4).uppercase()}",
-                sportsOfInterest = listOf("Cricket"),
-                passCode = "URJA27-${user.uid.takeLast(6).uppercase()}",
-            )
+            // Offline launch: use the last profile cached on this device. Only a profile that
+            // was actually completed may skip the mandatory form; anything else keeps the
+            // athlete signed out until they finish it online.
+            val cached = readCachedProfile()
+                ?.let { runCatching { json.decodeFromString<UserProfile>(it) }.getOrNull() }
+            if (cached != null && cached.id == user.uid && cached.hasCompletedProfile) return cached
+            Firebase.auth.signOut()
+            clearCachedProfile()
+            return null
         }
     }
 
     suspend fun signOut() {
+        clearCachedProfile()
         Firebase.auth.signOut()
     }
+
+    private fun cacheProfile(profile: UserProfile) {
+        runCatching { writeCachedProfile(json.encodeToString(profile)) }
+    }
+
+    // Older builds seeded every new document with these placeholders. Strip them so they can
+    // never be mistaken for details the athlete actually entered.
+    private fun cleanCollege(value: String?): String =
+        value?.takeUnless { it.isBlank() || it == "URJA 2027" }.orEmpty()
+
+    private fun cleanRoll(value: String?): String =
+        value?.takeUnless { it.isBlank() || it.startsWith("URJ27-") }.orEmpty()
 
     override suspend fun demoUser(): UserProfile = super.demoUser()
 
     private suspend fun loadProfile(uid: String, name: String?, email: String?): UserProfile {
         val snapshot = users.document(uid).get()
+        val topName = snapshot.get("name") as? String
+        if (topName != null) {
+            // Decode the list with its concrete element type; a List<*> or Any? here makes the
+            // Firebase serializer throw and turns every sign-in into a generic failure.
+            val sports = runCatching {
+                snapshot.get("sportsOfInterest", ListSerializer(String.serializer()))
+            }.getOrNull() ?: listOf("Cricket")
+            return UserProfile(
+                id = uid,
+                name = topName,
+                email = ((snapshot.get("email") as? String) ?: email ?: "").trim().lowercase(),
+                college = cleanCollege(snapshot.get("college") as? String),
+                rollNumber = cleanRoll(snapshot.get("rollNumber") as? String),
+                sportsOfInterest = sports,
+                passCode = (snapshot.get("passCode") as? String) ?: "URJA27-${uid.takeLast(6).uppercase()}",
+                branch = (snapshot.get("branch") as? String) ?: "",
+                phone = (snapshot.get("phone") as? String) ?: "",
+                profileComplete = (snapshot.get("profileComplete") as? Boolean) ?: false,
+            )
+        }
         val profileJson = snapshot.get("profileJson") as? String
         if (profileJson != null) {
             return json.decodeFromString(profileJson)
         }
-        // Profile document missing: derive a workable profile from the Firebase account.
         return UserProfile(
             id = uid,
             name = name ?: email?.substringBefore("@") ?: "Athlete",
             email = (email ?: "").trim().lowercase(),
-            college = "URJA 2027",
-            rollNumber = "URJ27-${uid.takeLast(4).uppercase()}",
+            college = "",
+            rollNumber = "",
             sportsOfInterest = listOf("Cricket"),
             passCode = "URJA27-${uid.takeLast(6).uppercase()}",
         )
     }
 
+    override suspend fun saveProfile(profile: UserProfile): Result<Unit> {
+        return try {
+            users.document(profile.id).set(
+                mapOf(
+                    "uid" to profile.id,
+                    "signInMethod" to "google",
+                    "name" to profile.name,
+                    "email" to profile.email,
+                    "college" to profile.college,
+                    "rollNumber" to profile.rollNumber,
+                    "branch" to profile.branch,
+                    "phone" to profile.phone,
+                    "sportsOfInterest" to profile.sportsOfInterest,
+                    "passCode" to profile.passCode,
+                    "profileComplete" to profile.profileComplete,
+                ),
+            )
+            cacheProfile(profile)
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    private val userStates get() = Firebase.firestore.collection("userStates")
+
     override suspend fun loadUserState(userId: String): UserState? {
         return try {
-            val snapshot = users.document(userId)
-                .collection("state").document("main").get()
-            val stateJson = snapshot.get("json") as? String ?: return null
-            json.decodeFromString(stateJson)
+            val snapshot = userStates.document(userId).get()
+            val stateJson = snapshot.get("json") as? String
+            if (stateJson != null) {
+                return json.decodeFromString(stateJson)
+            }
+            // Migrate from the legacy nested location users/{uid}/state/main.
+            val legacy = users.document(userId).collection("state").document("main").get()
+            val legacyJson = legacy.get("json") as? String ?: return null
+            val state = json.decodeFromString<UserState>(legacyJson)
+            runCatching { saveUserState(userId, state) }
+            state
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -148,13 +232,11 @@ class FirebaseUrjaRepository : DemoUrjaRepository(), UserStateRepository {
 
     override suspend fun saveUserState(userId: String, state: UserState) {
         try {
-            users.document(userId)
-                .collection("state").document("main")
-                .set(mapOf("json" to json.encodeToString(state)))
+            userStates.document(userId).set(mapOf("json" to json.encodeToString(state)))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            // Best-effort persistence; never crash the UI. A later mutation retries.
+            // Best-effort persistence.
         }
     }
 }

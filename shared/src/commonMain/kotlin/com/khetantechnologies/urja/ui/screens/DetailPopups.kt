@@ -232,7 +232,7 @@ private fun DetailSheet(onClose: () -> Unit, content: @Composable () -> Unit) {
                 .widthIn(max = 430.dp)
                 .heightIn(max = 760.dp)
                 .clip(RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet))
-                .background(Paper.page)
+                .background(Paper.pageGradient)
                 .border(1.dp, Paper.goldInk, RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet))
                 .nestedScroll(nestedScrollConnection)
                 .navigationBarsPadding(),

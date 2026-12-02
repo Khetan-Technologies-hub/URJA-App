@@ -139,42 +139,9 @@ open class DemoUrjaRepository :
         "Badminton",
     )
 
-    override suspend fun signUp(
-        name: String,
-        email: String,
-        password: String,
-        college: String,
-        rollNumber: String,
-        sports: List<String>,
-    ): Result<UserProfile> {
-        val key = email.trim().lowercase()
-        if (key in registeredUsers) {
-            return Result.failure(IllegalArgumentException("An account with $email is already registered. Try signing in instead."))
-        }
-        val tag = name.trim().uppercase().filter { it.isLetter() }.take(4).ifEmpty { "ATH" }
-        val codeSuffix = ((key.hashCode() and 0xFFF) % 900 + 100)
-        val profile = UserProfile(
-            id = "usr_$codeSuffix",
-            name = name.trim(),
-            email = key,
-            college = college,
-            rollNumber = rollNumber.trim().ifEmpty { "URJ27-$codeSuffix" },
-            sportsOfInterest = sports.ifEmpty { listOf("Cricket") },
-            passCode = "URJA27-$tag$codeSuffix",
-        )
-        registeredUsers[key] = password to profile
-        return Result.success(profile)
-    }
-
-    override suspend fun signIn(email: String, password: String): Result<UserProfile> {
-        val key = email.trim().lowercase()
-        val entry = registeredUsers[key]
-        // One generic message for both unknown email and wrong password, so the form cannot be
-        // used to discover which accounts exist. Real auth must do the same.
-        if (entry == null || entry.first != password) {
-            return Result.failure(IllegalArgumentException("Email or password is incorrect."))
-        }
-        return Result.success(entry.second)
+    override suspend fun signInWithGoogle(): Result<UserProfile> {
+        // Demo backend: any Google sign-in resolves to the seeded demo athlete.
+        return Result.success(demoUser())
     }
 
     override suspend fun demoUser(): UserProfile = registeredUsers["demo@urja2027.edu"]!!.second

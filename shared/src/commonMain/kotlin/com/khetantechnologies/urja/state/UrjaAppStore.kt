@@ -13,6 +13,7 @@ import com.khetantechnologies.urja.data.DemoUrjaRepository
 import com.khetantechnologies.urja.data.FirebaseUrjaRepository
 import com.khetantechnologies.urja.data.EngagementCatalogRepository
 import com.khetantechnologies.urja.data.MatchRepository
+import com.khetantechnologies.urja.data.ProfileRepository
 import com.khetantechnologies.urja.data.PredictionGrader
 import com.khetantechnologies.urja.model.CheckInStatus
 import com.khetantechnologies.urja.model.CollegeStanding
@@ -58,6 +59,7 @@ class UrjaAppStore(
         (authRepo as? EngagementCatalogRepository) ?: DemoUrjaRepository(),
     private val userStateRepo: UserStateRepository? = (authRepo as? UserStateRepository),
     val grader: PredictionGrader = DefaultPredictionGrader,
+    private val profileRepo: ProfileRepository? = (authRepo as? ProfileRepository),
 ) {
     private val storeScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -96,12 +98,9 @@ class UrjaAppStore(
     var notificationPrefs by mutableStateOf(NotificationPrefs())
         private set
 
-    // Session & guest mode (E1.6)
+    // Session (E1.6)
     var currentUser by mutableStateOf<UserProfile?>(null)
         private set
-    var isGuestMode by mutableStateOf(false)
-        private set
-    private var pendingPostAuthRoute: UrjaRoute? = null
 
     val isSignedIn: Boolean
         get() = currentUser != null
@@ -469,7 +468,7 @@ class UrjaAppStore(
 
     fun finishIntro() {
         hasFinishedIntro = true
-        backStack = if (isSignedIn || isGuestMode) {
+        backStack = if (isSignedIn) {
             listOf(UrjaRoute.Hub)
         } else {
             listOf(UrjaRoute.Welcome)
@@ -622,36 +621,12 @@ class UrjaAppStore(
         selectEra(UrjaEra.VIJAY)
     }
 
-    // --- Auth & Guest Flow (E1.3 – E1.6) ---
+    // --- Mandatory Google Sign-In (E1.3 – E1.6) ---
 
-    fun continueAsGuest() {
-        hasFinishedIntro = true
-        isGuestMode = true
-        currentUser = null
-        activeEra = UrjaEra.AADI
-        backStack = listOf(UrjaRoute.Hub)
-        feedbackMessage = "Exploring URJA 2027 as Guest. Sign in anytime to predict, check in & redeem goodies."
-    }
-
-    suspend fun signUp(
-        name: String,
-        email: String,
-        password: String,
-        college: String,
-        rollNumber: String,
-        sports: List<String>,
-    ): Result<UserProfile> {
-        val result = authRepo.signUp(name, email, password, college, rollNumber, sports)
+    suspend fun signInWithGoogle(): Result<UserProfile> {
+        val result = authRepo.signInWithGoogle()
         result.onSuccess { profile ->
-            completeSignIn(profile, "Welcome to URJA 2027, ${profile.name}! Athlete Pass ${profile.passCode} issued.")
-        }
-        return result
-    }
-
-    suspend fun signIn(email: String, password: String): Result<UserProfile> {
-        val result = authRepo.signIn(email, password)
-        result.onSuccess { profile ->
-            completeSignIn(profile, "Welcome back, ${profile.name}!")
+            completeSignIn(profile, "Welcome, ${profile.name}!")
         }
         return result
     }
@@ -664,15 +639,7 @@ class UrjaAppStore(
     private fun completeSignIn(profile: UserProfile, toast: String) {
         hasFinishedIntro = true
         currentUser = profile
-        isGuestMode = false
-        isAuthPromptOpen = false
-        val resume = pendingPostAuthRoute
-        pendingPostAuthRoute = null
-        backStack = if (resume != null) {
-            listOf(UrjaRoute.Hub, resume)
-        } else {
-            listOf(UrjaRoute.Hub)
-        }
+        backStack = listOf(UrjaRoute.Hub)
         feedbackMessage = toast
         celebrationTick += 1
         // Pull persisted state from the backend so it syncs across devices.
@@ -685,7 +652,6 @@ class UrjaAppStore(
                     checkIns = st.checkIns.toMap()
                     transactions = st.transactions
                     redeemedVouchers = st.redeemedVouchers
-                    if (st.goodies.isNotEmpty()) goodies = st.goodies
                     starredMatchIds = st.starredMatchIds.toSet()
                     claimedBonusIds = st.claimedBonusIds.toSet()
                 } else if (authRepo is FirebaseUrjaRepository) {
@@ -713,40 +679,69 @@ class UrjaAppStore(
 
     fun signOut() {
         currentUser = null
-        isGuestMode = false
-        pendingPostAuthRoute = null
         activeEra = UrjaEra.AADI
         backStack = listOf(UrjaRoute.Welcome)
         feedbackMessage = "Signed out safely."
-        isAuthPromptOpen = false
         (authRepo as? FirebaseUrjaRepository)?.let { repo ->
             storeScope.launch { repo.signOut() }
         }
     }
 
     /**
-     * E1.6: A guest who tries to predict, check in, register, or redeem is asked to sign in first
-     * and lands right back on their intended screen after authenticating.
+     * True while a signed-in athlete still has to finish the mandatory profile form.
+     * Profiles saved by an earlier session carry the completed details, so a returning
+     * athlete (or a new device) goes straight into the app.
      */
-    fun requireSignedInOrPrompt(intendedRoute: UrjaRoute? = null): Boolean {
-        if (isSignedIn) return true
-        pendingPostAuthRoute = intendedRoute ?: currentRoute
-        feedbackMessage = "Sign in to unlock predictions, check-ins, registrations & goodies."
-        isAuthPromptOpen = true
-        navigate(UrjaRoute.SignIn)
-        return false
-    }
+    val needsProfileSetup: Boolean
+        get() = currentUser?.hasCompletedProfile != true
 
-    /** The sign-in / create-account sheet, opened by any action that needs persistence. */
-    var isAuthPromptOpen by mutableStateOf(false)
-        private set
-
-    fun openAuthPrompt() {
-        isAuthPromptOpen = true
-    }
-
-    fun closeAuthPrompt() {
-        isAuthPromptOpen = false
+    /**
+     * Saves the mandatory academic + contact details onto the Google-verified profile and
+     * pushes them to the backend so the next sign-in can skip the form.
+     */
+    suspend fun completeProfile(
+        rollNumber: String,
+        branch: String,
+        college: String,
+        phone: String,
+    ): Result<UserProfile> {
+        val user = currentUser
+            ?: return Result.failure(IllegalStateException("Sign in again to finish your profile."))
+        val cleanRoll = rollNumber.trim()
+        val cleanBranch = branch.trim()
+        val cleanCollege = college.trim()
+        val cleanPhone = phone.trim()
+        if (cleanRoll.length < 3) {
+            return Result.failure(IllegalArgumentException("Enter your roll number."))
+        }
+        if (cleanBranch.length < 2) {
+            return Result.failure(IllegalArgumentException("Enter your branch."))
+        }
+        if (cleanCollege.length < 3) {
+            return Result.failure(IllegalArgumentException("Enter your college name."))
+        }
+        if (cleanPhone.length != 10 || !cleanPhone.all { it.isDigit() }) {
+            return Result.failure(IllegalArgumentException("Enter a valid 10-digit phone number."))
+        }
+        val updated = user.copy(
+            rollNumber = cleanRoll,
+            branch = cleanBranch,
+            college = cleanCollege,
+            phone = cleanPhone,
+            profileComplete = true,
+        )
+        // Persist first so a backend failure keeps the athlete on the form with an error
+        // instead of silently letting them in with an unsaved profile.
+        val saved = profileRepo?.saveProfile(updated) ?: Result.success(Unit)
+        if (saved.isFailure) {
+            return Result.failure(
+                saved.exceptionOrNull() ?: IllegalStateException("Could not save your profile. Try again."),
+            )
+        }
+        currentUser = updated
+        feedbackMessage = "Profile saved — welcome to URJA'27, ${updated.name.substringBefore(" ")}!"
+        celebrationTick += 1
+        return Result.success(updated)
     }
 
     // --- Settings & Preferences (E1.2, E1.7) ---
@@ -1072,7 +1067,6 @@ class UrjaAppStore(
         checkIns = checkIns,
         transactions = transactions,
         redeemedVouchers = redeemedVouchers,
-        goodies = goodies,
         starredMatchIds = starredMatchIds.toList(),
         claimedBonusIds = claimedBonusIds.toList(),
     )
