@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CLIENT_ID</key>
+	<string>1005422083260-q3abe9ummnkm0ai8603ubv21sb8fflnn.apps.googleusercontent.com</string>
+	<key>REVERSED_CLIENT_ID</key>
+	<string>com.googleusercontent.apps.1005422083260-q3abe9ummnkm0ai8603ubv21sb8fflnn</string>
+	<key>API_KEY</key>
+	<string>AIzaSyD3q3nb_617Jbk9iRkQaMRc0zl4Qcn_RT4</string>
+	<key>GCM_SENDER_ID</key>
+	<string>1005422083260</string>
+	<key>PLIST_VERSION</key>
+	<string>1</string>
+	<key>BUNDLE_ID</key>
+	<string>com.khetantechnologies.urja.URJAApp</string>
+	<key>PROJECT_ID</key>
+	<string>urja-sports-fest</string>
+	<key>STORAGE_BUCKET</key>
+	<string>urja-sports-fest.firebasestorage.app</string>
+	<key>IS_ADS_ENABLED</key>
+	<false></false>
+	<key>IS_ANALYTICS_ENABLED</key>
+	<false></false>
+	<key>IS_APPINVITE_ENABLED</key>
+	<true></true>
+	<key>IS_GCM_ENABLED</key>
+	<true></true>
+	<key>IS_SIGNIN_ENABLED</key>
+	<true></true>
+	<key>GOOGLE_APP_ID</key>
+	<string>1:1005422083260:ios:44aeb7fd5ae3066e6024b9</string>
+</dict>
+</plist>

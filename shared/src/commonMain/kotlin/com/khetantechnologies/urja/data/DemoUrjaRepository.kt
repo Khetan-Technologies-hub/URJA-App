@@ -81,7 +81,7 @@ object DefaultPredictionGrader : PredictionGrader {
  * so every screen, live ticker, prediction settlement, venue check-in, and goodie redemption
  * works smoothly offline before M4 backend APIs are wired.
  */
-class DemoUrjaRepository :
+open class DemoUrjaRepository :
     AuthRepository,
     CatalogRepository,
     MatchRepository,

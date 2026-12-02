@@ -81,3 +81,12 @@ interface EngagementCatalogRepository {
     suspend fun getGoodies(): List<GoodieItem>
     suspend fun getSeedLeaderboard(): List<LeaderboardEntry>
 }
+
+/**
+ * Persists a signed-in athlete's mutable state (registrations, predictions, points, check-ins, ...)
+ * to a backend so it survives reinstalls and syncs across devices.
+ */
+interface UserStateRepository {
+    suspend fun loadUserState(userId: String): UserState?
+    suspend fun saveUserState(userId: String, state: UserState)
+}
