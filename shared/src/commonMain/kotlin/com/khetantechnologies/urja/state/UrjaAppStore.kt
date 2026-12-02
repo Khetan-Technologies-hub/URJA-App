@@ -6,6 +6,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.khetantechnologies.urja.data.AuthRepository
 import com.khetantechnologies.urja.data.CatalogRepository
+import com.khetantechnologies.urja.data.UserState
+import com.khetantechnologies.urja.data.UserStateRepository
 import com.khetantechnologies.urja.data.DefaultPredictionGrader
 import com.khetantechnologies.urja.data.DemoUrjaRepository
 import com.khetantechnologies.urja.data.EngagementCatalogRepository
@@ -36,6 +38,10 @@ import com.khetantechnologies.urja.model.UserPrediction
 import com.khetantechnologies.urja.model.UserProfile
 import com.khetantechnologies.urja.model.VenueCheckInRecord
 import com.khetantechnologies.urja.model.VenueInfo
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /**
  * Central application state & typed route stack manager (E0.5, E1.6, E2–E4).
@@ -48,8 +54,10 @@ class UrjaAppStore(
     private val matchRepo: MatchRepository = (authRepo as? MatchRepository) ?: DemoUrjaRepository(),
     private val engagementRepo: EngagementCatalogRepository =
         (authRepo as? EngagementCatalogRepository) ?: DemoUrjaRepository(),
+    private val userStateRepo: UserStateRepository? = (authRepo as? UserStateRepository),
     val grader: PredictionGrader = DefaultPredictionGrader,
 ) {
+    private val storeScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     // Typed navigation stack (E0.5)
     var backStack by mutableStateOf<List<UrjaRoute>>(listOf(UrjaRoute.Intro))
         private set
@@ -549,6 +557,7 @@ class UrjaAppStore(
         transactions = listOf(tx) + transactions
         feedbackMessage = "$title — +$points pts added to your balance!"
         celebrationTick += 1
+        persistUserState()
         return true
     }
 
@@ -645,6 +654,21 @@ class UrjaAppStore(
         }
         feedbackMessage = toast
         celebrationTick += 1
+        // Pull persisted state from the backend so it syncs across devices.
+        userStateRepo?.let { repo ->
+            storeScope.launch {
+                repo.loadUserState(profile.id)?.let { st ->
+                    registrations = st.registrations
+                    predictions = st.predictions.toMap()
+                    checkIns = st.checkIns.toMap()
+                    transactions = st.transactions
+                    redeemedVouchers = st.redeemedVouchers
+                    if (st.goodies.isNotEmpty()) goodies = st.goodies
+                    starredMatchIds = st.starredMatchIds.toSet()
+                    claimedBonusIds = st.claimedBonusIds.toSet()
+                }
+            }
+        }
     }
 
     fun signOut() {
@@ -759,8 +783,10 @@ class UrjaAppStore(
                 transactions = listOf(tx) + transactions
                 feedbackMessage = "Final result posted! +${graded.pointsAwarded} prediction pts awarded automatically!"
                 celebrationTick += 1
+                persistUserState()
             } else {
                 feedbackMessage = "Final result posted ($resolvedWinner won). Better luck on the next fixture!"
+                persistUserState()
             }
         } else {
             feedbackMessage = "Final result posted: $resolvedWinner defeated ${if (resolvedWinner == target.teamA) target.teamB else target.teamA}."
@@ -827,6 +853,7 @@ class UrjaAppStore(
         }
         feedbackMessage = "Team \"$cleanTeam\" submitted for ${event.name}! Status: Pending Review."
         celebrationTick += 1
+        persistUserState()
         return Result.success(registration)
     }
 
@@ -853,6 +880,7 @@ class UrjaAppStore(
         predictions = predictions + (matchId to prediction)
         feedbackMessage = "Prediction saved for ${match.teamAShort} vs ${match.teamBShort} ($pickedWinner)!"
         celebrationTick += 1
+        persistUserState()
         return Result.success(prediction)
     }
 
@@ -891,6 +919,7 @@ class UrjaAppStore(
             )
             checkIns = checkIns + (matchId to declined)
             feedbackMessage = declined.note
+            persistUserState()
             return Result.failure(IllegalArgumentException(declined.note))
         }
 
@@ -918,6 +947,7 @@ class UrjaAppStore(
         transactions = listOf(tx) + transactions
         feedbackMessage = "Check-in verified at ${match.venueName}! +${PointsConfig.VENUE_CHECKIN_POINTS} pts added."
         celebrationTick += 1
+        persistUserState()
         return Result.success(verified)
     }
 
@@ -965,11 +995,28 @@ class UrjaAppStore(
         ) + transactions
         feedbackMessage = "Redeemed ${item.name}! Show code $code at ${item.pickupDesk}."
         celebrationTick += 1
+        persistUserState()
         return Result.success(voucher)
     }
 
     fun dismissFeedback() {
         feedbackMessage = null
+    }
+
+    private fun persistUserState() {
+        val uid = currentUser?.id ?: return
+        val repo = userStateRepo ?: return
+        val state = UserState(
+            registrations = registrations,
+            predictions = predictions,
+            checkIns = checkIns,
+            transactions = transactions,
+            redeemedVouchers = redeemedVouchers,
+            goodies = goodies,
+            starredMatchIds = starredMatchIds.toList(),
+            claimedBonusIds = claimedBonusIds.toList(),
+        )
+        storeScope.launch { repo.saveUserState(uid, state) }
     }
 
     fun getMatchById(matchId: String): FestMatch? = matches.firstOrNull { it.id == matchId }

@@ -1,0 +1,46 @@
+{
+  "project_info": {
+    "project_number": "1005422083260",
+    "project_id": "urja-sports-fest",
+    "storage_bucket": "urja-sports-fest.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1005422083260:android:4ef15c5cd6c1a9616024b9",
+        "android_client_info": {
+          "package_name": "com.khetantechnologies.urja"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1005422083260-c6dqg27334dv1pgtl5shehjo76fahdon.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB-GA800HvmQMLwKi9a57dInmsYow1547c"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1005422083260-c6dqg27334dv1pgtl5shehjo76fahdon.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "1005422083260-q3abe9ummnkm0ai8603ubv21sb8fflnn.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.khetantechnologies.urja.URJAApp"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

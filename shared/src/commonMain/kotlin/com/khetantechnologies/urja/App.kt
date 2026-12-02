@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.khetantechnologies.urja.model.FestModal
 import com.khetantechnologies.urja.model.FestTab
+import com.khetantechnologies.urja.data.FirebaseUrjaRepository
 import com.khetantechnologies.urja.state.UrjaAppStore
 import com.khetantechnologies.urja.ui.components.PageMargin
 import com.khetantechnologies.urja.ui.components.UrjaHeader
@@ -70,7 +71,7 @@ import com.khetantechnologies.urja.ui.theme.UrjaTheme
  */
 @Composable
 fun App() {
-    val store = remember { UrjaAppStore() }
+    val store = remember { UrjaAppStore(authRepo = FirebaseUrjaRepository()) }
     var ready by remember { mutableStateOf(false) }
     var tab by remember { mutableStateOf(FestTab.HOME) }
     var modal by remember { mutableStateOf<FestModal?>(null) }
@@ -114,7 +115,10 @@ fun App() {
     }
 
     UrjaTheme(era = store.activeEra) {
-        Box(Modifier.fillMaxSize().background(Paper.page), contentAlignment = Alignment.TopCenter) {
+        Box(
+            Modifier.fillMaxSize().background(Paper.page),
+            contentAlignment = Alignment.TopCenter,
+        ) {
             Column(
                 Modifier
                     .widthIn(max = 430.dp)

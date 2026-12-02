@@ -1,5 +1,7 @@
 package com.khetantechnologies.urja.model
 
+import kotlinx.serialization.Serializable
+
 /**
  * The four chronological chapters of URJA 2027 — "The Evolution of Indian Sports".
  */
@@ -94,17 +96,20 @@ enum class MatchStatus(val label: String) {
     COMPLETED("FINAL"),
 }
 
+@Serializable
 enum class RegistrationStatus(val label: String) {
     PENDING("Pending Review"),
     APPROVED("Approved"),
     REJECTED("Rejected"),
 }
 
+@Serializable
 enum class BonusQuestionKind {
     WINNING_MARGIN,
     TOP_PERFORMER,
 }
 
+@Serializable
 enum class PointSource(val label: String) {
     PREDICTION("Prediction"),
     ATTENDANCE("Venue Check-In"),
@@ -112,12 +117,14 @@ enum class PointSource(val label: String) {
     REDEMPTION("Redemption"),
 }
 
+@Serializable
 enum class CheckInStatus(val label: String) {
     PENDING("Pending Verification"),
     VERIFIED("Verified"),
     DECLINED("Declined"),
 }
 
+@Serializable
 data class UserProfile(
     val id: String,
     val name: String,
@@ -161,6 +168,7 @@ data class SportEvent(
     val registrationOpen: Boolean = true,
 )
 
+@Serializable
 data class EventRegistration(
     val id: String,
     val eventId: String,
@@ -244,6 +252,7 @@ data class FestMatch(
     val bonusQuestions: List<PredictionBonusQuestion> = emptyList(),
 )
 
+@Serializable
 data class UserPrediction(
     val matchId: String,
     val pickedWinner: String,
@@ -265,6 +274,7 @@ data class VenueInfo(
     val demoDistanceMeters: Int,
 )
 
+@Serializable
 data class VenueCheckInRecord(
     val matchId: String,
     val venueId: String,
@@ -277,6 +287,7 @@ data class VenueCheckInRecord(
     val timestampLabel: String,
 )
 
+@Serializable
 data class PointTransaction(
     val id: String,
     val title: String,
@@ -302,6 +313,7 @@ data class CollegeStanding(
     val isUserCollege: Boolean = false,
 )
 
+@Serializable
 data class GoodieItem(
     val id: String,
     val name: String,
@@ -312,6 +324,7 @@ data class GoodieItem(
     val pickupDesk: String,
 )
 
+@Serializable
 data class RedeemedVoucher(
     val id: String,
     val goodieId: String,
@@ -322,6 +335,7 @@ data class RedeemedVoucher(
     val redeemedAtLabel: String,
 )
 
+@Serializable
 data class NotificationPrefs(
     val matchStarting: Boolean = true,
     val resultsPosted: Boolean = true,
