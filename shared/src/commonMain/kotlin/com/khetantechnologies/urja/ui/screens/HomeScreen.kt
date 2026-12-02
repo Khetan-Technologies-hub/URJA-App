@@ -1095,7 +1095,7 @@ private fun TickerTeam(team: String, score: String, leading: Boolean) {
 
             style = if (leading) type.monoBig.copy(fontSize = 18.sp) else type.monoValue,
 
-            color = if (leading) Paper.gold else Paper.muted,
+            color = if (leading) Paper.page else Paper.muted,
 
         )
 

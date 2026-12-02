@@ -105,21 +105,21 @@ fun UrjaHeader(
             Spacer(Modifier.width(8.dp))
             // The era chip reads the active era's accent so the header itself shifts traditional -> modern.
             val chipAccent = accentFor(era)
-            Box(
-                modifier = Modifier
-                    .height(24.dp)
-                    .clip(RoundedCornerShape(9999.dp))
-                    .background(Paper.card)
-                    .border(1.dp, chipAccent.ink, RoundedCornerShape(9999.dp))
-                    .padding(horizontal = 9.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = eraChip(era),
-                    style = type.label,
-                    color = chipAccent.ink,
-                )
-            }
+//            Box(
+//                modifier = Modifier
+//                    .height(24.dp)
+//                    .clip(RoundedCornerShape(9999.dp))
+//                    .background(Paper.card)
+//                    .border(1.dp, chipAccent.ink, RoundedCornerShape(9999.dp))
+//                    .padding(horizontal = 9.dp),
+//                contentAlignment = Alignment.Center,
+//            ) {
+//                Text(
+//                    text = eraChip(era),
+//                    style = type.label,
+//                    color = chipAccent.ink,
+//                )
+//            }
             Spacer(Modifier.weight(1f))
             CoinsPill(coins = coins, onClick = onCoins)
             Spacer(Modifier.width(8.dp))
@@ -779,7 +779,7 @@ fun FilterChips(
                         Text(
                             count.toString(),
                             style = type.monoCode,
-                            color = if (active) Paper.gold else Paper.mutedInk,
+                            color = if (active) Paper.page else Paper.ink,
                         )
                     }
                 }
@@ -840,7 +840,7 @@ fun PickOption(
         Text(
             label,
             style = type.button.copy(fontSize = 12.sp),
-            color = if (selected) Paper.page else Paper.muted,
+            color = Paper.page,
             maxLines = 1,
         )
     }
@@ -870,7 +870,7 @@ fun LabelValue(label: String, value: String, modifier: Modifier = Modifier, valu
 @Composable
 fun PaperSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     val type = LocalPaperType.current
-    Box(Modifier.fillMaxSize().background(Paper.page)) {
+    Box(Modifier.fillMaxSize().background(Paper.pageGradient)) {
         Column(Modifier.fillMaxSize()) {
             Box(
                 modifier = Modifier

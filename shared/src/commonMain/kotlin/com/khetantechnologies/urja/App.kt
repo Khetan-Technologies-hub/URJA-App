@@ -43,6 +43,7 @@ import com.khetantechnologies.urja.ui.components.UrjaHeader
 import com.khetantechnologies.urja.ui.components.UrjaNavBar
 import com.khetantechnologies.urja.ui.screens.FestModalSheet
 import com.khetantechnologies.urja.model.UrjaEra
+import com.khetantechnologies.urja.ui.screens.AuthSheet
 import com.khetantechnologies.urja.ui.screens.EraDetailScreen
 import com.khetantechnologies.urja.ui.screens.LegendDetailPopup
 import com.khetantechnologies.urja.ui.screens.SportDetailPopup
@@ -56,6 +57,7 @@ import com.khetantechnologies.urja.ui.screens.MatchDetailScreen
 import com.khetantechnologies.urja.ui.screens.HomeScreen
 import com.khetantechnologies.urja.ui.screens.LiveScreen
 import com.khetantechnologies.urja.ui.screens.ProfileScreen
+import com.khetantechnologies.urja.ui.screens.ProfileSetupScreen
 import com.khetantechnologies.urja.ui.screens.RewardsScreen
 import com.khetantechnologies.urja.ui.screens.ScheduleScreen
 import com.khetantechnologies.urja.ui.theme.LocalPaperType
@@ -64,10 +66,10 @@ import com.khetantechnologies.urja.ui.theme.Paper
 import com.khetantechnologies.urja.ui.theme.UrjaTheme
 
 /**
- * URJA'27 — single paper skin, five tabs, no auth gate.
+ * URJA'27 — single paper skin and five tabs behind a mandatory Google sign-in gate.
  *
- * The app opens straight on the Arena Hub signed in as the demo athlete, the way the Figma file
- * frames it. Era is a filter inside the content (chips, badges, the passport), not navigation.
+ * The app renders the sign-in screen until Firebase Authentication has a session, then the
+ * first-run profile form until the athlete's details are saved, then the Arena Hub.
  */
 @Composable
 fun App() {
@@ -93,9 +95,13 @@ fun App() {
     var sportDetail by remember { mutableStateOf<String?>(null) }
     var legendDetail by remember { mutableStateOf<String?>(null) }
     var venueDetail by remember { mutableStateOf<String?>(null) }
+    var profileEdit by remember { mutableStateOf(false) }
 
     val screenKey = when {
         !ready -> "boot"
+        !store.isSignedIn -> "auth"
+        store.needsProfileSetup -> "profile"
+        profileEdit -> "profile-edit"
         matchDetail != null -> "match"
         liveStream != null -> "live"
         predictMatch != null -> "predict"
@@ -106,12 +112,15 @@ fun App() {
 
     LaunchedEffect(store) {
         store.loadInitialData()
-        if (!store.isSignedIn) store.signInWithDemoAccount()
+        // Resume an existing Firebase session; without one the sign-in gate below is shown.
+        if (!store.isSignedIn) {
+            store.restoreSession()
+        }
         ready = true
     }
 
-    SystemBackHandler(enabled = modal != null || tab != FestTab.HOME || sportDetail != null || legendDetail != null || venueDetail != null || mountedMatchDetail != null || mountedEra != null || mountedLiveStream != null || mountedPredictMatch != null || mountedVenueCheckIn != null) {
-        if (modal != null) modal = null else if (sportDetail != null) sportDetail = null else if (legendDetail != null) legendDetail = null else if (venueDetail != null) venueDetail = null else if (matchDetail != null) matchDetail = null else if (liveStream != null) liveStream = null else if (predictMatch != null) predictMatch = null else if (venueCheckIn != null) venueCheckIn = null else if (eraDetail != null) eraDetail = null else tab = FestTab.HOME
+    SystemBackHandler(enabled = modal != null || tab != FestTab.HOME || sportDetail != null || legendDetail != null || venueDetail != null || profileEdit || mountedMatchDetail != null || mountedEra != null || mountedLiveStream != null || mountedPredictMatch != null || mountedVenueCheckIn != null) {
+        if (modal != null) modal = null else if (profileEdit) profileEdit = false else if (sportDetail != null) sportDetail = null else if (legendDetail != null) legendDetail = null else if (venueDetail != null) venueDetail = null else if (matchDetail != null) matchDetail = null else if (liveStream != null) liveStream = null else if (predictMatch != null) predictMatch = null else if (venueCheckIn != null) venueCheckIn = null else if (eraDetail != null) eraDetail = null else tab = FestTab.HOME
     }
 
     UrjaTheme(era = store.activeEra) {
@@ -138,6 +147,9 @@ fun App() {
                 ) { key ->
                     when (key) {
                         "boot" -> BootPlate()
+                        "auth" -> AuthSheet(store = store)
+                        "profile" -> ProfileSetupScreen(store = store)
+                        "profile-edit" -> ProfileSetupScreen(store = store, required = false, onClose = { profileEdit = false })
                         "match" -> {
                             val id = mountedMatchDetail ?: matchDetail
                             if (id != null) MatchDetailScreen(
@@ -217,7 +229,7 @@ fun App() {
                                     FestTab.SCHEDULE -> ScheduleScreen(store, onModal = { modal = it }, onMatchOpen = { matchDetail = it }, onVenueOpen = { venueDetail = it })
                                     FestTab.LIVE -> LiveScreen(store, onModal = { modal = it }, onMatchOpen = { matchDetail = it }, onLiveStreamOpen = { liveStream = it })
                                     FestTab.REWARDS -> RewardsScreen(store, onModal = { modal = it }, onPredictOpen = { predictMatch = it }, onVenueCheckInOpen = { venueCheckIn = it })
-                                    FestTab.PROFILE -> ProfileScreen(store, onModal = { modal = it })
+                                    FestTab.PROFILE -> ProfileScreen(store, onModal = { modal = it }, onEditProfile = { profileEdit = true })
                                 }
                             }
                             UrjaNavBar(selected = tab, onSelect = { tab = it })

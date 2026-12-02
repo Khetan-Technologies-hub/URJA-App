@@ -15,7 +15,6 @@ data class UserState(
     val checkIns: Map<String, VenueCheckInRecord> = emptyMap(),
     val transactions: List<PointTransaction> = emptyList(),
     val redeemedVouchers: List<RedeemedVoucher> = emptyList(),
-    val goodies: List<GoodieItem> = emptyList(),
     val starredMatchIds: List<String> = emptyList(),
     val claimedBonusIds: List<String> = emptyList(),
 )

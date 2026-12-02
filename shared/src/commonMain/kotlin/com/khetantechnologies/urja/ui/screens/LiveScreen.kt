@@ -305,7 +305,7 @@ private fun ScoreLine(short: String, name: String, score: String, leading: Boole
         Text(
             score,
             style = if (leading) type.score else type.monoValue.copy(fontSize = 22.sp),
-            color = if (leading) Paper.gold else Paper.muted,
+            color = if (leading) Paper.page else Paper.muted,
         )
     }
 }

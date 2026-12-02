@@ -41,6 +41,8 @@ import com.khetantechnologies.urja.ui.components.Hairline
 import com.khetantechnologies.urja.ui.components.PageMargin
 import com.khetantechnologies.urja.ui.components.PaperCard
 import com.khetantechnologies.urja.ui.components.Pill
+import com.khetantechnologies.urja.ui.components.PrimaryButton
+import com.khetantechnologies.urja.ui.components.SecondaryButton
 import com.khetantechnologies.urja.ui.components.SectionGap
 import com.khetantechnologies.urja.ui.components.SectionTitle
 import com.khetantechnologies.urja.ui.content.FestShowcase
@@ -57,12 +59,13 @@ import com.khetantechnologies.urja.ui.theme.eraStyle
  * wallet and the coin ledger.
  */
 @Composable
-fun ProfileScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit) {
+fun ProfileScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onEditProfile: () -> Unit = {}) {
     val type = LocalPaperType.current
     val user = store.currentUser
     val name = user?.name ?: "Guest Athlete"
     val college = user?.college ?: "TIET Patiala"
     val roll = user?.rollNumber ?: "—"
+    val branch = user?.branch.orEmpty()
     val stamped = FestShowcase.stamps.count { it.verified }
 
     Column(
@@ -79,7 +82,7 @@ fun ProfileScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit) {
                     Modifier
                         .size(68.dp)
                         .clip(CircleShape)
-                        .background(Paper.page)
+                        .background(Paper.pageGradient)
                         .border(1.dp, Paper.ruleStrong, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -95,9 +98,13 @@ fun ProfileScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit) {
                     Text(name, style = type.h2, color = Paper.ink, maxLines = 1)
                     Spacer(Modifier.height(4.dp))
                     Text(college, style = type.meta, color = Paper.mutedInk)
+                    if (branch.isNotBlank()) {
+                        Spacer(Modifier.height(2.dp))
+                        Text(branch, style = type.meta, color = Paper.mutedInk)
+                    }
                     Spacer(Modifier.height(Space.sm))
                     Row(horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalAlignment = Alignment.CenterVertically) {
-                        Pill("${formatPoints(store.pointsBalance)} 🪙", Paper.dark, Paper.gold)
+                        Pill("${formatPoints(store.pointsBalance)} 🪙", Paper.dark, Paper.page)
                         Pill(FestShowcase.RANK_NAME, Paper.page, Paper.goldInk, borderColor = Paper.goldInk)
                     }
                 }
@@ -118,6 +125,19 @@ fun ProfileScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit) {
                 }
             }
         }
+
+        Spacer(Modifier.height(Space.sm))
+        PrimaryButton(
+            text = "Edit profile",
+            modifier = Modifier.fillMaxWidth(),
+            onClick = onEditProfile,
+        )
+        Spacer(Modifier.height(4.dp))
+        SecondaryButton(
+            text = "Sign out",
+            modifier = Modifier.fillMaxWidth(),
+            onClick = { store.signOut() },
+        )
 
         Spacer(Modifier.height(SectionGap))
         SectionTitle("4-Era Digital Passport", index = "01", hint = "$stamped OF 4")
@@ -280,7 +300,7 @@ private fun TicketStubCard(stub: FestShowcase.TicketStub, onClick: () -> Unit) {
                     Modifier
                         .size(56.dp)
                         .clip(RoundedCornerShape(Radius.control))
-                        .background(Paper.page)
+                        .background(Paper.pageGradient)
                         .border(1.dp, Paper.ruleStrong, RoundedCornerShape(Radius.control)),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -296,7 +316,7 @@ private fun TicketStubCard(stub: FestShowcase.TicketStub, onClick: () -> Unit) {
                     .offset(x = offset)
                     .size(14.dp)
                     .clip(CircleShape)
-                    .background(Paper.page)
+                    .background(Paper.pageGradient)
                     .border(1.dp, stubInk, CircleShape),
             )
         }

@@ -29,16 +29,7 @@ interface AuthRepository {
     val participatingColleges: List<String>
     val sportsInterests: List<String>
 
-    suspend fun signUp(
-        name: String,
-        email: String,
-        password: String,
-        college: String,
-        rollNumber: String,
-        sports: List<String>,
-    ): Result<UserProfile>
-
-    suspend fun signIn(email: String, password: String): Result<UserProfile>
+    suspend fun signInWithGoogle(): Result<UserProfile>
     suspend fun demoUser(): UserProfile
 }
 

@@ -9,6 +9,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -33,63 +34,68 @@ import urjaapp.shared.generated.resources.jetbrains_semibold
  */
 object Paper {
     /** Page stock — warm cream paper (light theme). */
-    val page = Color(0xFFF6F2E9)
+    val page = Color(0xFFF8F5EE)
+
+    /** Subtle vertical gradient used for page backgrounds. */
+    val pageGradient = Brush.verticalGradient(
+        listOf(Color(0xFFF8F5EE), Color(0xFFF3EDE0)),
+    )
 
     /** Parchment cards on the light canvas. */
-    val card = Color(0xFFE8DEC8)
+    val card = Color(0xFFECE4D2)
 
     /** Bottom navigation / header tint. */
-    val nav = Color(0xFFEFE8D8)
+    val nav = Color(0xFFF3EDE0)
 
     val white = Color(0xFFFFFFFF)
 
     /** Titles on paper. */
-    val ink = Color(0xFF1C1C16)
+    val ink = Color(0xFF3D3528)
 
     /** Body copy. */
-    val body = Color(0xFF4F4537)
+    val body = Color(0xFF6A5E50)
 
     /** Secondary copy inside cards. */
-    val bodyDeep = Color(0xFF382F22)
+    val bodyDeep = Color(0xFF544838)
 
     /** Long-play meta on a dark (brick) plate — light warm. */
-    val muted = Color(0xFFE8D0C0)
+    val muted = Color(0xFFF0DED2)
 
     /** Hairline / accent — saffron, from the logo's flame. */
-    val gold = Color(0xFFE08020)
+    val gold = Color(0xFFD48838)
 
     /** Accent text on paper — brick red (text-safe). */
-    val goldInk = Color(0xFF9A3412)
+    val goldInk = Color(0xFF9A4520)
 
     /** Hero, stream and rank plates — brick red. */
-    val dark = Color(0xFF9A3412)
+    val dark = Color(0xFF7A4A35)
 
     /** Chips sitting on a dark (brick) plate. */
-    val darkRaised = Color(0xFFB84A2A)
+    val darkRaised = Color(0xFF8A5A45)
 
     /** Warm divider on paper. */
-    val border = Color(0xFFD3C4B1)
+    val border = Color(0xFFE3D8C6)
 
     /** Text-safe secondary ink on paper. */
-    val mutedInk = Color(0xFF6B5F4E)
+    val mutedInk = Color(0xFF887C6C)
 
     /** Heavier rule — table rules, active underline, outline-button border. Non-text. */
-    val ruleStrong = Color(0xFF8A7A63)
+    val ruleStrong = Color(0xFFA0927C)
 
     /** Divider inside a [dark] (brick) plate. */
-    val scoreboardRule = Color(0xFF7A2A0A)
+    val scoreboardRule = Color(0xFF6A3A28)
 
     /** Pressed-state wash over any surface. */
     val press = ink.copy(alpha = 0.08f)
 
     /** Disabled label. */
-    val disabledText = Color(0xFF6E6252)
+    val disabledText = Color(0xFF8C7E6E)
 
     /** Live dot and live plates. */
-    val live = Color(0xFFC81E1E)
+    val live = Color(0xFFDC4040)
     val success = Color(0xFF15803D)
     val successInk = Color(0xFF166534)
-    val disabled = Color(0xFFE6E2D9)
+    val disabled = Color(0xFFEFEAE2)
 
     /**
      * @deprecated the selected state is a 2dp [ink] border from PR 2 on; kept so the screens
@@ -119,7 +125,7 @@ data class EraAccent(
     val ink: Color,
 )
 
-val AadiAccent = EraAccent(UrjaEra.AADI, Color(0xFFA4471F), Paper.white, Color(0xFFA4471F))
+val AadiAccent = EraAccent(UrjaEra.AADI, Color(0xFF8A3A18), Paper.white, Color(0xFF8A3A18))
 val VirasatAccent = EraAccent(UrjaEra.VIRASAT, Color(0xFF7B1E2B), Paper.white, Color(0xFF7B1E2B))
 val UdaanAccent = EraAccent(UrjaEra.UDAAN, Color(0xFF0F4C81), Paper.white, Color(0xFF0F4C81))
 

@@ -222,42 +222,6 @@ class UrjaAppLogicTest {
     }
 
     @Test
-    fun guestModePromptsSignInAndResumesPendingDestination() = runTest {
-        val store = loadedStore()
-        store.finishIntro()
-        store.continueAsGuest()
-        assertFalse(store.isSignedIn)
-
-        val target = UrjaRoute.PredictMatch("m_bball_up")
-        val allowed = store.requireSignedInOrPrompt(target)
-        assertFalse(allowed)
-        assertEquals(UrjaRoute.SignIn, store.currentRoute)
-
-        // Signing in resumes directly to the pending prediction screen
-        store.signInWithDemoAccount()
-        assertTrue(store.isSignedIn)
-        assertEquals(target, store.currentRoute)
-    }
-
-    @Test
-    fun signInErrorsDoNotRevealWhetherAnAccountExists() = runTest {
-        val store = loadedStore()
-        val unknownEmail = store.signIn("nobody@urja2027.edu", "urja2027")
-        val wrongPassword = store.signIn("demo@urja2027.edu", "not-the-password")
-        assertTrue(unknownEmail.isFailure)
-        assertTrue(wrongPassword.isFailure)
-        assertEquals(
-            "Email or password is incorrect.",
-            unknownEmail.exceptionOrNull()?.message,
-        )
-        assertEquals(
-            unknownEmail.exceptionOrNull()?.message,
-            wrongPassword.exceptionOrNull()?.message,
-            "Account enumeration: both failures must be indistinguishable",
-        )
-    }
-
-    @Test
     fun pointsFormattingAddsCommasCleanly() {
         assertEquals("0", formatPoints(0))
         assertEquals("750", formatPoints(750))
