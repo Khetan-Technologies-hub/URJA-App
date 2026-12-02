@@ -90,7 +90,23 @@ class FirebaseUrjaRepository : DemoUrjaRepository(), UserStateRepository {
     /** Returns the signed-in Firebase athlete, e.g. to restore a session on app launch. */
     suspend fun restoreSession(): UserProfile? {
         val user = Firebase.auth.currentUser ?: return null
-        return loadProfile(user.uid, user.displayName, user.email)
+        return try {
+            loadProfile(user.uid, user.displayName, user.email)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Offline launch: fall back to a profile derived from the cached account
+            // instead of crashing before the user can even see the Hub.
+            UserProfile(
+                id = user.uid,
+                name = user.displayName ?: user.email?.substringBefore("@") ?: "Athlete",
+                email = (user.email ?: "").trim().lowercase(),
+                college = "URJA 2027",
+                rollNumber = "URJ27-${user.uid.takeLast(4).uppercase()}",
+                sportsOfInterest = listOf("Cricket"),
+                passCode = "URJA27-${user.uid.takeLast(6).uppercase()}",
+            )
+        }
     }
 
     suspend fun signOut() {
