@@ -41,6 +41,8 @@ import com.khetantechnologies.urja.ui.components.Hairline
 import com.khetantechnologies.urja.ui.components.PageMargin
 import com.khetantechnologies.urja.ui.components.PaperCard
 import com.khetantechnologies.urja.ui.components.Pill
+import com.khetantechnologies.urja.ui.components.PrimaryButton
+import com.khetantechnologies.urja.ui.components.SecondaryButton
 import com.khetantechnologies.urja.ui.components.SectionGap
 import com.khetantechnologies.urja.ui.components.SectionTitle
 import com.khetantechnologies.urja.ui.content.FestShowcase
@@ -79,7 +81,7 @@ fun ProfileScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit) {
                     Modifier
                         .size(68.dp)
                         .clip(CircleShape)
-                        .background(Paper.page)
+                        .background(Paper.pageGradient)
                         .border(1.dp, Paper.ruleStrong, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -97,7 +99,7 @@ fun ProfileScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit) {
                     Text(college, style = type.meta, color = Paper.mutedInk)
                     Spacer(Modifier.height(Space.sm))
                     Row(horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalAlignment = Alignment.CenterVertically) {
-                        Pill("${formatPoints(store.pointsBalance)} 🪙", Paper.dark, Paper.gold)
+                        Pill("${formatPoints(store.pointsBalance)} 🪙", Paper.dark, Paper.page)
                         Pill(FestShowcase.RANK_NAME, Paper.page, Paper.goldInk, borderColor = Paper.goldInk)
                     }
                 }
@@ -117,6 +119,27 @@ fun ProfileScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit) {
                     Text("$stamped / 4", style = type.monoCode, color = Paper.goldInk)
                 }
             }
+        }
+
+        Spacer(Modifier.height(Space.sm))
+        if (store.isSignedIn) {
+            SecondaryButton(
+                text = "Sign out",
+                modifier = Modifier.fillMaxWidth(),
+                onClick = { store.signOut() },
+            )
+        } else {
+            PrimaryButton(
+                text = "Sign in / Create account",
+                modifier = Modifier.fillMaxWidth(),
+                onClick = { store.openAuthPrompt() },
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Sign in to save registrations, predictions, points and check-ins across devices.",
+                style = type.meta,
+                color = Paper.mutedInk,
+            )
         }
 
         Spacer(Modifier.height(SectionGap))
@@ -280,7 +303,7 @@ private fun TicketStubCard(stub: FestShowcase.TicketStub, onClick: () -> Unit) {
                     Modifier
                         .size(56.dp)
                         .clip(RoundedCornerShape(Radius.control))
-                        .background(Paper.page)
+                        .background(Paper.pageGradient)
                         .border(1.dp, Paper.ruleStrong, RoundedCornerShape(Radius.control)),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -296,7 +319,7 @@ private fun TicketStubCard(stub: FestShowcase.TicketStub, onClick: () -> Unit) {
                     .offset(x = offset)
                     .size(14.dp)
                     .clip(CircleShape)
-                    .background(Paper.page)
+                    .background(Paper.pageGradient)
                     .border(1.dp, stubInk, CircleShape),
             )
         }

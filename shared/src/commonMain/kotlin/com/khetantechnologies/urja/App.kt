@@ -43,6 +43,7 @@ import com.khetantechnologies.urja.ui.components.UrjaHeader
 import com.khetantechnologies.urja.ui.components.UrjaNavBar
 import com.khetantechnologies.urja.ui.screens.FestModalSheet
 import com.khetantechnologies.urja.model.UrjaEra
+import com.khetantechnologies.urja.ui.screens.AuthSheet
 import com.khetantechnologies.urja.ui.screens.EraDetailScreen
 import com.khetantechnologies.urja.ui.screens.LegendDetailPopup
 import com.khetantechnologies.urja.ui.screens.SportDetailPopup
@@ -106,7 +107,11 @@ fun App() {
 
     LaunchedEffect(store) {
         store.loadInitialData()
-        if (!store.isSignedIn) store.signInWithDemoAccount()
+        // Resume the persisted Firebase session; otherwise browse the Hub as a guest,
+        // which prompts sign-in only when an action needs persistence.
+        if (!store.isSignedIn && !store.restoreSession()) {
+            store.continueAsGuest()
+        }
         ready = true
     }
 
@@ -288,6 +293,10 @@ fun App() {
             ) {
                 val venue = store.venues.firstOrNull { it.id == venueDetail }
                 if (venue != null) VenueDetailPopup(venue = venue, onClose = { venueDetail = null })
+            }
+            // Firebase-backed sign-in: opened by any action that needs saved state.
+            if (store.isAuthPromptOpen) {
+                AuthSheet(store = store, onClose = { store.closeAuthPrompt() })
             }
         }
     }
