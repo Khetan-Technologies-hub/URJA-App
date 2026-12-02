@@ -116,7 +116,7 @@ fun App() {
 
     UrjaTheme(era = store.activeEra) {
         Box(
-            Modifier.fillMaxSize().background(Paper.pageGradient),
+            Modifier.fillMaxSize().background(Paper.page),
             contentAlignment = Alignment.TopCenter,
         ) {
             Column(
