@@ -47,6 +47,7 @@ import com.khetantechnologies.urja.ui.components.SectionTitle
 import com.khetantechnologies.urja.ui.components.SlotMeter
 import com.khetantechnologies.urja.ui.content.FestShowcase
 import com.khetantechnologies.urja.ui.theme.LocalPaperType
+import com.khetantechnologies.urja.ui.theme.LocalUrjaLayoutInfo
 import com.khetantechnologies.urja.ui.theme.Paper
 import com.khetantechnologies.urja.ui.theme.Radius
 import com.khetantechnologies.urja.ui.theme.Space
@@ -167,7 +168,8 @@ fun RewardsScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onPredictOp
         SectionTitle("Redeem with URJA Coins", hint = "${store.goodies.size} ITEMS")
         Spacer(Modifier.height(Space.md))
 
-        grid.chunked(2).forEach { pair ->
+        val rewardColumns = LocalUrjaLayoutInfo.current.catalogColumns.coerceAtLeast(2)
+        grid.chunked(rewardColumns).forEach { pair ->
             Row(horizontalArrangement = Arrangement.spacedBy(Space.sm), modifier = Modifier.fillMaxWidth()) {
                 pair.forEach { item ->
                     ProductCard(
@@ -177,7 +179,7 @@ fun RewardsScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onPredictOp
                         onRedeem = { store.redeemGoodie(item.id) },
                     )
                 }
-                if (pair.size == 1) Spacer(Modifier.weight(1f))
+                repeat(rewardColumns - pair.size) { Spacer(Modifier.weight(1f)) }
             }
             Spacer(Modifier.height(Space.sm))
         }

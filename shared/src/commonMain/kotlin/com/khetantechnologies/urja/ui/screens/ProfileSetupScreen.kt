@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
@@ -46,6 +47,7 @@ import com.khetantechnologies.urja.ui.components.PageMargin
 import com.khetantechnologies.urja.ui.components.PrimaryButton
 import com.khetantechnologies.urja.ui.components.SectionTitle
 import com.khetantechnologies.urja.ui.theme.LocalPaperType
+import com.khetantechnologies.urja.ui.theme.LocalUrjaLayoutInfo
 import com.khetantechnologies.urja.ui.theme.Paper
 import com.khetantechnologies.urja.ui.theme.Radius
 import com.khetantechnologies.urja.ui.theme.Space
@@ -108,16 +110,19 @@ fun ProfileSetupScreen(
         }
     }
 
+    val formMaxWidth = LocalUrjaLayoutInfo.current.formMaxWidth
     Box(
         Modifier
             .fillMaxSize()
             .background(Paper.pageGradient)
             .navigationBarsPadding()
             .imePadding(),
+        contentAlignment = Alignment.TopCenter,
     ) {
         Column(
             Modifier
-                .fillMaxSize()
+                .widthIn(max = if (formMaxWidth == androidx.compose.ui.unit.Dp.Unspecified) androidx.compose.ui.unit.Dp.Unspecified else formMaxWidth)
+                .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = PageMargin, vertical = Space.sm),
         ) {
