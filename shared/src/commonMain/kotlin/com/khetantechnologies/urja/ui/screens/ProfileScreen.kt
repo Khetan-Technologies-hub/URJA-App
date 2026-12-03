@@ -47,6 +47,7 @@ import com.khetantechnologies.urja.ui.components.SectionGap
 import com.khetantechnologies.urja.ui.components.SectionTitle
 import com.khetantechnologies.urja.ui.content.FestShowcase
 import com.khetantechnologies.urja.ui.theme.LocalPaperType
+import com.khetantechnologies.urja.ui.theme.LocalUrjaLayoutInfo
 import com.khetantechnologies.urja.ui.theme.Paper
 import com.khetantechnologies.urja.ui.theme.Radius
 import com.khetantechnologies.urja.ui.theme.Space
@@ -142,14 +143,15 @@ fun ProfileScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onEditProfi
         Spacer(Modifier.height(SectionGap))
         SectionTitle("4-Era Digital Passport", index = "01", hint = "$stamped OF 4")
         Spacer(Modifier.height(Space.sm))
-        FestShowcase.stamps.chunked(2).forEach { row ->
+        val stampColumns = LocalUrjaLayoutInfo.current.catalogColumns.coerceAtLeast(2)
+        FestShowcase.stamps.chunked(stampColumns).forEach { row ->
             // Fixed height: the locked stamp carries a two-line hint, the verified ones one venue.
             Row(
                 horizontalArrangement = Arrangement.spacedBy(Space.xs),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 row.forEach { stamp -> StampTile(stamp, Modifier.weight(1f)) }
-                if (row.size == 1) Spacer(Modifier.weight(1f))
+                repeat(stampColumns - row.size) { Spacer(Modifier.weight(1f)) }
             }
             Spacer(Modifier.height(Space.xs))
         }

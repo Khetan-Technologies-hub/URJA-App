@@ -3,7 +3,9 @@ package com.khetantechnologies.urja.ui.screens
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import com.khetantechnologies.urja.ui.theme.LocalUrjaLayoutInfo
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -34,14 +37,11 @@ import org.jetbrains.compose.resources.painterResource
 import urjaapp.shared.generated.resources.Res
 import urjaapp.shared.generated.resources.urja_logo_2027
 
-/**
- * Mandatory Google Sign-In gate. Full screen with no close, back or skip affordance: the only
- * way into the festival is a successful Google sign-in.
- */
 @Composable
 fun AuthSheet(store: UrjaAppStore) {
     val type = LocalPaperType.current
     val scope = rememberCoroutineScope()
+    val layout = LocalUrjaLayoutInfo.current
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -55,49 +55,83 @@ fun AuthSheet(store: UrjaAppStore) {
         }
     }
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(Paper.pageGradient)
-            .navigationBarsPadding()
-            .padding(horizontal = PageMargin),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Image(painter = painterResource(Res.drawable.urja_logo_2027), contentDescription = null)
-        Text(
-            "THE EVOLUTION OF INDIAN SPORTS",
-            style = type.label,
-            color = Paper.goldInk,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(Space.xs))
-        Hairline(color = Paper.goldInk)
-        Spacer(Modifier.height(Space.sm))
-        Text(
-            "Sign in with Google to enter URJA'27. Your registrations, predictions, points and check-ins are saved to your account and sync across devices.",
-            style = type.meta,
-            color = Paper.mutedInk,
-            textAlign = TextAlign.Center,
-        )
-        error?.let {
+    val branding: @Composable () -> Unit = {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Image(painter = painterResource(Res.drawable.urja_logo_2027), contentDescription = null)
+            Text(
+                "THE EVOLUTION OF INDIAN SPORTS",
+                style = type.label,
+                color = Paper.goldInk,
+                textAlign = TextAlign.Center,
+            )
             Spacer(Modifier.height(Space.xs))
-            Text(it, style = type.meta, color = Paper.live, textAlign = TextAlign.Center)
+            Hairline(color = Paper.goldInk)
+            Spacer(Modifier.height(Space.sm))
+            Text(
+                "Sign in with Google to enter URJA'27. Your registrations, predictions, points and check-ins are saved to your account and sync across devices.",
+                style = type.meta,
+                color = Paper.mutedInk,
+                textAlign = TextAlign.Center,
+            )
         }
-        Spacer(Modifier.height(Space.sm))
-        PrimaryButton(
-            text = "Sign in with Google",
-            enabled = !busy,
-            loading = busy,
-            modifier = Modifier.widthIn(max = 430.dp).fillMaxWidth(),
-            onClick = startSignIn,
-        )
-        Spacer(Modifier.height(Space.xs))
-        Text(
-            "Google sign-in is required to use the app.",
-            style = type.meta,
-            color = Paper.mutedInk,
-            textAlign = TextAlign.Center,
-        )
+    }
+
+    val action: @Composable () -> Unit = {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            error?.let {
+                Text(it, style = type.meta, color = Paper.live, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(Space.xs))
+            }
+            PrimaryButton(
+                text = "Sign in with Google",
+                enabled = !busy,
+                loading = busy,
+                modifier = Modifier.widthIn(max = 430.dp).fillMaxWidth(),
+                onClick = startSignIn,
+            )
+            Spacer(Modifier.height(Space.xs))
+            Text(
+                "Google sign-in is required to use the app.",
+                style = type.meta,
+                color = Paper.mutedInk,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+
+    if (layout.useSplitAuthLayout) {
+        Row(
+            Modifier
+                .fillMaxSize()
+                .background(Paper.pageGradient)
+                .navigationBarsPadding()
+                .padding(horizontal = PageMargin),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Space.lg),
+        ) {
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { branding() }
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { action() }
+        }
+    } else {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .widthIn(max = if (layout.formMaxWidth == androidx.compose.ui.unit.Dp.Unspecified) androidx.compose.ui.unit.Dp.Unspecified else layout.formMaxWidth)
+                .background(Paper.pageGradient)
+                .navigationBarsPadding()
+                .padding(horizontal = PageMargin),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            branding()
+            Spacer(Modifier.height(Space.sm))
+            action()
+        }
     }
 }

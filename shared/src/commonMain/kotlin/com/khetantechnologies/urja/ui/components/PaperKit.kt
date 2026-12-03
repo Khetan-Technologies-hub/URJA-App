@@ -44,6 +44,9 @@ import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Sensors
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -69,6 +72,7 @@ import com.khetantechnologies.urja.model.UrjaEra
 import com.khetantechnologies.urja.model.formatPoints
 import com.khetantechnologies.urja.ui.theme.LocalEraAccent
 import com.khetantechnologies.urja.ui.theme.LocalPaperType
+import com.khetantechnologies.urja.ui.theme.LocalUrjaLayoutInfo
 import com.khetantechnologies.urja.ui.theme.Motion
 import com.khetantechnologies.urja.ui.theme.Paper
 import com.khetantechnologies.urja.ui.theme.Radius
@@ -81,8 +85,9 @@ import urjaapp.shared.generated.resources.Res
 import urjaapp.shared.generated.resources.urja_logo_2027
 import kotlin.math.roundToInt
 
-/** 16dp page margin and the 24dp section rhythm of the 4/8 spacing scale. */
-val PageMargin = Space.md
+/** Adaptive page margin: 16dp on phones, larger on tablets (from the responsive layout info). */
+val PageMargin: androidx.compose.ui.unit.Dp
+    @androidx.compose.runtime.Composable get() = LocalUrjaLayoutInfo.current.horizontalPadding
 val SectionGap = Space.lg
 
 // ---------------------------------------------------------------- chrome
@@ -241,6 +246,54 @@ fun UrjaNavBar(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun UrjaNavigationRail(
+    selected: FestTab,
+    onSelect: (FestTab) -> Unit,
+) {
+    val type = LocalPaperType.current
+    NavigationRail(
+        containerColor = Paper.nav,
+        contentColor = Paper.goldInk,
+        header = {
+            Image(
+                painter = painterResource(Res.drawable.urja_logo_2027),
+                contentDescription = "URJA Logo",
+                modifier = Modifier.size(36.dp),
+            )
+        },
+    ) {
+        Spacer(Modifier.height(Space.sm))
+        FestTab.entries.forEach { tab ->
+            val active = tab == selected
+            NavigationRailItem(
+                selected = active,
+                onClick = { onSelect(tab) },
+                icon = {
+                    Icon(
+                        imageVector = tabIcon(tab),
+                        contentDescription = tab.label,
+                        modifier = Modifier.size(21.dp),
+                    )
+                },
+                label = {
+                    Text(
+                        text = tab.label,
+                        style = type.eyebrow.copy(fontSize = 9.sp, letterSpacing = 0.8.sp),
+                    )
+                },
+                colors = NavigationRailItemDefaults.colors(
+                    selectedIconColor = Paper.goldInk,
+                    selectedTextColor = Paper.goldInk,
+                    unselectedIconColor = Paper.mutedInk,
+                    unselectedTextColor = Paper.mutedInk,
+                    indicatorColor = Paper.card,
+                ),
+            )
         }
     }
 }
