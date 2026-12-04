@@ -7,8 +7,8 @@ reads for Firestore-backed fixtures and organizer-only match updates. Match docu
 against the shared `FestMatch` and `PredictionBonusQuestion` fields before being returned or
 updated. Updates enforce `UPCOMING -> LIVE -> COMPLETED`, validate final winners and bonus answers,
 and write results transactionally. Unpublished result fields are withheld until a match is
-completed. Firestore rules deny clients direct access to match documents. CI now runs the Functions
-build and emulator tests on Node.js 22. The existing Android and iOS clients were not changed.
+completed. Firestore rules deny clients direct access to match documents. The Functions build and
+emulator tests passed in CI on Node.js 22. The existing Android and iOS clients were not changed.
 
 ## Files changed
 
@@ -30,12 +30,13 @@ From the repository root:
 
 1. Run `npm --prefix functions test` — passed; TypeScript build succeeded and all 7 Firestore-emulator tests passed.
 2. Run `npm --prefix functions audit --omit=dev` — passed; 0 production dependency vulnerabilities reported.
+3. GitHub Actions `build-and-test` on PR #56 — passed, including the Node.js 22 Functions build and emulator tests.
 
-The package declares Node.js 22. These checks ran with the machine's Node.js 26.13.1; Node.js 22 itself was not available for local verification.
+The local checks ran with the machine's Node.js 26.13.1; CI verified the Functions build and emulator tests with Node.js 22.
 
 ## Acceptance criteria
 
-- **Partially verified:** Functions package records Node.js 22 and CI is configured to build/test on that runtime. Local checks passed under Node.js 26.13.1; PR CI has not run yet.
+- **Met:** Functions package records Node.js 22; the PR CI build and emulator tests passed on that runtime.
 - **Met:** The callable contract and required fixture, bonus-question, and result fields are documented in `functions/README.md`.
 - **Met:** Authenticated match reads return Firestore documents in stable ID order; unauthenticated reads are rejected.
 - **Met:** Organizer-only updates enforce valid state transitions and reject invalid final results.
