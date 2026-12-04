@@ -11,12 +11,12 @@ Each fixture contains `sport`, `stage`, `dayNumber`, `dayLabel`, `startTimeLabel
 `clockOrDetail`, `venueId`, `venueName`, `teamA`, `teamAShort`, `teamB`, `teamBShort`, `scoreA`,
 `scoreB`, `status`, `isStreamed`, `streamChannel`, `streamViewers`, and `bonusQuestions`; optional
 `lockedAtLabel` and `officialWinner` match the shared `FestMatch` model. Status is `UPCOMING`,
-`LIVE`, or `COMPLETED`.
+`LIVE`, or `COMPLETED`. Result fields are returned only after the match is `COMPLETED`.
 
 Each `bonusQuestions` item contains `id`, `kind` (`WINNING_MARGIN` or `TOP_PERFORMER`), `prompt`,
-integer `pointsReward`, and string-array `options`; `officialAnswer` is optional. A completed match
-also stores `officialWinner`, `officialBonusAnswers` (question ID to selected option),
-`resultPostedAt`, and `updatedAt`.
+integer `pointsReward`, and string-array `options`; `officialAnswer` is optional and is returned
+only after completion. A completed match also stores `officialWinner`, `officialBonusAnswers`
+(question ID to selected option), `resultPostedAt`, and `updatedAt`.
 
 ## Callables
 

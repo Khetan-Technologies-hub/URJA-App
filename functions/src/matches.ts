@@ -146,6 +146,9 @@ function readMatch(id: string, value: Record<string, unknown>): MatchRecord {
     throw new HttpsError("data-loss", `Match ${id} has an invalid stream status.`);
   }
 
+  const isCompleted = value.status === "COMPLETED";
+  const bonusQuestions = rawBonusQuestions.map((question) => readBonusQuestion(question, id));
+
   return {
     id,
     sport: requiredString(value.sport, id, "sport"),
@@ -168,10 +171,14 @@ function readMatch(id: string, value: Record<string, unknown>): MatchRecord {
     streamChannel: requiredString(value.streamChannel, id, "stream channel"),
     streamViewers: requiredInteger(value.streamViewers, id, "stream viewers"),
     lockedAtLabel: optionalNullableString(value.lockedAtLabel, id, "lock time"),
-    officialWinner: optionalNullableString(value.officialWinner, id, "official winner"),
-    bonusQuestions: rawBonusQuestions.map((question) => readBonusQuestion(question, id)),
+    officialWinner: isCompleted
+      ? optionalNullableString(value.officialWinner, id, "official winner")
+      : undefined,
+    bonusQuestions: isCompleted
+      ? bonusQuestions
+      : bonusQuestions.map(({ officialAnswer, ...question }) => question),
     officialBonusAnswers:
-      officialBonusAnswers === null ? undefined : officialBonusAnswers,
+      isCompleted && officialBonusAnswers !== null ? officialBonusAnswers : undefined,
   };
 }
 

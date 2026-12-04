@@ -98,6 +98,41 @@ test("match reads require auth and return matches in stable ID order", async () 
   assert.deepEqual(result.matches.map((match) => match.id), ["a_match", "z_match"]);
 });
 
+test("match reads hide official answers until the result is completed", async () => {
+  await firestore.collection("matches").doc("match-1").set(
+    matchFixture({
+      officialWinner: "TIET Patiala",
+      officialBonusAnswers: { q_margin: "1 Goal", q_top: "Athlete A" },
+      bonusQuestions: [
+        {
+          id: "q_margin",
+          kind: "WINNING_MARGIN",
+          prompt: "Winning margin",
+          pointsReward: 150,
+          options: ["1 Goal", "2 Goals"],
+          officialAnswer: "1 Goal",
+        },
+        {
+          id: "q_top",
+          kind: "TOP_PERFORMER",
+          prompt: "Top performer",
+          pointsReward: 200,
+          options: ["Athlete A", "Athlete B"],
+          officialAnswer: "Athlete A",
+        },
+      ],
+    }),
+  );
+
+  const result = await listMatchesHandler(
+    { data: {}, auth: { uid: "athlete-1", isOrganizer: false } },
+    firestore,
+  );
+  assert.equal(result.matches[0].officialWinner, undefined);
+  assert.equal(result.matches[0].officialBonusAnswers, undefined);
+  assert.equal(result.matches[0].bonusQuestions[0].officialAnswer, undefined);
+});
+
 test("organizer authorization is derived from the verified auth claim", () => {
   assert.deepEqual(
     toHandlerRequest({}, { uid: "organizer-1", organizerClaim: true }),
@@ -147,6 +182,15 @@ test("organizer can transition a match from upcoming through live to completed",
   const stored = await firestore.collection("matches").doc("match-1").get();
   assert.equal(stored.get("status"), "COMPLETED");
   assert.equal(stored.get("officialWinner"), "TIET Patiala");
+  const resultView = await listMatchesHandler(
+    { data: {}, auth: { uid: "athlete-1", isOrganizer: false } },
+    firestore,
+  );
+  assert.equal(resultView.matches[0].officialWinner, "TIET Patiala");
+  assert.deepEqual(resultView.matches[0].officialBonusAnswers, {
+    q_margin: "1 Goal",
+    q_top: "Athlete A",
+  });
 });
 
 test("rejects invalid results and invalid match-state transitions", async () => {

@@ -6,8 +6,9 @@ Added a TypeScript Firebase Functions package targeting Node.js 22, with authent
 reads for Firestore-backed fixtures and organizer-only match updates. Match documents are validated
 against the shared `FestMatch` and `PredictionBonusQuestion` fields before being returned or
 updated. Updates enforce `UPCOMING -> LIVE -> COMPLETED`, validate final winners and bonus answers,
-and write results transactionally. Firestore rules deny clients direct access to match documents.
-The existing Android and iOS clients were not changed.
+and write results transactionally. Unpublished result fields are withheld until a match is
+completed. Firestore rules deny clients direct access to match documents. CI now runs the Functions
+build and emulator tests on Node.js 22. The existing Android and iOS clients were not changed.
 
 ## Files changed
 
@@ -21,19 +22,20 @@ The existing Android and iOS clients were not changed.
 - `functions/src/matches.ts` — validates match data and implements authenticated reads, organizer authorization, result validation, and transactional status transitions.
 - `functions/test/matches.test.ts` — exercises authorization, fixture ordering, match transitions, result validation, and Firestore rules using the emulator.
 - `functions/README.md` — documents the Firestore schema, callable contract, and local checks.
+- `.github/workflows/ci.yml` — installs Node.js 22 dependencies and runs Functions emulator tests in pull-request CI.
 
 ## How to test
 
 From the repository root:
 
-1. Run `npm --prefix functions test` — passed; TypeScript build succeeded and all 6 Firestore-emulator tests passed.
+1. Run `npm --prefix functions test` — passed; TypeScript build succeeded and all 7 Firestore-emulator tests passed.
 2. Run `npm --prefix functions audit --omit=dev` — passed; 0 production dependency vulnerabilities reported.
 
 The package declares Node.js 22. These checks ran with the machine's Node.js 26.13.1; Node.js 22 itself was not available for local verification.
 
 ## Acceptance criteria
 
-- **Partially verified:** Functions package records Node.js 22 and builds successfully under Node.js 26.13.1; a Node.js 22 build was not available to verify.
+- **Partially verified:** Functions package records Node.js 22 and CI is configured to build/test on that runtime. Local checks passed under Node.js 26.13.1; PR CI has not run yet.
 - **Met:** The callable contract and required fixture, bonus-question, and result fields are documented in `functions/README.md`.
 - **Met:** Authenticated match reads return Firestore documents in stable ID order; unauthenticated reads are rejected.
 - **Met:** Organizer-only updates enforce valid state transitions and reject invalid final results.
