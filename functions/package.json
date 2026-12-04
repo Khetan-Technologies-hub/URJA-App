@@ -1,0 +1,25 @@
+{
+  "name": "urja-functions",
+  "private": true,
+  "type": "module",
+  "main": "lib/src/index.js",
+  "engines": {
+    "node": "22"
+  },
+  "scripts": {
+    "build": "tsc",
+    "test": "npm run build && firebase emulators:exec --project demo-urja-functions --only firestore \"node --test lib/test/matches.test.js\""
+  },
+  "dependencies": {
+    "firebase-admin": "^14.5.1",
+    "firebase-functions": "^7.4.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "firebase-tools": "^15.38.1",
+    "typescript": "^5.9.3"
+  },
+  "overrides": {
+    "tar": "^8.0.2"
+  }
+}

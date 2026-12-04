@@ -1,0 +1,35 @@
+# URJA Firebase Functions
+
+This package is the trusted backend for match state. Callable functions require Firebase
+Authentication; organizer mutations additionally require the verified `organizer: true` custom
+claim. User IDs and roles are taken from the verified callable context, not request data.
+
+## Match document
+
+Documents live in `matches/{matchId}`. The `id` exposed to clients is the Firestore document ID.
+Each fixture contains `sport`, `stage`, `dayNumber`, `dayLabel`, `startTimeLabel`, `countdownLabel`,
+`clockOrDetail`, `venueId`, `venueName`, `teamA`, `teamAShort`, `teamB`, `teamBShort`, `scoreA`,
+`scoreB`, `status`, `isStreamed`, `streamChannel`, `streamViewers`, and `bonusQuestions`; optional
+`lockedAtLabel` and `officialWinner` match the shared `FestMatch` model. Status is `UPCOMING`,
+`LIVE`, or `COMPLETED`. Result fields are returned only after the match is `COMPLETED`.
+
+Each `bonusQuestions` item contains `id`, `kind` (`WINNING_MARGIN` or `TOP_PERFORMER`), `prompt`,
+integer `pointsReward`, and string-array `options`; `officialAnswer` is optional and is returned
+only after completion. A completed match also stores `officialWinner`, `officialBonusAnswers`
+(question ID to selected option), `resultPostedAt`, and `updatedAt`.
+
+## Callables
+
+- `getMatches` returns fixtures and published results ordered by match document ID.
+- `publishMatchUpdate` accepts `{ matchId, status: "LIVE" }` to start an upcoming match, or a
+  completed-result payload with scores, winner, and one official answer per bonus question.
+  Allowed transitions are `UPCOMING -> LIVE -> COMPLETED`; clients cannot write match documents
+  directly.
+
+Live score streaming, organizer UI, prediction operations, grading, points, and redemption are
+tracked separately.
+
+## Local checks
+
+Run `npm test` from this package. It builds the functions and runs handler and Firestore rule tests
+against the local Firestore emulator; it does not deploy to or require credentials for production.

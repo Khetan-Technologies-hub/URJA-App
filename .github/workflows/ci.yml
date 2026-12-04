@@ -22,6 +22,19 @@ jobs:
           distribution: temurin
           java-version: 21
 
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: functions/package-lock.json
+
+      - name: Install Firebase Functions dependencies
+        run: npm ci --prefix functions
+
+      - name: Run Firebase Functions and Firestore emulator tests
+        run: npm --prefix functions test
+
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
