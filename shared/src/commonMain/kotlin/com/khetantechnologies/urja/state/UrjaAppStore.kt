@@ -669,22 +669,30 @@ class UrjaAppStore(
         }
     }
 
-    /** Restores a Firebase session on app launch; false when no athlete is signed in. */
+    /** Restores a previously established session on app launch; false when no athlete is signed in. */
     suspend fun restoreSession(): Boolean {
-        val repo = authRepo as? FirebaseUrjaRepository ?: return false
-        val profile = repo.restoreSession() ?: return false
+        val profile = authRepo.restoreSession() ?: return false
         completeSignIn(profile, "Welcome back, ${profile.name}!")
         return true
     }
 
     fun signOut() {
+        val wasFirebase = authRepo is FirebaseUrjaRepository
+        // Drop the previous athlete's data so a different account can't inherit it.
+        if (wasFirebase) {
+            registrations = emptyList()
+            predictions = emptyMap()
+            checkIns = emptyMap()
+            transactions = emptyList()
+            redeemedVouchers = emptyList()
+            starredMatchIds = emptySet()
+            claimedBonusIds = emptySet()
+        }
         currentUser = null
         activeEra = UrjaEra.AADI
         backStack = listOf(UrjaRoute.Welcome)
         feedbackMessage = "Signed out safely."
-        (authRepo as? FirebaseUrjaRepository)?.let { repo ->
-            storeScope.launch { repo.signOut() }
-        }
+        storeScope.launch { authRepo.signOut() }
     }
 
     /**

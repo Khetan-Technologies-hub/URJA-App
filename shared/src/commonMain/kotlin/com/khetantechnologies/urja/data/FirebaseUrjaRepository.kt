@@ -97,7 +97,7 @@ class FirebaseUrjaRepository : DemoUrjaRepository(), UserStateRepository, Profil
     }
 
     /** Returns the signed-in Firebase athlete, e.g. to restore a session on app launch. */
-    suspend fun restoreSession(): UserProfile? {
+    override suspend fun restoreSession(): UserProfile? {
         val user = Firebase.auth.currentUser ?: return null
         return try {
             val profile = loadProfile(user.uid, user.displayName, user.email)
@@ -126,7 +126,7 @@ class FirebaseUrjaRepository : DemoUrjaRepository(), UserStateRepository, Profil
         }
     }
 
-    suspend fun signOut() {
+    override suspend fun signOut() {
         clearCachedProfile()
         Firebase.auth.signOut()
     }

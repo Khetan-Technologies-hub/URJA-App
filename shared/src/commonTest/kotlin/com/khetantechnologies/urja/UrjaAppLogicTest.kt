@@ -202,6 +202,21 @@ class UrjaAppLogicTest {
     }
 
     @Test
+    fun sessionRestoreReturnsFalseWithoutCachedProfileAndSignOutClearsSession() = runTest {
+        val store = loadedStore()
+        // No cached profile on a fresh (in-memory) demo store.
+        assertFalse(store.restoreSession())
+        assertFalse(store.isSignedIn)
+
+        store.signInWithDemoAccount()
+        assertTrue(store.isSignedIn)
+
+        store.signOut()
+        assertFalse(store.isSignedIn)
+        assertEquals(UrjaRoute.Welcome, store.currentRoute)
+    }
+
+    @Test
     fun boomLoginCardCanAuthenticateDirectlyFromIntro() = runTest {
         val store = loadedStore()
         assertEquals(UrjaRoute.Intro, store.currentRoute)

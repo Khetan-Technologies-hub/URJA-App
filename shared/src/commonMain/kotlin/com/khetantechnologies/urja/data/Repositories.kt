@@ -31,6 +31,18 @@ interface AuthRepository {
 
     suspend fun signInWithGoogle(): Result<UserProfile>
     suspend fun demoUser(): UserProfile
+
+    /**
+     * Restores a previously established session on app launch, or null when no athlete is
+     * signed in. Defaults to "no session" so repositories that don't persist auth (demo)
+     * can override it.
+     */
+    suspend fun restoreSession(): UserProfile? = null
+
+    /**
+     * Tears down the current session on this device. Defaults to no-op.
+     */
+    suspend fun signOut() {}
 }
 
 interface CatalogRepository {
