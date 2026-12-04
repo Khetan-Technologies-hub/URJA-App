@@ -17,6 +17,9 @@ import com.khetantechnologies.urja.model.TransformationMilestone
 import com.khetantechnologies.urja.model.UrjaEra
 import com.khetantechnologies.urja.model.UserPrediction
 import com.khetantechnologies.urja.model.UserProfile
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import com.khetantechnologies.urja.model.VenueInfo
 
 /**
@@ -139,12 +142,34 @@ open class DemoUrjaRepository :
         "Badminton",
     )
 
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+
     override suspend fun signInWithGoogle(): Result<UserProfile> {
         // Demo backend: any Google sign-in resolves to the seeded demo athlete.
-        return Result.success(demoUser())
+        val profile = demoUser()
+        cacheProfile(profile)
+        return Result.success(profile)
     }
 
-    override suspend fun demoUser(): UserProfile = registeredUsers["demo@urja2027.edu"]!!.second
+    override suspend fun demoUser(): UserProfile {
+        val profile = registeredUsers["demo@urja2027.edu"]!!.second
+        cacheProfile(profile)
+        return profile
+    }
+
+    override suspend fun restoreSession(): UserProfile? {
+        val cached = readCachedProfile()
+            ?.let { runCatching { json.decodeFromString<UserProfile>(it) }.getOrNull() }
+        return cached?.takeIf { it.id == "demo_athlete" }
+    }
+
+    override suspend fun signOut() {
+        clearCachedProfile()
+    }
+
+    private fun cacheProfile(profile: UserProfile) {
+        runCatching { writeCachedProfile(json.encodeToString(profile)) }
+    }
 
     private val aadiSports: List<HeritageSport> = listOf(
         HeritageSport(
