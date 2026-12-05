@@ -43,7 +43,7 @@ import com.khetantechnologies.urja.model.VenueInfo
 import com.khetantechnologies.urja.notifications.MatchNotificationCategory
 import com.khetantechnologies.urja.notifications.NotificationPermissionStatus
 import com.khetantechnologies.urja.notifications.getNotificationPermissionStatus
-import com.khetantechnologies.urja.notifications.requestNotificationPermission
+import com.khetantechnologies.urja.notifications.requestNotificationPermission as requestPlatformNotificationPermission
 import com.khetantechnologies.urja.notifications.scheduleDemoMatchNotification
 import com.khetantechnologies.urja.data.readNotificationPrefsJson
 import com.khetantechnologies.urja.data.writeNotificationPrefsJson
@@ -781,7 +781,7 @@ class UrjaAppStore(
         getNotificationPermissionStatus()
 
     suspend fun requestNotificationPermission(): NotificationPermissionStatus =
-        requestNotificationPermission()
+        requestPlatformNotificationPermission()
 
     fun sendDemoMatchNotification(
         category: MatchNotificationCategory,

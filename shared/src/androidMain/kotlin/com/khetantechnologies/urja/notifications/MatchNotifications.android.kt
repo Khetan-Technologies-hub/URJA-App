@@ -15,7 +15,7 @@ private const val CHANNEL_ID = "urja_match_events"
 private const val CHANNEL_NAME = "URJA match events"
 private const val PENDING_MATCH_EXTRA = "urja_pending_match_id"
 private const val PREFS_NAME = "urja_notification_preferences"
-private const val PERMISSION_REQUESTED_KEY = "permission_requested"
+private const val PERMISSION_REQUEST_COMPLETED_KEY = "permission_request_completed"
 
 private var permissionContinuation: ((NotificationPermissionStatus) -> Unit)? = null
 private var notificationId = 1000
@@ -29,7 +29,7 @@ fun onNotificationPermissionResult(granted: Boolean) {
     val status = if (granted) NotificationPermissionStatus.GRANTED else NotificationPermissionStatus.DENIED
     activity()?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         ?.edit()
-        ?.putBoolean(PERMISSION_REQUESTED_KEY, true)
+        ?.putBoolean(PERMISSION_REQUEST_COMPLETED_KEY, true)
         ?.apply()
     permissionContinuation?.invoke(status)
     permissionContinuation = null
@@ -60,7 +60,7 @@ actual fun getNotificationPermissionStatus(): NotificationPermissionStatus {
     ) return NotificationPermissionStatus.GRANTED
 
     val hasRequestedPermission = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        .getBoolean(PERMISSION_REQUESTED_KEY, false)
+        .getBoolean(PERMISSION_REQUEST_COMPLETED_KEY, false)
     return if (hasRequestedPermission) {
         NotificationPermissionStatus.DENIED
     } else {
@@ -75,10 +75,6 @@ actual suspend fun requestNotificationPermission(): NotificationPermissionStatus
             continuation.resume(NotificationPermissionStatus.GRANTED)
             return@suspendCoroutine
         }
-        host.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putBoolean(PERMISSION_REQUESTED_KEY, true)
-            .apply()
         permissionContinuation = { status -> continuation.resume(status) }
         notificationPermissionLauncher?.invoke()
             ?: continuation.resume(NotificationPermissionStatus.DENIED)
