@@ -351,6 +351,14 @@ data class RedeemedVoucher(
     val redeemedAtLabel: String,
 )
 
+@Serializable
+data class NotificationPrefs(
+    val matchStarting: Boolean = true,
+    val resultsPosted: Boolean = true,
+    val liveStreams: Boolean = true,
+    val pointsAwarded: Boolean = true,
+)
+
 fun formatPoints(value: Int): String {
     val negative = value < 0
     val digits = (if (negative) -value else value).toString()

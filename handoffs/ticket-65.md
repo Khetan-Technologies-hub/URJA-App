@@ -1,19 +1,21 @@
-# Ticket 65 — Notification scope update
+# Ticket 65 — Notification delivery update
 
 ## Summary
 
-Removed the in-app sample notification feed, category toggles, and locally generated sample alerts. The Notifications screen now only exposes platform permission status and settings. Android requests the operating-system notification permission on first launch.
+Restored the in-app sample notification feed and category preferences. When the inbox opens, its sample items are mirrored to native device notifications once per item. Sample match-start, live-update, and result actions also create device notifications with match-detail tap routing.
+
+Android and iOS request device notification permission on first launch. The Notifications screen reports permission status but does not request it.
 
 ## Current limitation
 
-This PR does not receive remote organizer messages. The organizer admin panel and device-targeting contract are not defined yet, so FCM/APNs receive handling and notification-tap routing are deferred. Ticket #65's remote-delivery acceptance criteria are not met; this PR must not be treated as closing the ticket.
+Notifications are local demo alerts. Remote organizer push delivery from an admin panel is not implemented; it still needs the sender and device-targeting contract.
 
 ## Changed areas
 
-- Shared notification sheet and demo presentation fixtures: remove custom inbox content, category switches, and sample-alert actions.
-- Shared state/model and platform preference storage: remove category preference state and persistence.
-- Android/iOS notification adapters: retain permission request/status/settings only; remove local sample scheduling and pending match-route handlers.
-- README: document that organizer push delivery is pending the admin messaging contract.
+- Shared notification fixtures, preference persistence, store dispatch, and inbox UI.
+- Android local notification channel, notification tap intents, and first-launch permission request.
+- iOS local notification scheduling, foreground presentation, tap handling, and first-launch authorization.
+- README and this handoff updated to describe local demo delivery and the remote-push limitation.
 
 ## Validation
 
@@ -23,4 +25,4 @@ This PR does not receive remote organizer messages. The organizer admin panel an
 
 ## Follow-up
 
-Define the admin sender, FCM/APNs targeting mechanism, device-token registration, and push payload/deep-link contract before implementing remote push delivery.
+Connect organizer-originated remote push when the admin service and FCM/APNs device-targeting contract are available.

@@ -56,9 +56,9 @@ Run the core logic, prediction grading, geofence check-in, points ledger, and te
 
 ### Phone notifications
 
-- **Android:** the app requests notification permission on first launch. Android 13+ requires `POST_NOTIFICATIONS`, declared in `androidApp/src/main/AndroidManifest.xml`.
-- **iOS:** notification authorization can be requested from the Notifications screen. If access is denied, enable it in iOS Settings.
-- Organizer push delivery is not connected yet. The app does not generate local sample alerts or show a custom notification inbox. Remote push support will be added after the admin messaging service and device-targeting contract are defined.
+- **Android and iOS:** the app requests notification permission on first launch; the Notifications screen does not ask for it. Android 13+ requires `POST_NOTIFICATIONS`, declared in `androidApp/src/main/AndroidManifest.xml`.
+- The sample in-app notification feed is mirrored to device notifications when the inbox is opened. Sample match alert actions also send device notifications; tapping one opens its match detail.
+- These are local demo notifications. Remote organizer push delivery still requires the admin messaging service and its device-targeting contract.
 
 ---
 

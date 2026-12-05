@@ -1,33 +1,49 @@
 package com.khetantechnologies.urja.notifications
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import com.khetantechnologies.urja.auth.GoogleSignInActivityHolder
-import kotlin.coroutines.resume
-import kotlin.coroutines.suspendCoroutine
 
+private const val CHANNEL_ID = "urja_match_events"
+private const val CHANNEL_NAME = "URJA match events"
+private const val PENDING_MATCH_EXTRA = "urja_pending_match_id"
 private const val PREFS_NAME = "urja_notification_preferences"
 private const val PERMISSION_REQUEST_COMPLETED_KEY = "permission_request_completed"
+private const val DELIVERED_IN_APP_IDS_KEY = "delivered_in_app_notification_ids"
 
-private var permissionContinuation: ((NotificationPermissionStatus) -> Unit)? = null
+private var notificationId = 1000
 private var notificationPermissionLauncher: (() -> Unit)? = null
 
 fun setNotificationPermissionLauncher(launcher: () -> Unit) {
     notificationPermissionLauncher = launcher
 }
 
-fun onNotificationPermissionResult(granted: Boolean) {
-    val status = if (granted) NotificationPermissionStatus.GRANTED else NotificationPermissionStatus.DENIED
+fun onNotificationPermissionResult() {
     activity()?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         ?.edit()
         ?.putBoolean(PERMISSION_REQUEST_COMPLETED_KEY, true)
         ?.apply()
-    permissionContinuation?.invoke(status)
-    permissionContinuation = null
 }
 
 private fun activity(): android.app.Activity? = GoogleSignInActivityHolder.activity
+
+private fun ensureChannel(context: Context) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        val channel = NotificationChannel(
+            CHANNEL_ID,
+            CHANNEL_NAME,
+            NotificationManager.IMPORTANCE_DEFAULT,
+        )
+        channel.description = "URJA in-app notifications and sample match alerts"
+        manager.createNotificationChannel(channel)
+    }
+}
 
 actual fun getNotificationPermissionStatus(): NotificationPermissionStatus {
     val context = activity() ?: return NotificationPermissionStatus.UNDETERMINED
@@ -47,14 +63,64 @@ actual fun getNotificationPermissionStatus(): NotificationPermissionStatus {
     }
 }
 
-actual suspend fun requestNotificationPermission(): NotificationPermissionStatus =
-    suspendCoroutine { continuation ->
-        val host = activity()
-        if (host == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            continuation.resume(NotificationPermissionStatus.GRANTED)
-            return@suspendCoroutine
-        }
-        permissionContinuation = { status -> continuation.resume(status) }
-        notificationPermissionLauncher?.invoke()
-            ?: continuation.resume(NotificationPermissionStatus.DENIED)
+private fun postNotification(id: Int, title: String, body: String, matchId: String?): Boolean {
+    val host = activity() ?: return false
+    val context = host.applicationContext
+    if (getNotificationPermissionStatus() != NotificationPermissionStatus.GRANTED) return false
+    ensureChannel(context)
+
+    val intent = Intent(context, host.javaClass).apply {
+        flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        if (matchId != null) putExtra(PENDING_MATCH_EXTRA, matchId)
     }
+    val pendingIntent = PendingIntent.getActivity(
+        context,
+        id,
+        intent,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+    val notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        android.app.Notification.Builder(context, CHANNEL_ID)
+    } else {
+        android.app.Notification.Builder(context)
+    }
+        .setSmallIcon(android.R.drawable.ic_dialog_info)
+        .setContentTitle(title)
+        .setContentText(body)
+        .setStyle(android.app.Notification.BigTextStyle().bigText(body))
+        .setContentIntent(pendingIntent)
+        .setAutoCancel(true)
+        .build()
+    context.getSystemService(NotificationManager::class.java).notify(id, notification)
+    return true
+}
+
+actual fun scheduleDemoMatchNotification(
+    category: MatchNotificationCategory,
+    matchId: String,
+    title: String,
+    body: String,
+) {
+    postNotification(notificationId++, title, body, matchId)
+}
+
+actual fun scheduleInAppNotification(id: String, title: String, body: String) {
+    val context = activity()?.applicationContext ?: return
+    if (getNotificationPermissionStatus() != NotificationPermissionStatus.GRANTED) return
+    val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    val deliveredIds = prefs.getStringSet(DELIVERED_IN_APP_IDS_KEY, emptySet()).orEmpty()
+    if (id in deliveredIds) return
+
+    if (postNotification(id.hashCode() and Int.MAX_VALUE, title, body, null)) {
+        prefs.edit()
+            .putStringSet(DELIVERED_IN_APP_IDS_KEY, deliveredIds + id)
+            .apply()
+    }
+}
+
+actual fun getPendingNotificationMatchId(): String? {
+    val host = activity() ?: return null
+    val matchId = host.intent?.getStringExtra(PENDING_MATCH_EXTRA)
+    if (matchId != null) host.intent?.removeExtra(PENDING_MATCH_EXTRA)
+    return matchId
+}

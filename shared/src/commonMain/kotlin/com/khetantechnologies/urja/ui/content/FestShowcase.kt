@@ -1,15 +1,18 @@
 package com.khetantechnologies.urja.ui.content
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.NorthEast
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.SportsSoccer
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.khetantechnologies.urja.model.UrjaEra
 
 /**
  * Presentation fixtures for the surfaces the design file writes as fixed copy — key moments,
- * the passport stamps, the ticket wallet stubs and the rank ladder.
+ * the passport stamps, the ticket wallet stubs, the notification feed and the rank ladder.
  *
  * Everything that exists in the domain (points, ledger, matches, goodies, check-ins) is read
  * from [com.khetantechnologies.urja.state.UrjaAppStore]; only the mockup's editorial content
@@ -69,6 +72,44 @@ object FestShowcase {
     val ticketStubs = listOf(
         TicketStub("#URJ-4092", "Cricket Semis", "Zone B • Main Stadium", "Active • Ready for Check-In", true, "m_cric_live", UrjaEra.VIRASAT),
         TicketStub("#URJ-3814", "Basketball Finals", "Court A • Indoor Complex", "Verified +150 🪙", false, "m_bball_up", UrjaEra.UDAAN),
+    )
+
+    data class NotificationItem(
+        val id: String,
+        val label: String,
+        val body: String,
+        val timeLabel: String,
+        val icon: ImageVector,
+        val tone: Tone,
+    )
+
+    enum class Tone { DARK, SUCCESS, GOLD }
+
+    val notifications = listOf(
+        NotificationItem(
+            id = "kickoff",
+            label = "15M KICKOFF ALERT",
+            body = "Football Semis starts in 15 mins at Ground 2 — Tap for Arena Map route.",
+            timeLabel = "2m ago",
+            icon = Icons.Outlined.Schedule,
+            tone = Tone.DARK,
+        ),
+        NotificationItem(
+            id = "prediction-won",
+            label = "PREDICTION WON",
+            body = "Your pick TIET Wolves won! +100 URJA Coins added to your wallet.",
+            timeLabel = "18m ago",
+            icon = Icons.Outlined.EmojiEvents,
+            tone = Tone.SUCCESS,
+        ),
+        NotificationItem(
+            id = "era-stamp",
+            label = "ERA STAMP UNLOCKED",
+            body = "You stamped ERA 2: VIRASAT! 1 Era left to complete your Digital Passport.",
+            timeLabel = "1h ago",
+            icon = Icons.Outlined.CheckCircle,
+            tone = Tone.GOLD,
+        ),
     )
 
     /** Rank ladder written in the banner: 1,450 coins sits 550 short of Alpha Wolf. */

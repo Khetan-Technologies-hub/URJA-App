@@ -4,6 +4,7 @@ import androidx.compose.ui.unit.dp
 import com.khetantechnologies.urja.data.DefaultPredictionGrader
 import com.khetantechnologies.urja.model.CheckInStatus
 import com.khetantechnologies.urja.model.MatchStatus
+import com.khetantechnologies.urja.model.NotificationPrefs
 import com.khetantechnologies.urja.model.PointsConfig
 import com.khetantechnologies.urja.model.UrjaEra
 import com.khetantechnologies.urja.model.UrjaRoute
@@ -234,6 +235,23 @@ class UrjaAppLogicTest {
         store.signOut()
         assertFalse(store.isSignedIn)
         assertEquals(UrjaRoute.Welcome, store.currentRoute)
+    }
+
+    @Test
+    fun notificationPreferencesRemainIndependentAndPersistable() = runTest {
+        val store = loadedStore()
+        val defaults = NotificationPrefs()
+        assertTrue(defaults.matchStarting)
+        assertTrue(defaults.liveStreams)
+        assertTrue(defaults.resultsPosted)
+        assertTrue(defaults.pointsAwarded)
+
+        store.updateNotificationPrefs(
+            defaults.copy(matchStarting = false, liveStreams = true, resultsPosted = false),
+        )
+        assertFalse(store.notificationPrefs.matchStarting)
+        assertTrue(store.notificationPrefs.liveStreams)
+        assertFalse(store.notificationPrefs.resultsPosted)
     }
 
     @Test

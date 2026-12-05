@@ -19,8 +19,8 @@ class MainActivity : ComponentActivity() {
     private var requestNotificationPermissionOnLaunch = false
 
     private val notificationPermissionLauncher =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            onNotificationPermissionResult(granted)
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+            onNotificationPermissionResult()
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -46,6 +46,11 @@ class MainActivity : ComponentActivity() {
         if (getNotificationPermissionStatus() == NotificationPermissionStatus.UNDETERMINED) {
             notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
         }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
     }
 
 }
