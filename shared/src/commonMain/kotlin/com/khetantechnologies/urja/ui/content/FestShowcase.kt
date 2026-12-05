@@ -9,6 +9,7 @@ import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.SportsSoccer
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.khetantechnologies.urja.model.UrjaEra
+import com.khetantechnologies.urja.model.NotificationCategory
 
 /**
  * Presentation fixtures for the surfaces the design file writes as fixed copy — key moments,
@@ -81,6 +82,7 @@ object FestShowcase {
         val timeLabel: String,
         val icon: ImageVector,
         val tone: Tone,
+        val category: NotificationCategory,
         val matchId: String? = null,
     )
 
@@ -90,19 +92,32 @@ object FestShowcase {
         NotificationItem(
             id = "kickoff-alert",
             label = "15M KICKOFF ALERT",
-            body = "Football Semis starts in 15 mins at Ground 2 — Tap for Arena Map route.",
+            body = "Football Quarter-Final 2 starts in 15 mins. Tap for match details.",
             timeLabel = "2m ago",
             icon = Icons.Outlined.Schedule,
             tone = Tone.DARK,
+            category = NotificationCategory.MATCH_STARTING,
             matchId = "m_foot_up",
+        ),
+        NotificationItem(
+            id = "live-score-update",
+            label = "LIVE SCORE UPDATE",
+            body = "Cricket Quarter-Final 1: TIET Patiala 164/4, PEC Chandigarh 138/6 (16.4 ov).",
+            timeLabel = "now",
+            icon = Icons.Outlined.LocalFireDepartment,
+            tone = Tone.DARK,
+            category = NotificationCategory.LIVE_UPDATE,
+            matchId = "m_cric_live",
         ),
         NotificationItem(
             id = "prediction-won",
             label = "PREDICTION WON",
-            body = "Your pick TIET Wolves won! +100 URJA Coins added to your wallet.",
+            body = "Your pick TIET Patiala won against LNMIIT Jaipur! +100 URJA Coins added.",
             timeLabel = "18m ago",
             icon = Icons.Outlined.EmojiEvents,
             tone = Tone.SUCCESS,
+            category = NotificationCategory.RESULT_POSTED,
+            matchId = "m_foot_done",
         ),
         NotificationItem(
             id = "era-stamp-unlocked",
@@ -111,6 +126,7 @@ object FestShowcase {
             timeLabel = "1h ago",
             icon = Icons.Outlined.CheckCircle,
             tone = Tone.GOLD,
+            category = NotificationCategory.POINTS_AWARDED,
         ),
     )
 

@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.khetantechnologies.urja.model.FestModal
 import com.khetantechnologies.urja.model.FestTab
+import com.khetantechnologies.urja.model.isEnabled
 import com.khetantechnologies.urja.data.FirebaseUrjaRepository
 import com.khetantechnologies.urja.notifications.NotificationPermissionStatus
 import com.khetantechnologies.urja.notifications.getNotificationPermissionStatus
@@ -144,14 +145,16 @@ fun App() {
             requestNotificationPermission()
         }
         if (permissionStatus == NotificationPermissionStatus.GRANTED) {
-            FestShowcase.notifications.forEach { notification ->
+            FestShowcase.notifications
+                .filter { store.notificationPrefs.isEnabled(it.category) }
+                .forEach { notification ->
                 scheduleDeviceNotification(
                     id = notification.id,
                     title = "SAMPLE: ${notification.label}",
                     body = notification.body,
                     matchId = notification.matchId,
                 )
-            }
+                }
         }
         matchDetail = getPendingNotificationMatchId()
 

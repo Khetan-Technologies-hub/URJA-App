@@ -9,7 +9,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.provider.Settings
+import android.net.Uri
 import com.khetantechnologies.urja.auth.GoogleSignInActivityHolder
+import com.khetantechnologies.urja.model.NotificationPrefs
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 
@@ -29,6 +32,7 @@ object AndroidNotificationBridge {
 
 private const val CHANNEL_ID = "urja_updates"
 private const val PREFS_NAME = "urja_device_notifications"
+private const val PREFS_SETTINGS_NAME = "urja_notification_preferences"
 
 actual suspend fun getNotificationPermissionStatus(): NotificationPermissionStatus =
     currentNotificationPermissionStatus()
@@ -109,3 +113,42 @@ actual fun scheduleDeviceNotification(id: String, title: String, body: String, m
 
 actual fun getPendingNotificationMatchId(): String? =
     AndroidNotificationBridge.pendingMatchId.also { AndroidNotificationBridge.pendingMatchId = null }
+
+actual fun loadNotificationPrefs(): NotificationPrefs {
+    val context = GoogleSignInActivityHolder.activity?.applicationContext
+        ?: return NotificationPrefs()
+    val preferences = context.getSharedPreferences(PREFS_SETTINGS_NAME, Context.MODE_PRIVATE)
+    return NotificationPrefs(
+        matchStarting = preferences.getBoolean("match_starting", true),
+        resultsPosted = preferences.getBoolean("results_posted", true),
+        liveStreams = preferences.getBoolean("live_updates", true),
+        pointsAwarded = preferences.getBoolean("points_awarded", true),
+    )
+}
+
+actual fun persistNotificationPrefs(prefs: NotificationPrefs) {
+    val context = GoogleSignInActivityHolder.activity?.applicationContext ?: return
+    context.getSharedPreferences(PREFS_SETTINGS_NAME, Context.MODE_PRIVATE)
+        .edit()
+        .putBoolean("match_starting", prefs.matchStarting)
+        .putBoolean("results_posted", prefs.resultsPosted)
+        .putBoolean("live_updates", prefs.liveStreams)
+        .putBoolean("points_awarded", prefs.pointsAwarded)
+        .apply()
+}
+
+actual fun openNotificationSettings() {
+    val activity = checkNotNull(GoogleSignInActivityHolder.activity) {
+        "Notification settings are unavailable without an active app window."
+    }
+    val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName)
+    } else {
+        Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.fromParts("package", activity.packageName, null),
+        )
+    }
+    activity.startActivity(intent)
+}

@@ -2,46 +2,49 @@
 
 ## Summary
 
-Kept the existing in-app notification feed and its screen unchanged. Added stable IDs and an optional match ID to its sample alerts, requested native notification permission from the app root on launch, and mirrored those sample alerts to Android and iOS device notifications once per alert after permission is granted. Device titles are prefixed with `SAMPLE:`. The kickoff alert carries the valid `m_foot_up` match ID and opens that match when tapped.
+Added independent controls for match starts, live updates, results, and points notifications to the in-app Notifications sheet, and persisted those preferences using Android SharedPreferences and iOS UserDefaults. The app requests native notification permission on launch, explains denials in the sheet, and provides a shortcut to system notification settings. When permission and a category are enabled, the corresponding sample inbox alerts are posted to the device once per stable ID; device titles and the in-app section are labelled `SAMPLE`. Match-start, live-update, and result sample alerts carry valid match IDs and open the matching detail on tap.
 
-These are local notifications for the current static demo inbox. Remote organiser push notifications are not implemented; they will require Firebase Cloud Messaging, iOS APNs configuration, device-token registration, and a trusted backend sender. No Firebase Console changes are required for local mirroring.
+Delivery currently mirrors static local sample data, not live organiser messages. Remote FCM delivery requires the live backend, device-token registration, iOS APNs configuration, and a trusted backend sender; no Firebase Console changes are required for this local demo.
 
 ## Files changed
 
-- `shared/src/commonMain/kotlin/com/khetantechnologies/urja/ui/content/FestShowcase.kt` — added stable sample notification IDs and the kickoff match ID without changing the displayed content.
-- `shared/src/commonMain/kotlin/com/khetantechnologies/urja/notifications/DeviceNotifications.kt` — declared shared platform notification APIs.
-- `shared/src/commonMain/kotlin/com/khetantechnologies/urja/App.kt` — request OS permission at launch, post current sample alerts after grant, and open a match from a notification tap.
-- `shared/src/androidMain/kotlin/com/khetantechnologies/urja/notifications/DeviceNotifications.android.kt` — Android permission status/request, notification channel, one-time local delivery, and match tap data.
+- `shared/src/commonMain/kotlin/com/khetantechnologies/urja/ui/content/FestShowcase.kt` — added stable IDs, event categories, labelled sample content, and valid kickoff/live/result match IDs.
+- `shared/src/commonMain/kotlin/com/khetantechnologies/urja/model/UrjaModels.kt`, `state/UrjaAppStore.kt`, and `notifications/DeviceNotifications.kt` — defined notification categories, persisted preference state, and shared platform APIs.
+- `shared/src/commonMain/kotlin/com/khetantechnologies/urja/App.kt` — request OS permission at launch, filter sample deliveries by preference, and open a match from notification taps.
+- `shared/src/commonMain/kotlin/com/khetantechnologies/urja/ui/screens/Modals.kt` — added category switches, sample labelling, and denied-permission guidance with a system settings link.
+- `shared/src/androidMain/kotlin/com/khetantechnologies/urja/notifications/DeviceNotifications.android.kt` — Android permission status/request, notification channel, local delivery, preference persistence, settings deep link, and match tap data.
 - `androidApp/src/main/AndroidManifest.xml` — declared `POST_NOTIFICATIONS`.
 - `androidApp/src/main/kotlin/com/khetantechnologies/urja/MainActivity.kt` — registered the Android permission launcher and notification tap intent handling.
-- `shared/src/iosMain/kotlin/com/khetantechnologies/urja/notifications/DeviceNotifications.ios.kt` — iOS permission, one-time local delivery, and pending match tap data.
+- `shared/src/iosMain/kotlin/com/khetantechnologies/urja/notifications/DeviceNotifications.ios.kt` — iOS permission, local delivery, preference persistence, settings link, and pending match tap data.
 - `iosApp/iosApp/iOSApp.swift` — enabled native foreground presentation and persisted the match ID on notification taps.
-- `shared/src/commonTest/kotlin/com/khetantechnologies/urja/UrjaAppLogicTest.kt` — checks sample notification IDs are non-empty/unique and match links resolve.
-- `README.md` — documented demo behavior and future Firebase requirements.
+- `shared/src/commonTest/kotlin/com/khetantechnologies/urja/UrjaAppLogicTest.kt` — checks sample IDs/categories/match links and independent category filtering.
+- `README.md` — documented permission denial, preference behavior, local demo delivery, and future Firebase requirements.
 
 ## How to test
 
 - `.\gradlew.bat :shared:testAndroidHostTest :androidApp:assembleDebug` — passed.
 - `git diff --check` — passed.
 - iOS build and device/simulator behavior — not run; this work ran on Windows.
+- PR CI — fails in the existing Firebase Functions TypeScript build with unresolved `grading.js`, `predictions.js`, `points.js`, and `rewards.js` imports. The same failure is present on `main`; this PR changes no Functions files.
 
 ## Acceptance criteria
 
-- **Not met (excluded by the confirmed scope):** Match-start, live and result notification categories cannot be enabled independently; no category controls were added.
-- **Not met (excluded by the confirmed scope):** Category preferences do not persist across app restarts; only notification-delivery deduplication IDs persist.
-- **Partially met:** The OS permission request is initiated on app launch and denial safely skips delivery. No additional denial explanation or Settings action was added, to keep the in-app screen unchanged.
-- **Partially met:** The kickoff notification tap opens the valid `m_foot_up` match detail. Other static sample alerts have no match route, and live/result event delivery is not implemented.
-- **Met:** Device sample notifications are labelled with a `SAMPLE:` title; the in-app sample content remains unchanged.
-- **Met:** README documents Android/iOS permission behavior, local-notification setup, and the additional Firebase/APNs/backend work required for remote push.
+- **Met:** Match-start, live, and result categories can be enabled independently; the existing points-awarded preference is also exposed.
+- **Met in implementation:** Category preferences load from and save to Android SharedPreferences and iOS UserDefaults.
+- **Met in implementation:** Permission denial is explained in the Notifications sheet with a shortcut to system notification settings.
+- **Met for sample match alerts:** Match-start, live-update, and result notification taps open their corresponding valid match-detail IDs.
+- **Met:** Demo alerts are clearly labelled `SAMPLE` in the inbox and device notification title.
+- **Met:** README documents platform permission/settings behavior, local demo delivery, and Firebase/APNs/backend requirements for remote push.
+- **Not verified:** iOS compilation and device behavior require macOS/Xcode; Android runtime UI was not manually exercised.
 - **Not verified:** iOS compilation and device behavior require macOS/Xcode.
 
 ## Deviations / decisions
 
-- Current in-app alerts are static demo fixtures, so only those sample items can be mirrored today. No real-time feed/backend event integration was added.
-- Independent category preferences and denial guidance were intentionally left out to honor the confirmed instruction not to change the in-app notification experience.
+- Current alerts are static demo fixtures, so no real-time organizer/backend event integration was added; the ticket identifies the live-score backend as a dependency for real delivery.
 - No remote FCM sender or token-registration flow was added; Firebase Console configuration alone cannot make organiser messages arrive without that backend integration.
 
 ## Open questions / follow-ups
 
 - Implement remote FCM delivery with organizer authorization, device-token lifecycle, and APNs credentials when the backend notification sender is in scope.
-- Validate the permission prompt, foreground/background delivery, notification taps, and denial behavior on Android and iOS devices.
+- Resolve the existing Firebase Functions CI TypeScript errors on `main` (`grading.js`, `predictions.js`, `points.js`, `rewards.js`).
+- Validate permission persistence, foreground/background delivery, notification taps, and denial handling on Android and iOS devices.

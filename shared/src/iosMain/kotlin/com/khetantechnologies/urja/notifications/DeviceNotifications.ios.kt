@@ -2,7 +2,11 @@ package com.khetantechnologies.urja.notifications
 
 import kotlinx.coroutines.suspendCancellableCoroutine
 import platform.Foundation.NSLog
+import platform.Foundation.NSURL
 import platform.Foundation.NSUserDefaults
+import platform.UIKit.UIApplication
+import platform.UIKit.UIApplicationOpenSettingsURLString
+import com.khetantechnologies.urja.model.NotificationPrefs
 import platform.UserNotifications.UNAuthorizationOptionAlert
 import platform.UserNotifications.UNAuthorizationOptionBadge
 import platform.UserNotifications.UNAuthorizationOptionSound
@@ -84,4 +88,32 @@ actual fun getPendingNotificationMatchId(): String? {
     val matchId = defaults.stringForKey(PENDING_MATCH_ID_KEY)
     defaults.removeObjectForKey(PENDING_MATCH_ID_KEY)
     return matchId
+}
+
+actual fun loadNotificationPrefs(): NotificationPrefs {
+    val defaults = NSUserDefaults.standardUserDefaults
+    fun readPreference(key: String): Boolean =
+        if (defaults.objectForKey(key) == null) true else defaults.boolForKey(key)
+    return NotificationPrefs(
+        matchStarting = readPreference("urja_notification_match_starting"),
+        resultsPosted = readPreference("urja_notification_results_posted"),
+        liveStreams = readPreference("urja_notification_live_updates"),
+        pointsAwarded = readPreference("urja_notification_points_awarded"),
+    )
+}
+
+actual fun persistNotificationPrefs(prefs: NotificationPrefs) {
+    val defaults = NSUserDefaults.standardUserDefaults
+    defaults.setBool(prefs.matchStarting, "urja_notification_match_starting")
+    defaults.setBool(prefs.resultsPosted, "urja_notification_results_posted")
+    defaults.setBool(prefs.liveStreams, "urja_notification_live_updates")
+    defaults.setBool(prefs.pointsAwarded, "urja_notification_points_awarded")
+}
+
+actual fun openNotificationSettings() {
+    val settingsUrl = NSURL.URLWithString(UIApplicationOpenSettingsURLString)
+        ?: throw IllegalStateException("Could not open notification settings URL.")
+    if (!UIApplication.sharedApplication.openURL(settingsUrl)) {
+        NSLog("Could not open app notification settings.")
+    }
 }
