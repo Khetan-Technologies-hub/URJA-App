@@ -14,6 +14,10 @@ type PredictionInput = {
 
 type PredictionRecord = PredictionInput & {
   savedAtLabel: string;
+  isGraded?: boolean;
+  pointsAwarded?: number;
+  perfectSweepEarned?: boolean;
+  gradingBreakdown?: string[];
 };
 
 type MatchPredictionOptions = {
@@ -124,12 +128,40 @@ function readPredictionRecord(
     throw new HttpsError("data-loss", `Prediction ${documentId} has an invalid stored schema.`);
   }
 
-  return {
+  const record: PredictionRecord = {
     matchId: documentId,
     pickedWinner: value.pickedWinner,
     bonusAnswers: value.bonusAnswers as Record<string, string>,
     savedAtLabel: "Saved",
   };
+  if (value.isGraded !== undefined && typeof value.isGraded !== "boolean") {
+    throw new HttpsError("data-loss", `Prediction ${documentId} has an invalid grading state.`);
+  }
+  if (value.isGraded === true) {
+    if (
+      typeof value.pointsAwarded !== "number" ||
+      !Number.isInteger(value.pointsAwarded) ||
+      value.pointsAwarded < 0 ||
+      typeof value.perfectSweepEarned !== "boolean" ||
+      !Array.isArray(value.gradingBreakdown)
+    ) {
+      throw new HttpsError("data-loss", `Prediction ${documentId} has invalid grading results.`);
+    }
+    const gradingBreakdown = value.gradingBreakdown.filter(
+      (item): item is string => typeof item === "string",
+    );
+    if (gradingBreakdown.length !== value.gradingBreakdown.length) {
+      throw new HttpsError("data-loss", `Prediction ${documentId} has invalid grading results.`);
+    }
+    return {
+      ...record,
+      isGraded: true,
+      pointsAwarded: value.pointsAwarded,
+      perfectSweepEarned: value.perfectSweepEarned,
+      gradingBreakdown,
+    };
+  }
+  return record;
 }
 
 export async function savePredictionHandler(

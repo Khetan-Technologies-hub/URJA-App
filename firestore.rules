@@ -23,6 +23,15 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    match /pointLedgers/{userId}/transactions/{transactionId} {
+      allow read: if request.auth != null && request.auth.uid == userId;
+      allow write: if false;
+    }
+
+    match /pointsAccounts/{userId} {
+      allow read, write: if false;
+    }
+
     // Everything else stays closed.
     match /{document=**} {
       allow read, write: if false;

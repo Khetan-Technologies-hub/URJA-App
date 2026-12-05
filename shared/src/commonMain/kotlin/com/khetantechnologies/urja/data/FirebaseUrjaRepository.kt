@@ -2,6 +2,8 @@ package com.khetantechnologies.urja.data
 
 import com.khetantechnologies.urja.auth.GoogleSignInResult
 import com.khetantechnologies.urja.auth.launchGoogleSignIn
+import com.khetantechnologies.urja.model.CollegeStanding
+import com.khetantechnologies.urja.model.LeaderboardEntry
 import com.khetantechnologies.urja.model.PointSource
 import com.khetantechnologies.urja.model.PointTransaction
 import com.khetantechnologies.urja.model.PointsConfig
@@ -32,6 +34,7 @@ class FirebaseUrjaRepository :
     DemoUrjaRepository(),
     UserStateRepository,
     PredictionRepository,
+    PointsRepository,
     ProfileRepository {
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
@@ -224,7 +227,7 @@ class FirebaseUrjaRepository :
         if (snapshot.exists) {
             val stateJson = snapshot.get("json") as? String
                 ?: throw IllegalStateException("User state document has no valid JSON payload.")
-            return json.decodeFromString<UserState>(stateJson).copy(predictions = emptyMap())
+            return json.decodeFromString<UserState>(stateJson).withoutServerPredictions()
         }
 
         // Migrate from the legacy nested location users/{uid}/state/main.
@@ -232,7 +235,7 @@ class FirebaseUrjaRepository :
         if (!legacy.exists) return null
         val legacyJson = legacy.get("json") as? String
             ?: throw IllegalStateException("Legacy user state document has no valid JSON payload.")
-        val state = json.decodeFromString<UserState>(legacyJson).copy(predictions = emptyMap())
+        val state = json.decodeFromString<UserState>(legacyJson).withoutServerPredictions()
         saveUserState(userId, state)
         return state
     }
@@ -240,7 +243,7 @@ class FirebaseUrjaRepository :
     override suspend fun saveUserState(userId: String, state: UserState) {
         try {
             userStates.document(userId).set(
-                mapOf("json" to json.encodeToString(state.copy(predictions = emptyMap()))),
+                mapOf("json" to json.encodeToString(state.withoutServerPredictions())),
             )
         } catch (e: CancellationException) {
             throw e
@@ -273,11 +276,67 @@ class FirebaseUrjaRepository :
         return response.prediction.toUserPrediction()
     }
 
+    override suspend fun loadPredictionLedger(): List<PointTransaction> {
+        val response = Firebase.functions("us-central1")
+            .httpsCallable("getMyPointLedger")
+            .invoke()
+            .data<PointLedgerResponse>()
+        return response.transactions.map { transaction ->
+            if (transaction.source != "PREDICTION") {
+                throw IllegalStateException("The server returned an unsupported point source.")
+            }
+            PointTransaction(
+                id = transaction.id,
+                title = transaction.title,
+                source = PointSource.PREDICTION,
+                pointsDelta = transaction.pointsDelta,
+                timestampLabel = transaction.timestampLabel,
+                detail = transaction.detail,
+            )
+        }
+    }
+
+    override suspend fun loadLeaderboards(): PointsLeaderboardSnapshot {
+        val response = Firebase.functions("us-central1")
+            .httpsCallable("getLeaderboards")
+            .invoke()
+            .data<LeaderboardsResponse>()
+        return PointsLeaderboardSnapshot(
+            individuals = response.individuals.map { entry ->
+                LeaderboardEntry(
+                    id = entry.uid,
+                    name = entry.name,
+                    college = entry.college,
+                    points = entry.points,
+                    accuracyPercent = entry.accuracyPercent,
+                    isCurrentUser = entry.isCurrentUser,
+                )
+            },
+            colleges = response.colleges.map { standing ->
+                CollegeStanding(
+                    college = standing.college,
+                    totalPoints = standing.totalPoints,
+                    participantsCount = standing.participantsCount,
+                    isUserCollege = standing.isUserCollege,
+                )
+            },
+        )
+    }
+
     private fun PredictionRecord.toUserPrediction() = UserPrediction(
         matchId = matchId,
         pickedWinner = pickedWinner,
         bonusAnswers = bonusAnswers,
         savedAtLabel = savedAtLabel,
+        isGraded = isGraded,
+        pointsAwarded = pointsAwarded,
+        perfectSweepEarned = perfectSweepEarned,
+        gradingBreakdown = gradingBreakdown,
+    )
+
+    private fun UserState.withoutServerPredictions() = copy(
+        predictions = emptyMap(),
+        transactions = transactions.filterNot { it.source == PointSource.PREDICTION },
     )
 }
 
@@ -294,6 +353,10 @@ private data class PredictionRecord(
     val pickedWinner: String,
     val bonusAnswers: Map<String, String>,
     val savedAtLabel: String,
+    val isGraded: Boolean = false,
+    val pointsAwarded: Int = 0,
+    val perfectSweepEarned: Boolean = false,
+    val gradingBreakdown: List<String> = emptyList(),
 )
 
 @Serializable
@@ -304,4 +367,43 @@ private data class SavePredictionResponse(
 @Serializable
 private data class PredictionListResponse(
     val predictions: List<PredictionRecord>,
+)
+
+@Serializable
+private data class PointLedgerResponse(
+    val transactions: List<PointLedgerTransaction>,
+)
+
+@Serializable
+private data class PointLedgerTransaction(
+    val id: String,
+    val title: String,
+    val source: String,
+    val pointsDelta: Int,
+    val timestampLabel: String,
+    val detail: String,
+)
+
+@Serializable
+private data class LeaderboardsResponse(
+    val individuals: List<IndividualLeaderboardRecord>,
+    val colleges: List<CollegeStandingRecord>,
+)
+
+@Serializable
+private data class IndividualLeaderboardRecord(
+    val uid: String,
+    val name: String,
+    val college: String,
+    val points: Int,
+    val accuracyPercent: Int,
+    val isCurrentUser: Boolean,
+)
+
+@Serializable
+private data class CollegeStandingRecord(
+    val college: String,
+    val totalPoints: Int,
+    val participantsCount: Int,
+    val isUserCollege: Boolean,
 )
