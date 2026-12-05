@@ -90,6 +90,9 @@ interface EngagementCatalogRepository {
  * to a backend so it survives reinstalls and syncs across devices.
  */
 interface UserStateRepository {
+    /** Returns null only when neither the current nor any supported legacy state document exists. */
     suspend fun loadUserState(userId: String): UserState?
+
+    /** Propagates persistence failures; implementations must not swallow coroutine cancellation. */
     suspend fun saveUserState(userId: String, state: UserState)
 }

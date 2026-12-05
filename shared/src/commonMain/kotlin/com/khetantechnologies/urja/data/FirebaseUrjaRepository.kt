@@ -84,6 +84,8 @@ class FirebaseUrjaRepository : DemoUrjaRepository(), UserStateRepository, Profil
             }
         } catch (e: CancellationException) {
             throw e
+        } catch (e: UserStatePersistenceException) {
+            Result.failure(e)
         } catch (e: Exception) {
             val message = e.message?.lowercase().orEmpty()
             if (message.contains("network") || message.contains("unable to resolve host") ||
@@ -211,23 +213,21 @@ class FirebaseUrjaRepository : DemoUrjaRepository(), UserStateRepository, Profil
     private val userStates get() = Firebase.firestore.collection("userStates")
 
     override suspend fun loadUserState(userId: String): UserState? {
-        return try {
-            val snapshot = userStates.document(userId).get()
+        val snapshot = userStates.document(userId).get()
+        if (snapshot.exists) {
             val stateJson = snapshot.get("json") as? String
-            if (stateJson != null) {
-                return json.decodeFromString(stateJson)
-            }
-            // Migrate from the legacy nested location users/{uid}/state/main.
-            val legacy = users.document(userId).collection("state").document("main").get()
-            val legacyJson = legacy.get("json") as? String ?: return null
-            val state = json.decodeFromString<UserState>(legacyJson)
-            runCatching { saveUserState(userId, state) }
-            state
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            null
+                ?: throw IllegalStateException("User state document has no valid JSON payload.")
+            return json.decodeFromString(stateJson)
         }
+
+        // Migrate from the legacy nested location users/{uid}/state/main.
+        val legacy = users.document(userId).collection("state").document("main").get()
+        if (!legacy.exists) return null
+        val legacyJson = legacy.get("json") as? String
+            ?: throw IllegalStateException("Legacy user state document has no valid JSON payload.")
+        val state = json.decodeFromString<UserState>(legacyJson)
+        saveUserState(userId, state)
+        return state
     }
 
     override suspend fun saveUserState(userId: String, state: UserState) {
@@ -236,7 +236,7 @@ class FirebaseUrjaRepository : DemoUrjaRepository(), UserStateRepository, Profil
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            // Best-effort persistence.
+            throw UserStatePersistenceException("save", e)
         }
     }
 }
