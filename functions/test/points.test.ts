@@ -150,7 +150,9 @@ test("grades winner-only, partial, perfect-sweep, and incorrect predictions", as
       ledger.docs.reduce((sum, document) => sum + document.get("pointsDelta"), 0),
       points,
     );
-    assert.equal((await firestore.collection("pointsAccounts").doc(uid).get()).get("totalPoints"), points);
+    const account = await firestore.collection("pointsAccounts").doc(uid).get();
+    assert.equal(account.get("totalPoints"), points);
+    assert.equal(account.get("availablePoints"), points);
   }
 
   const predictions = await listMyPredictionsHandler(request("perfect"), firestore);
@@ -180,6 +182,7 @@ test("reprocessing a completed result never creates a second award", async () =>
   assert.equal(ledger.docs[0].get("pointsDelta"), 550);
   const account = await firestore.collection("pointsAccounts").doc("perfect").get();
   assert.equal(account.get("totalPoints"), 550);
+  assert.equal(account.get("availablePoints"), 550);
   assert.equal(account.get("gradedPredictions"), 1);
 });
 

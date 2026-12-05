@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.khetantechnologies.urja.data.AuthRepository
+import com.khetantechnologies.urja.data.CheckInEvidence
 import com.khetantechnologies.urja.data.CatalogRepository
 import com.khetantechnologies.urja.data.UserState
 import com.khetantechnologies.urja.data.UserStatePersistenceException
@@ -19,6 +20,7 @@ import com.khetantechnologies.urja.data.PredictionGrader
 import com.khetantechnologies.urja.data.PredictionRepository
 import com.khetantechnologies.urja.data.PointsLeaderboardSnapshot
 import com.khetantechnologies.urja.data.PointsRepository
+import com.khetantechnologies.urja.data.RewardsRepository
 import com.khetantechnologies.urja.model.CheckInStatus
 import com.khetantechnologies.urja.model.CollegeStanding
 import com.khetantechnologies.urja.model.EventRegistration
@@ -50,6 +52,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
+import kotlin.random.Random
 
 enum class PredictionPersistenceStatus {
     IDLE,
@@ -85,6 +88,7 @@ class UrjaAppStore(
     private val profileRepo: ProfileRepository? = (authRepo as? ProfileRepository),
     private val predictionRepo: PredictionRepository? = (authRepo as? PredictionRepository),
     private val pointsRepo: PointsRepository? = (authRepo as? PointsRepository),
+    private val rewardsRepo: RewardsRepository? = (authRepo as? RewardsRepository),
     private val storeScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
 ) {
     private data class SaveRequest(val uid: String, val state: UserState)
@@ -340,6 +344,8 @@ class UrjaAppStore(
         ),
     )
         private set
+    private var pendingRedemptionIds by mutableStateOf<Set<String>>(emptySet())
+    private var redemptionRequestIds by mutableStateOf<Map<String, String>>(emptyMap())
 
     // Points ledger (E4.4): balance ALWAYS equals sumOf { it.pointsDelta }!
     var transactions by mutableStateOf<List<PointTransaction>>(
@@ -489,6 +495,15 @@ class UrjaAppStore(
      */
     val pointsBalance: Int
         get() = transactions.sumOf { it.pointsDelta }
+
+    private val mustUseServerRewards: Boolean
+        get() = authRepo is FirebaseUrjaRepository && currentUser?.id != "demo_athlete"
+
+    private val isServerRewardsSession: Boolean
+        get() = rewardsRepo != null && mustUseServerRewards && currentUser != null
+
+    val isDemoSession: Boolean
+        get() = authRepo !is FirebaseUrjaRepository || currentUser?.id == "demo_athlete"
 
     val totalEarnedPoints: Int
         get() = transactions.filter { it.pointsDelta > 0 }.sumOf { it.pointsDelta }
@@ -649,6 +664,10 @@ class UrjaAppStore(
         detail: String,
         points: Int,
     ): Boolean {
+        if (mustUseServerRewards) {
+            feedbackMessage = "Interactive challenge rewards are not available until the challenge is verified by the server."
+            return false
+        }
         if (bonusId in claimedBonusIds || points <= 0) return false
         claimedBonusIds = claimedBonusIds + bonusId
         seqCounter++
@@ -760,12 +779,14 @@ class UrjaAppStore(
                     val st = repo.loadUserState(profile.id)
                     if (currentUser?.id != profile.id) return@launch
                     if (st != null) {
-                        registrations = st.registrations
-                        if (predictionRepo == null) predictions = st.predictions.toMap()
-                        checkIns = st.checkIns.toMap()
-                        transactions = st.transactions.filterNot { it.source == PointSource.PREDICTION }
-                        syncPredictionLedger()
-                        redeemedVouchers = st.redeemedVouchers
+                        if (rewardsRepo == null || firebaseDemoSession) {
+                            registrations = st.registrations
+                            if (predictionRepo == null) predictions = st.predictions.toMap()
+                            checkIns = st.checkIns.toMap()
+                            transactions = st.transactions.filterNot { it.source == PointSource.PREDICTION }
+                            syncPredictionLedger()
+                            redeemedVouchers = st.redeemedVouchers
+                        }
                         starredMatchIds = st.starredMatchIds.toSet()
                         claimedBonusIds = st.claimedBonusIds.toSet()
                     }
@@ -779,6 +800,21 @@ class UrjaAppStore(
                         UserStatePersistenceStatus.FAILED,
                         e.message ?: "Unable to load user state.",
                     )
+                }
+            }
+            rewardsRepo?.takeUnless { firebaseDemoSession }?.let { repo ->
+                storeScope.launch {
+                    try {
+                        val snapshot = repo.loadRewardsSnapshot()
+                        if (currentUser?.id != profile.id) return@launch
+                        applyRewardsSnapshot(snapshot)
+                        userStatePersistenceError = null
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        if (currentUser?.id != profile.id) return@launch
+                        feedbackMessage = "Rewards could not be loaded: ${e.message ?: "Unknown error"}"
+                    }
                 }
             }
         }
@@ -836,6 +872,8 @@ class UrjaAppStore(
         serverPredictionLedger = emptyList()
         serverLeaderboards = null
         redeemedVouchers = emptyList()
+        pendingRedemptionIds = emptySet()
+        redemptionRequestIds = emptyMap()
         starredMatchIds = emptySet()
         claimedBonusIds = emptySet()
         predictionPersistenceStatus = PredictionPersistenceStatus.IDLE
@@ -1030,7 +1068,7 @@ class UrjaAppStore(
 
     // --- Event Registration with Team Size Validation (E2.5) ---
 
-    fun registerTeamForEvent(
+    suspend fun registerTeamForEvent(
         eventId: String,
         teamName: String,
         captainContact: String,
@@ -1071,6 +1109,37 @@ class UrjaAppStore(
             status = RegistrationStatus.PENDING,
             submittedAtLabel = "Submitted just now",
         )
+        if (mustUseServerRewards) {
+            val uid = currentUser?.id
+                ?: return Result.failure(IllegalStateException("Sign in to register for events."))
+            val repository = rewardsRepo
+                ?: return Result.failure(IllegalStateException("Event registration is unavailable."))
+            feedbackMessage = "Submitting team registration for ${event.name}."
+            return try {
+                val saved = repository.registerTeamForEvent(registration)
+                if (currentUser?.id != uid) {
+                    return Result.failure(IllegalStateException("The signed-in account changed."))
+                }
+                registrations = registrations.filterNot { it.eventId == eventId } + saved
+                try {
+                    applyRewardsSnapshot(repository.loadRewardsSnapshot())
+                    feedbackMessage = "Team \"${saved.teamName}\" submitted for ${saved.eventName}! Status: Pending Review."
+                } catch (refreshError: CancellationException) {
+                    throw refreshError
+                } catch (refreshError: Exception) {
+                    feedbackMessage = "Registration saved, but rewards could not be refreshed: ${refreshError.message ?: "Unknown error"}"
+                }
+                celebrationTick += 1
+                Result.success(saved)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (currentUser?.id == uid) {
+                    feedbackMessage = "Registration could not be saved: ${e.message ?: "Unknown error"}"
+                }
+                Result.failure(e)
+            }
+        }
         val alreadyRegistered = registrations.any { it.eventId == eventId }
         registrations = registrations.filterNot { it.eventId == eventId } + registration
 
@@ -1142,6 +1211,11 @@ class UrjaAppStore(
         photoSourceLabel: String,
         distanceMeters: Int,
     ): Result<VenueCheckInRecord> {
+        if (mustUseServerRewards) {
+            val message = "Use GPS and camera evidence to verify a server-backed check-in."
+            feedbackMessage = message
+            return Result.failure(IllegalStateException(message))
+        }
         val match = matches.firstOrNull { it.id == matchId }
             ?: return Result.failure(IllegalArgumentException("Match not found."))
         if (match.status != MatchStatus.LIVE) {
@@ -1202,9 +1276,54 @@ class UrjaAppStore(
         return Result.success(verified)
     }
 
+    suspend fun submitVenueCheckInWithEvidence(
+        matchId: String,
+        evidence: CheckInEvidence,
+    ): Result<VenueCheckInRecord> {
+        val repository = rewardsRepo
+        val uid = currentUser?.id
+        if (!isServerRewardsSession || repository == null || uid == null) {
+            return Result.failure(IllegalStateException("Server-verified check-in is unavailable."))
+        }
+        val match = matches.firstOrNull { it.id == matchId }
+            ?: return Result.failure(IllegalArgumentException("Match not found."))
+        if (match.status != MatchStatus.LIVE) {
+            return Result.failure(IllegalArgumentException("Venue check-in is only open while a match is LIVE."))
+        }
+        return try {
+            val checkIn = repository.submitVenueCheckIn(matchId, evidence)
+            if (currentUser?.id != uid) return Result.failure(IllegalStateException("The signed-in account changed."))
+            checkIns = checkIns + (matchId to checkIn)
+            if (checkIn.status == CheckInStatus.VERIFIED) {
+                feedbackMessage = checkIn.note
+                celebrationTick += 1
+            } else {
+                feedbackMessage = checkIn.note
+            }
+            try {
+                applyRewardsSnapshot(repository.loadRewardsSnapshot())
+            } catch (refreshError: CancellationException) {
+                throw refreshError
+            } catch (refreshError: Exception) {
+                feedbackMessage = "${checkIn.note} Wallet refresh failed: ${refreshError.message ?: "Unknown error"}"
+            }
+            Result.success(checkIn)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            feedbackMessage = "Check-in could not be verified: ${e.message ?: "Unknown error"}"
+            Result.failure(e)
+        }
+    }
+
     // --- Goodies & Redemption (E4.6) ---
 
     fun redeemGoodie(goodieId: String): Result<RedeemedVoucher> {
+        if (mustUseServerRewards) {
+            val message = "Use the server redemption action for this account."
+            feedbackMessage = message
+            return Result.failure(IllegalStateException(message))
+        }
         val item = goodies.firstOrNull { it.id == goodieId }
             ?: return Result.failure(IllegalArgumentException("Goodie not found."))
         if (item.stock <= 0) {
@@ -1250,6 +1369,67 @@ class UrjaAppStore(
         return Result.success(voucher)
     }
 
+    fun redeemGoodieForCurrentUser(goodieId: String) {
+        if (!mustUseServerRewards) {
+            redeemGoodie(goodieId)
+            return
+        }
+        if (!isServerRewardsSession) {
+            feedbackMessage = "Sign in to redeem goodies."
+            return
+        }
+        val repository = rewardsRepo ?: return
+        val uid = currentUser?.id ?: return
+        if (goodieId in pendingRedemptionIds) return
+        val requestId = redemptionRequestIds[goodieId] ?: "redeem_${goodieId}_${Random.nextLong()}"
+        redemptionRequestIds = redemptionRequestIds + (goodieId to requestId)
+        pendingRedemptionIds = pendingRedemptionIds + goodieId
+        feedbackMessage = "Confirming points and stock for redemption."
+        storeScope.launch {
+            try {
+                val voucher = repository.redeemGoodie(goodieId, requestId)
+                if (currentUser?.id != uid) return@launch
+                redemptionRequestIds = redemptionRequestIds - goodieId
+                redeemedVouchers = listOf(voucher) + redeemedVouchers.filterNot { it.id == voucher.id }
+                try {
+                    applyRewardsSnapshot(repository.loadRewardsSnapshot())
+                    feedbackMessage = "Redeemed ${voucher.goodieName}! Show code ${voucher.code} at ${voucher.pickupDesk}."
+                } catch (refreshError: CancellationException) {
+                    throw refreshError
+                } catch (refreshError: Exception) {
+                    feedbackMessage = "Redemption succeeded, but rewards could not be refreshed: ${refreshError.message ?: "Unknown error"}"
+                }
+                celebrationTick += 1
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (currentUser?.id != uid) return@launch
+                try {
+                    val snapshot = repository.loadRewardsSnapshot()
+                    if (currentUser?.id != uid) return@launch
+                    val committed = snapshot.redeemedVouchers.firstOrNull { it.id == requestId }
+                    applyRewardsSnapshot(snapshot)
+                    if (committed != null) {
+                        redemptionRequestIds = redemptionRequestIds - goodieId
+                        feedbackMessage = "Redeemed ${committed.goodieName}! Show code ${committed.code} at ${committed.pickupDesk}."
+                    } else {
+                        feedbackMessage = "Redemption failed: ${e.message ?: "Unknown error"}"
+                    }
+                } catch (refreshError: CancellationException) {
+                    throw refreshError
+                } catch (refreshError: Exception) {
+                    feedbackMessage = "Redemption could not be confirmed: ${refreshError.message ?: "Unknown error"}"
+                }
+            } finally {
+                pendingRedemptionIds = pendingRedemptionIds - goodieId
+            }
+        }
+    }
+
+    fun reportProblem(message: String) {
+        feedbackMessage = message
+    }
+
     fun dismissFeedback() {
         feedbackMessage = null
     }
@@ -1261,9 +1441,19 @@ class UrjaAppStore(
     }
 
     private fun syncPredictionLedger() {
-        transactions = serverPredictionLedger + transactions.filterNot {
+        transactions = (serverPredictionLedger + transactions.filterNot {
             it.source == PointSource.PREDICTION
-        }
+        }).distinctBy { it.id }
+    }
+
+    private fun applyRewardsSnapshot(snapshot: com.khetantechnologies.urja.data.RewardsSnapshot) {
+        goodies = snapshot.goodies
+        registrations = snapshot.registrations
+        checkIns = snapshot.checkIns
+        redeemedVouchers = snapshot.redeemedVouchers
+        serverPredictionLedger = snapshot.transactions.filter { it.source == PointSource.PREDICTION }
+        transactions = snapshot.transactions
+        syncPredictionLedger()
     }
 
     private fun snapshotUserState() = UserState(

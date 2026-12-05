@@ -6,10 +6,12 @@ type HandlerRequest<T> = {
   auth: { uid: string } | null;
 };
 
+type PointSource = "PREDICTION" | "ATTENDANCE" | "BONUS" | "REDEMPTION";
+
 type PointTransaction = {
   id: string;
   title: string;
-  source: "PREDICTION";
+  source: PointSource;
   pointsDelta: number;
   timestampLabel: string;
   detail: string;
@@ -59,18 +61,37 @@ function requiredNonNegativeInteger(value: unknown, field: string): number {
   return value;
 }
 
+function requiredInteger(value: unknown, field: string): number {
+  if (typeof value !== "number" || !Number.isInteger(value)) {
+    throw new HttpsError("data-loss", `Point record has an invalid ${field}.`);
+  }
+  return value;
+}
+
 function readTransaction(
   id: string,
   value: Record<string, unknown>,
 ): PointTransaction {
-  if (value.id !== id || value.source !== "PREDICTION") {
+  const source = value.source;
+  if (
+    value.id !== id ||
+    (source !== "PREDICTION" &&
+      source !== "ATTENDANCE" &&
+      source !== "BONUS" &&
+      source !== "REDEMPTION")
+  ) {
     throw new HttpsError("data-loss", `Point transaction ${id} has an invalid stored schema.`);
+  }
+  const pointsDelta = requiredInteger(value.pointsDelta, "transaction amount");
+  if ((source === "REDEMPTION" && pointsDelta >= 0) ||
+      (source !== "REDEMPTION" && pointsDelta < 0)) {
+    throw new HttpsError("data-loss", `Point transaction ${id} has an invalid point delta.`);
   }
   return {
     id,
     title: requiredString(value.title, "title"),
-    source: "PREDICTION",
-    pointsDelta: requiredNonNegativeInteger(value.pointsDelta, "transaction amount"),
+    source,
+    pointsDelta,
     timestampLabel: requiredString(value.timestampLabel, "timestamp label"),
     detail: requiredString(value.detail, "detail"),
   };

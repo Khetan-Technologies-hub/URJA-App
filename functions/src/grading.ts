@@ -238,6 +238,9 @@ async function gradeOnePrediction(
     const previousPoints = accountSnapshot.exists
       ? readNonNegativeInteger(account?.totalPoints, "total points")
       : 0;
+    const previousAvailablePoints = accountSnapshot.exists
+      ? readNonNegativeInteger(account?.availablePoints ?? previousPoints, "available point balance")
+      : 0;
     const previousGraded = accountSnapshot.exists
       ? readNonNegativeInteger(account?.gradedPredictions, "graded prediction count")
       : 0;
@@ -277,6 +280,7 @@ async function gradeOnePrediction(
       name,
       college,
       totalPoints: previousPoints + prediction.pointsAwarded,
+      availablePoints: previousAvailablePoints + prediction.pointsAwarded,
       gradedPredictions: previousGraded + 1,
       scoringPredictions: previousScoring + (prediction.pointsAwarded > 0 ? 1 : 0),
       updatedAt: FieldValue.serverTimestamp(),
