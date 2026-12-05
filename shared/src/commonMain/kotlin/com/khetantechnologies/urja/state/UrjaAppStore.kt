@@ -40,11 +40,20 @@ import com.khetantechnologies.urja.model.UserPrediction
 import com.khetantechnologies.urja.model.UserProfile
 import com.khetantechnologies.urja.model.VenueCheckInRecord
 import com.khetantechnologies.urja.model.VenueInfo
+import com.khetantechnologies.urja.notifications.MatchNotificationCategory
+import com.khetantechnologies.urja.notifications.NotificationPermissionStatus
+import com.khetantechnologies.urja.notifications.getNotificationPermissionStatus
+import com.khetantechnologies.urja.notifications.requestNotificationPermission
+import com.khetantechnologies.urja.notifications.scheduleDemoMatchNotification
+import com.khetantechnologies.urja.data.readNotificationPrefsJson
+import com.khetantechnologies.urja.data.writeNotificationPrefsJson
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
 /**
  * Central application state & typed route stack manager (E0.5, E1.6, E2–E4).
@@ -95,7 +104,12 @@ class UrjaAppStore(
         private set
     var reducedMotionEnabled by mutableStateOf(false)
         private set
-    var notificationPrefs by mutableStateOf(NotificationPrefs())
+    private val notificationPrefsJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    var notificationPrefs by mutableStateOf(
+        readNotificationPrefsJson()
+            ?.let { runCatching { notificationPrefsJson.decodeFromString<NotificationPrefs>(it) }.getOrNull() }
+            ?: NotificationPrefs(),
+    )
         private set
 
     // Session (E1.6)
@@ -760,6 +774,35 @@ class UrjaAppStore(
 
     fun updateNotificationPrefs(prefs: NotificationPrefs) {
         notificationPrefs = prefs
+        writeNotificationPrefsJson(notificationPrefsJson.encodeToString(prefs))
+    }
+
+    fun notificationPermissionStatus(): NotificationPermissionStatus =
+        getNotificationPermissionStatus()
+
+    suspend fun requestNotificationPermission(): NotificationPermissionStatus =
+        requestNotificationPermission()
+
+    fun sendDemoMatchNotification(
+        category: MatchNotificationCategory,
+        matchId: String,
+    ) {
+        val match = getMatchById(matchId) ?: return
+        val enabled = when (category) {
+            MatchNotificationCategory.MATCH_START -> notificationPrefs.matchStarting
+            MatchNotificationCategory.LIVE_UPDATE -> notificationPrefs.liveStreams
+            MatchNotificationCategory.FINAL_RESULT -> notificationPrefs.resultsPosted
+        }
+        if (!enabled) return
+        val (title, body) = when (category) {
+            MatchNotificationCategory.MATCH_START ->
+                "Sample: Match starts soon" to "${match.teamA} vs ${match.teamB} starts soon at ${match.venueName}."
+            MatchNotificationCategory.LIVE_UPDATE ->
+                "Sample: Live score update" to "${match.teamA} ${match.scoreA} - ${match.scoreB} ${match.teamB}."
+            MatchNotificationCategory.FINAL_RESULT ->
+                "Sample: Final result" to "${match.teamA} vs ${match.teamB} has finished. Tap for the final."
+        }
+        scheduleDemoMatchNotification(category, matchId, title, body)
     }
 
     // --- Live Simulation & Match State Progression (E0.6, E3.4) ---

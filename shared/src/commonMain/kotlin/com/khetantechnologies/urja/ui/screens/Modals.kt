@@ -32,11 +32,13 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,7 +46,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.khetantechnologies.urja.model.FestModal
+import com.khetantechnologies.urja.model.MatchStatus
 import com.khetantechnologies.urja.state.UrjaAppStore
+import com.khetantechnologies.urja.notifications.MatchNotificationCategory
+import com.khetantechnologies.urja.notifications.NotificationPermissionStatus
+import com.khetantechnologies.urja.notifications.openNotificationSettings
 import com.khetantechnologies.urja.ui.components.EraBadge
 import com.khetantechnologies.urja.ui.components.Hairline
 import com.khetantechnologies.urja.ui.components.LabelValue
@@ -61,6 +67,7 @@ import com.khetantechnologies.urja.ui.theme.Motion
 import com.khetantechnologies.urja.ui.theme.Paper
 import com.khetantechnologies.urja.ui.theme.Radius
 import com.khetantechnologies.urja.ui.theme.Space
+import kotlinx.coroutines.launch
 
 /**
  * The three sheets the design file draws as full-height frames: offline check-in verification,
@@ -121,7 +128,7 @@ fun AnimatedVisibilityScope.FestModalSheet(modal: FestModal, store: UrjaAppStore
             ) {
                 when (modal) {
                     FestModal.OFFLINE_VERIFICATION -> CheckInSheet(store, onClose)
-                    FestModal.NOTIFICATIONS -> NotificationsSheet(onClose)
+                    FestModal.NOTIFICATIONS -> NotificationsSheet(store, onClose)
                     FestModal.TICKET_STUB -> TicketSheet(onClose)
                 }
             }
@@ -281,14 +288,127 @@ private fun CheckInSheet(store: UrjaAppStore, onClose: () -> Unit) {
 }
 
 @Composable
-private fun NotificationsSheet(onClose: () -> Unit) {
+private fun NotificationPreferenceRow(
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
     val type = LocalPaperType.current
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = Space.sm),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, style = type.bodyText, color = Paper.ink, modifier = Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+private fun NotificationsSheet(store: UrjaAppStore, onClose: () -> Unit) {
+    val type = LocalPaperType.current
+    val scope = rememberCoroutineScope()
+    var permissionStatus by remember {
+        mutableStateOf(store.notificationPermissionStatus())
+    }
     SheetHeading(
         eyebrow = "INBOX",
         title = "Notifications",
-        subtitle = "3 unread • predictions, stamps and gate alerts.",
+        subtitle = "Sample match alerts • permissions and categories.",
         onClose = onClose,
     )
+    Spacer(Modifier.height(Space.md))
+
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(Radius.control))
+            .border(1.dp, Paper.border, RoundedCornerShape(Radius.control))
+            .background(Paper.page)
+            .padding(Space.md),
+    ) {
+        NotificationPreferenceRow(
+            label = "Match starts",
+            checked = store.notificationPrefs.matchStarting,
+            onCheckedChange = {
+                store.updateNotificationPrefs(store.notificationPrefs.copy(matchStarting = it))
+            },
+        )
+        Hairline()
+        NotificationPreferenceRow(
+            label = "Live score updates",
+            checked = store.notificationPrefs.liveStreams,
+            onCheckedChange = {
+                store.updateNotificationPrefs(store.notificationPrefs.copy(liveStreams = it))
+            },
+        )
+        Hairline()
+        NotificationPreferenceRow(
+            label = "Final results",
+            checked = store.notificationPrefs.resultsPosted,
+            onCheckedChange = {
+                store.updateNotificationPrefs(store.notificationPrefs.copy(resultsPosted = it))
+            },
+        )
+    }
+
+    Spacer(Modifier.height(Space.sm))
+    val permissionText = when (permissionStatus) {
+        NotificationPermissionStatus.GRANTED -> "Notification permission granted"
+        NotificationPermissionStatus.DENIED -> "Notification permission denied — enable it in device settings"
+        NotificationPermissionStatus.UNDETERMINED -> "Notification permission not requested"
+    }
+    Text(permissionText, style = type.meta, color = Paper.mutedInk)
+    Spacer(Modifier.height(Space.sm))
+    SecondaryButton(
+        text = when (permissionStatus) {
+            NotificationPermissionStatus.GRANTED -> "Send sample match start"
+            NotificationPermissionStatus.DENIED -> "Open notification settings"
+            NotificationPermissionStatus.UNDETERMINED -> "Enable notifications"
+        },
+        onClick = {
+            if (permissionStatus == NotificationPermissionStatus.GRANTED) {
+                store.sendDemoMatchNotification(
+                    MatchNotificationCategory.MATCH_START,
+                    store.matches.firstOrNull { it.status == MatchStatus.UPCOMING }?.id
+                        ?: "m_bball_up",
+                )
+            } else if (permissionStatus == NotificationPermissionStatus.DENIED) {
+                openNotificationSettings()
+            } else {
+                scope.launch {
+                    permissionStatus = store.requestNotificationPermission()
+                }
+            }
+        },
+        modifier = Modifier.fillMaxWidth(),
+    )
+    if (permissionStatus == NotificationPermissionStatus.GRANTED) {
+        Spacer(Modifier.height(Space.sm))
+        SecondaryButton(
+            text = "Send sample live score",
+            onClick = {
+                store.sendDemoMatchNotification(
+                    MatchNotificationCategory.LIVE_UPDATE,
+                    store.matches.firstOrNull { it.status == MatchStatus.LIVE }?.id
+                        ?: "m_cric_live",
+                )
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height(Space.sm))
+        SecondaryButton(
+            text = "Send sample final result",
+            onClick = {
+                store.sendDemoMatchNotification(
+                    MatchNotificationCategory.FINAL_RESULT,
+                    store.matches.firstOrNull { it.status == MatchStatus.COMPLETED }?.id
+                        ?: "m_hockey_done",
+                )
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+
     Spacer(Modifier.height(Space.md))
 
     FestShowcase.notifications.forEachIndexed { index, item ->

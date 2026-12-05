@@ -3,6 +3,7 @@ package com.khetantechnologies.urja.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -36,7 +37,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -72,6 +77,11 @@ fun ProfileSetupScreen(
 ) {
     val type = LocalPaperType.current
     val scope = rememberCoroutineScope()
+    val focusManager = LocalFocusManager.current
+    val rollFocus = remember { FocusRequester() }
+    val branchFocus = remember { FocusRequester() }
+    val collegeFocus = remember { FocusRequester() }
+    val phoneFocus = remember { FocusRequester() }
     val user = store.currentUser
 
     // Prefill from the saved profile. A brand-new account starts with blank details, so the
@@ -100,10 +110,12 @@ fun ProfileSetupScreen(
                 phone = phone,
             )
             result.onSuccess {
+                focusManager.clearFocus()
                 busy = false
                 if (!required) onClose()
             }
             result.onFailure {
+                focusManager.clearFocus()
                 error = it.message ?: "Could not save your profile. Try again."
                 busy = false
             }
@@ -116,7 +128,10 @@ fun ProfileSetupScreen(
             .fillMaxSize()
             .background(Paper.pageGradient)
             .navigationBarsPadding()
-            .imePadding(),
+            .imePadding()
+            .pointerInput(Unit) {
+                detectTapGestures(onTap = { focusManager.clearFocus() })
+            },
         contentAlignment = Alignment.TopCenter,
     ) {
         Column(
@@ -186,6 +201,10 @@ fun ProfileSetupScreen(
             onValueChange = { roll = it; error = null },
             hint = "e.g. 102403408",
             keyboardType = KeyboardType.Number,
+            focusRequester = rollFocus,
+            keyboardActions = KeyboardActions(
+                onNext = { branchFocus.requestFocus() },
+            ),
         )
         Spacer(Modifier.height(Space.sm))
         ProfileField(
@@ -197,6 +216,10 @@ fun ProfileSetupScreen(
             },
             hint = "e.g. Computer Science",
             capitalization = KeyboardCapitalization.Words,
+            focusRequester = branchFocus,
+            keyboardActions = KeyboardActions(
+                onNext = { collegeFocus.requestFocus() },
+            ),
         )
         Spacer(Modifier.height(Space.sm))
         ProfileField(
@@ -208,6 +231,10 @@ fun ProfileSetupScreen(
             },
             hint = "e.g. TIET Patiala",
             capitalization = KeyboardCapitalization.Words,
+            focusRequester = collegeFocus,
+            keyboardActions = KeyboardActions(
+                onNext = { phoneFocus.requestFocus() },
+            ),
         )
         Spacer(Modifier.height(Space.sm))
         ProfileField(
@@ -220,9 +247,14 @@ fun ProfileSetupScreen(
             hint = "10-digit mobile number",
             keyboardType = KeyboardType.Phone,
             imeAction = ImeAction.Done,
-            keyboardActions = KeyboardActions(onDone = { submit() }),
+            focusRequester = phoneFocus,
+            keyboardActions = KeyboardActions(
+                onDone = {
+                    focusManager.clearFocus()
+                    submit()
+                },
+            ),
         )
-
         error?.let {
             Spacer(Modifier.height(Space.sm))
             Text(it, style = type.meta, color = Paper.live, maxLines = 3)
@@ -272,6 +304,7 @@ private fun ProfileField(
     imeAction: ImeAction = ImeAction.Next,
     capitalization: KeyboardCapitalization = KeyboardCapitalization.None,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
+    focusRequester: FocusRequester,
 ) {
     val type = LocalPaperType.current
     Column(Modifier.fillMaxWidth()) {
@@ -293,7 +326,9 @@ private fun ProfileField(
                 cursorBrush = SolidColor(Paper.ink),
                 keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = imeAction, capitalization = capitalization),
                 keyboardActions = keyboardActions,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(focusRequester),
                 decorationBox = { innerTextField ->
                     if (value.isEmpty()) {
                         Text(hint, style = type.bodyText, color = Paper.mutedInk)

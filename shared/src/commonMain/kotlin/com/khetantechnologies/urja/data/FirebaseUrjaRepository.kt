@@ -184,9 +184,18 @@ class FirebaseUrjaRepository : DemoUrjaRepository(), UserStateRepository, Profil
 
     override suspend fun saveProfile(profile: UserProfile): Result<Unit> {
         return try {
-            users.document(profile.id).set(
+            val authenticatedUid = Firebase.auth.currentUser?.uid
+                ?: return Result.failure(
+                    IllegalStateException("Your sign-in session has expired. Sign in again and retry."),
+                )
+            if (profile.id != authenticatedUid) {
+                return Result.failure(
+                    IllegalStateException("This profile belongs to another account. Sign in again to continue."),
+                )
+            }
+            users.document(authenticatedUid).set(
                 mapOf(
-                    "uid" to profile.id,
+                    "uid" to authenticatedUid,
                     "signInMethod" to "google",
                     "name" to profile.name,
                     "email" to profile.email,
@@ -204,7 +213,22 @@ class FirebaseUrjaRepository : DemoUrjaRepository(), UserStateRepository, Profil
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Result.failure(e)
+            val message = e.message.orEmpty().lowercase()
+            val friendly = when {
+                "permission_denied" in message || "permission-denied" in message ||
+                    "missing or insufficient permissions" in message ->
+                    IllegalStateException(
+                        "Profile saving is blocked by account permissions. Sign out and sign in again, then retry.",
+                    )
+                "unauthenticated" in message || "not authenticated" in message ||
+                    "auth token" in message ->
+                    IllegalStateException("Your sign-in session expired. Sign in again and retry.")
+                "network" in message || "failed to get document" in message ||
+                    "unable to resolve host" in message ->
+                    IllegalStateException("No Internet. Check your connection and retry.")
+                else -> e
+            }
+            Result.failure(friendly)
         }
     }
 
