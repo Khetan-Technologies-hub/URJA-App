@@ -13,6 +13,7 @@ import android.provider.Settings
 import android.net.Uri
 import com.khetantechnologies.urja.auth.GoogleSignInActivityHolder
 import com.khetantechnologies.urja.model.NotificationPrefs
+import com.khetantechnologies.urja.model.UrjaRoute
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 
@@ -111,8 +112,10 @@ actual fun scheduleDeviceNotification(id: String, title: String, body: String, m
     preferences.edit().putBoolean(id, true).apply()
 }
 
-actual fun getPendingNotificationMatchId(): String? =
-    AndroidNotificationBridge.pendingMatchId.also { AndroidNotificationBridge.pendingMatchId = null }
+actual fun getPendingNotificationRoute(): UrjaRoute.MatchDetail? =
+    AndroidNotificationBridge.pendingMatchId
+        .also { AndroidNotificationBridge.pendingMatchId = null }
+        ?.let { UrjaRoute.MatchDetail(it) }
 
 actual fun loadNotificationPrefs(): NotificationPrefs {
     val context = GoogleSignInActivityHolder.activity?.applicationContext

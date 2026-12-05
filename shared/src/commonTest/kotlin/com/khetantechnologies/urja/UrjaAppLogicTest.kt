@@ -12,6 +12,7 @@ import com.khetantechnologies.urja.model.UrjaRoute
 import com.khetantechnologies.urja.model.UserPrediction
 import com.khetantechnologies.urja.model.formatPoints
 import com.khetantechnologies.urja.model.isEnabled
+import com.khetantechnologies.urja.notifications.enabledSampleNotifications
 import com.khetantechnologies.urja.state.UrjaAppStore
 import com.khetantechnologies.urja.ui.content.FestShowcase
 import com.khetantechnologies.urja.ui.theme.UrjaWindowSizeClass
@@ -45,6 +46,12 @@ class UrjaAppLogicTest {
             ),
             notifications.map { it.category }.toSet(),
         )
+        notifications.mapNotNull { it.matchId }.forEach { matchId ->
+            val route = UrjaRoute.MatchDetail(matchId)
+            store.navigate(route)
+            assertEquals(route, store.currentRoute)
+            assertTrue(store.popBack())
+        }
     }
 
     @Test
@@ -60,6 +67,16 @@ class UrjaAppLogicTest {
         assertFalse(onlyLiveDisabled.isEnabled(NotificationCategory.LIVE_UPDATE))
         assertTrue(onlyLiveDisabled.isEnabled(NotificationCategory.RESULT_POSTED))
         assertTrue(onlyLiveDisabled.isEnabled(NotificationCategory.POINTS_AWARDED))
+        val onlyLiveEnabled = NotificationPrefs(
+            matchStarting = false,
+            resultsPosted = false,
+            liveStreams = true,
+            pointsAwarded = false,
+        )
+        assertEquals(
+            setOf(NotificationCategory.LIVE_UPDATE),
+            enabledSampleNotifications(onlyLiveEnabled).map { it.category }.toSet(),
+        )
     }
 
     @Test

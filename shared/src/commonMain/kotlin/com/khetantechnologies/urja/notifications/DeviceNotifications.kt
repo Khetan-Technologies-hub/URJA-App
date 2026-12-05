@@ -1,6 +1,9 @@
 package com.khetantechnologies.urja.notifications
 
 import com.khetantechnologies.urja.model.NotificationPrefs
+import com.khetantechnologies.urja.model.UrjaRoute
+import com.khetantechnologies.urja.model.isEnabled
+import com.khetantechnologies.urja.ui.content.FestShowcase
 
 enum class NotificationPermissionStatus {
     GRANTED,
@@ -19,10 +22,24 @@ expect fun scheduleDeviceNotification(
     matchId: String?,
 )
 
-expect fun getPendingNotificationMatchId(): String?
+expect fun getPendingNotificationRoute(): UrjaRoute.MatchDetail?
 
 expect fun loadNotificationPrefs(): NotificationPrefs
 
 expect fun persistNotificationPrefs(prefs: NotificationPrefs)
 
 expect fun openNotificationSettings()
+
+fun enabledSampleNotifications(prefs: NotificationPrefs) =
+    FestShowcase.notifications.filter { prefs.isEnabled(it.category) }
+
+fun scheduleSampleInboxNotifications(prefs: NotificationPrefs) {
+    enabledSampleNotifications(prefs).forEach { notification ->
+        scheduleDeviceNotification(
+            id = notification.id,
+            title = "SAMPLE: ${notification.label}",
+            body = notification.body,
+            matchId = notification.matchId,
+        )
+    }
+}

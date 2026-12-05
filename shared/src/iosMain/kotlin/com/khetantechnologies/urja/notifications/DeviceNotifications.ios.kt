@@ -7,6 +7,7 @@ import platform.Foundation.NSUserDefaults
 import platform.UIKit.UIApplication
 import platform.UIKit.UIApplicationOpenSettingsURLString
 import com.khetantechnologies.urja.model.NotificationPrefs
+import com.khetantechnologies.urja.model.UrjaRoute
 import platform.UserNotifications.UNAuthorizationOptionAlert
 import platform.UserNotifications.UNAuthorizationOptionBadge
 import platform.UserNotifications.UNAuthorizationOptionSound
@@ -83,11 +84,11 @@ actual fun scheduleDeviceNotification(id: String, title: String, body: String, m
     }
 }
 
-actual fun getPendingNotificationMatchId(): String? {
+actual fun getPendingNotificationRoute(): UrjaRoute.MatchDetail? {
     val defaults = NSUserDefaults.standardUserDefaults
     val matchId = defaults.stringForKey(PENDING_MATCH_ID_KEY)
     defaults.removeObjectForKey(PENDING_MATCH_ID_KEY)
-    return matchId
+    return matchId?.let { UrjaRoute.MatchDetail(it) }
 }
 
 actual fun loadNotificationPrefs(): NotificationPrefs {
