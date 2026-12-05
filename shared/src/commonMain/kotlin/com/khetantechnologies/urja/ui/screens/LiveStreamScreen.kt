@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.sp
 import com.khetantechnologies.urja.model.FestMatch
 import com.khetantechnologies.urja.state.UrjaAppStore
 import com.khetantechnologies.urja.ui.components.AnimatedScoreText
+import com.khetantechnologies.urja.ui.components.DemoScoreSampleNotice
 import com.khetantechnologies.urja.ui.components.LiveFeedStatusNotice
 import com.khetantechnologies.urja.ui.components.LivePill
 import com.khetantechnologies.urja.ui.components.PageMargin
@@ -80,6 +81,8 @@ fun LiveStreamScreen(
         }
         Spacer(Modifier.height(Space.lg))
 
+        DemoScoreSampleNotice(store)
+        Spacer(Modifier.height(Space.xs))
         LiveFeedStatusNotice(
             store = store,
             onRetry = {

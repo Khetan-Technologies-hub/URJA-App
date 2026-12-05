@@ -41,6 +41,7 @@ import com.khetantechnologies.urja.model.MatchStatus
 import com.khetantechnologies.urja.state.UrjaAppStore
 import com.khetantechnologies.urja.ui.components.EraBadge
 import com.khetantechnologies.urja.ui.components.AnimatedScoreText
+import com.khetantechnologies.urja.ui.components.DemoScoreSampleNotice
 import com.khetantechnologies.urja.ui.components.Hairline
 import com.khetantechnologies.urja.ui.components.LivePill
 import com.khetantechnologies.urja.ui.components.LiveFeedStatusNotice
@@ -101,6 +102,8 @@ fun MatchDetailScreen(
         }
 
         Spacer(Modifier.height(Space.md))
+        DemoScoreSampleNotice(store)
+        Spacer(Modifier.height(Space.xs))
         LiveFeedStatusNotice(
             store = store,
             onRetry = {

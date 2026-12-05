@@ -1,4 +1,5 @@
 <resources>
+    <string name="live_demo_scores_sample">Demo scores are simulated sample data.</string>
     <string name="live_match_loading">Loading match data</string>
     <string name="live_match_load_error">Match data could not be loaded. Your scores have not been replaced with demo data.</string>
     <string name="live_match_retry">Retry</string>

@@ -2,7 +2,7 @@
 
 ## Summary
 
-Firebase-authenticated match data now loads from the `getMatches` callable, while live score snapshots are read from the sanitized `liveMatchFeed` collection. The live scoreboard, match detail, and live stream screens collect updates only while composed, animate score changes, and respect reduced-motion preferences. Stale feed and match-load states remain visible with the last known scores, server update age, and a retry action. Completed matches are refreshed through `getMatches` so official answers are not read from the public feed; demo sessions retain the local simulation.
+Firebase-authenticated match data now loads from the `getMatches` callable, while live score snapshots are read from the sanitized `liveMatchFeed` collection. The live scoreboard, match detail, and live stream screens collect updates only while composed, animate score changes, and respect reduced-motion preferences. Stale feed and match-load states remain visible with the last known scores, server update age, and a retry action. Demo scores are explicitly labelled as simulated sample data. Completed matches are refreshed through `getMatches` so official answers are not read from the public feed; demo sessions retain the local simulation.
 
 ## Files changed
 
@@ -12,12 +12,12 @@ Firebase-authenticated match data now loads from the `getMatches` callable, whil
 - `shared/src/commonMain/kotlin/com/khetantechnologies/urja/state/UrjaAppStore.kt` — applies updates, tracks connection/staleness, refreshes completed results, and prevents Firebase users from using demo simulation.
 
 **UI**
-- `shared/src/commonMain/kotlin/com/khetantechnologies/urja/ui/components/LiveFeedStatusNotice.kt` — presents loading, load-error, stale-age, and retry states.
+- `shared/src/commonMain/kotlin/com/khetantechnologies/urja/ui/components/LiveFeedStatusNotice.kt` — presents the sample-data label, loading, load-error, stale-age, and retry states.
 - `shared/src/commonMain/kotlin/com/khetantechnologies/urja/ui/components/PaperKit.kt` — adds score-change animation and reduced-motion-aware live badges.
 - `shared/src/commonMain/kotlin/com/khetantechnologies/urja/ui/screens/LiveScreen.kt` — displays changing scores and owns the live feed while visible.
 - `shared/src/commonMain/kotlin/com/khetantechnologies/urja/ui/screens/MatchDetailScreen.kt` — displays changing detail scores and owns the live feed while visible.
 - `shared/src/commonMain/kotlin/com/khetantechnologies/urja/ui/screens/LiveStreamScreen.kt` — keeps the stream route's score current and surfaces feed status.
-- `shared/src/commonMain/kotlin/com/khetantechnologies/urja/ui/screens/HomeScreen.kt` — applies the reduced-motion preference to live badges.
+- `shared/src/commonMain/kotlin/com/khetantechnologies/urja/ui/screens/HomeScreen.kt` — labels sample live scores and applies the reduced-motion preference to live badges.
 - `shared/src/commonMain/composeResources/values/strings.xml` — adds shared strings for loading, stale, and retry notices.
 
 **Tests**
@@ -41,6 +41,7 @@ No Android device/emulator was available (`adb` is not installed), so runtime vi
 - **Met:** Screen-scoped collection is cancelled on exit; returning attaches a new Firestore snapshot listener.
 - **Met:** Completion triggers an authoritative `getMatches` refresh; the public feed contains no official answers.
 - **Met:** Demo simulation remains local and demo sessions skip Firebase feed collection.
+- **Met:** Demo scores are explicitly labelled as simulated sample data on the home, live, detail, and stream views.
 - **Met:** Loading, empty, and error states have visible user-facing text and the retry action is an accessible button.
 - **Met:** Shared tests cover updates, stale/error state, cancellation, completion refresh, and demo behavior.
 - **Met:** Shared host tests and Android debug assembly pass. iOS simulator checks are untested in this Windows environment and are named above.

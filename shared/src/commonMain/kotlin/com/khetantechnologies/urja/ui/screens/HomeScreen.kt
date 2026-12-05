@@ -97,7 +97,7 @@ import com.khetantechnologies.urja.state.UrjaAppStore
 import com.khetantechnologies.urja.util.currentTimeMillis
 
 import com.khetantechnologies.urja.ui.components.EraBadge
-
+import com.khetantechnologies.urja.ui.components.DemoScoreSampleNotice
 import com.khetantechnologies.urja.ui.components.LivePill
 
 import com.khetantechnologies.urja.ui.components.PageMargin
@@ -217,9 +217,9 @@ fun HomeScreen(
         Spacer(Modifier.height(Space.sm))
 
         FestCountdown(accent = accent)
-
         Spacer(Modifier.height(Space.sm))
-
+        DemoScoreSampleNotice(store)
+        Spacer(Modifier.height(Space.xs))
         LiveTicker(matches = store.matches, accent = accent)
 
         Spacer(Modifier.height(Space.md))

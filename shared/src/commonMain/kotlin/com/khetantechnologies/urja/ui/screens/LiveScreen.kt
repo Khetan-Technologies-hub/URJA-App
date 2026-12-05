@@ -46,6 +46,7 @@ import com.khetantechnologies.urja.model.MatchStatus
 import com.khetantechnologies.urja.state.UrjaAppStore
 import com.khetantechnologies.urja.ui.components.CenteredEmpty
 import com.khetantechnologies.urja.ui.components.AnimatedScoreText
+import com.khetantechnologies.urja.ui.components.DemoScoreSampleNotice
 import com.khetantechnologies.urja.ui.components.FilterChips
 import com.khetantechnologies.urja.ui.components.Hairline
 import com.khetantechnologies.urja.ui.components.LivePill
@@ -106,6 +107,8 @@ fun LiveScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onMatchOpen: (
 
         Column(Modifier.padding(horizontal = PageMargin)) {
             Spacer(Modifier.height(Space.md))
+            DemoScoreSampleNotice(store)
+            Spacer(Modifier.height(Space.xs))
             LiveFeedStatusNotice(
                 store = store,
                 onRetry = {

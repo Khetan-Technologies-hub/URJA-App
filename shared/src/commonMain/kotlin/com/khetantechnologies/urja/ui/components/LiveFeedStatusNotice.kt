@@ -28,9 +28,31 @@ import urjaapp.shared.generated.resources.live_feed_no_update
 import urjaapp.shared.generated.resources.live_feed_stale
 import urjaapp.shared.generated.resources.live_feed_updated_minutes_ago
 import urjaapp.shared.generated.resources.live_feed_updated_seconds_ago
+import urjaapp.shared.generated.resources.live_demo_scores_sample
 import urjaapp.shared.generated.resources.live_match_load_error
 import urjaapp.shared.generated.resources.live_match_loading
 import urjaapp.shared.generated.resources.live_match_retry
+
+@Composable
+fun DemoScoreSampleNotice(
+    store: UrjaAppStore,
+    modifier: Modifier = Modifier,
+) {
+    if (!store.isDemoSession) return
+
+    val type = LocalPaperType.current
+    PaperCard(
+        modifier = modifier,
+        background = Paper.card,
+        borderColor = Paper.border,
+    ) {
+        Text(
+            stringResource(Res.string.live_demo_scores_sample),
+            style = type.meta,
+            color = Paper.mutedInk,
+        )
+    }
+}
 
 @Composable
 fun LiveFeedStatusNotice(
