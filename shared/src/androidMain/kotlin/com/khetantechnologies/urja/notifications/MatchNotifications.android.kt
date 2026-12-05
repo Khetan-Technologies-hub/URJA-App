@@ -14,6 +14,8 @@ import kotlin.coroutines.suspendCoroutine
 private const val CHANNEL_ID = "urja_match_events"
 private const val CHANNEL_NAME = "URJA match events"
 private const val PENDING_MATCH_EXTRA = "urja_pending_match_id"
+private const val PREFS_NAME = "urja_notification_preferences"
+private const val PERMISSION_REQUESTED_KEY = "permission_requested"
 
 private var permissionContinuation: ((NotificationPermissionStatus) -> Unit)? = null
 private var notificationId = 1000
@@ -25,6 +27,10 @@ fun setNotificationPermissionLauncher(launcher: () -> Unit) {
 
 fun onNotificationPermissionResult(granted: Boolean) {
     val status = if (granted) NotificationPermissionStatus.GRANTED else NotificationPermissionStatus.DENIED
+    activity()?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        ?.edit()
+        ?.putBoolean(PERMISSION_REQUESTED_KEY, true)
+        ?.apply()
     permissionContinuation?.invoke(status)
     permissionContinuation = null
 }
@@ -48,10 +54,18 @@ actual fun getNotificationPermissionStatus(): NotificationPermissionStatus {
     val context = activity() ?: return NotificationPermissionStatus.UNDETERMINED
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return NotificationPermissionStatus.GRANTED
     val host = activity() ?: return NotificationPermissionStatus.UNDETERMINED
-    return if (
+    if (
         host.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
         PackageManager.PERMISSION_GRANTED
-    ) NotificationPermissionStatus.GRANTED else NotificationPermissionStatus.DENIED
+    ) return NotificationPermissionStatus.GRANTED
+
+    val hasRequestedPermission = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        .getBoolean(PERMISSION_REQUESTED_KEY, false)
+    return if (hasRequestedPermission) {
+        NotificationPermissionStatus.DENIED
+    } else {
+        NotificationPermissionStatus.UNDETERMINED
+    }
 }
 
 actual suspend fun requestNotificationPermission(): NotificationPermissionStatus =
@@ -61,6 +75,10 @@ actual suspend fun requestNotificationPermission(): NotificationPermissionStatus
             continuation.resume(NotificationPermissionStatus.GRANTED)
             return@suspendCoroutine
         }
+        host.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(PERMISSION_REQUESTED_KEY, true)
+            .apply()
         permissionContinuation = { status -> continuation.resume(status) }
         notificationPermissionLauncher?.invoke()
             ?: continuation.resume(NotificationPermissionStatus.DENIED)
