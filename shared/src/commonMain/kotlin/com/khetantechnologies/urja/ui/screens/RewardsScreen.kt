@@ -115,7 +115,7 @@ fun RewardsScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onPredictOp
             Spacer(Modifier.height(Space.md))
             Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
                 SecondaryButton(
-                    text = "GPS + Photo Check-In",
+                    text = "Scan Ground QR",
                     onClick = { onModal(FestModal.OFFLINE_VERIFICATION) },
                     modifier = Modifier.weight(1f),
                     icon = Icons.Outlined.QrCode2,
@@ -123,7 +123,7 @@ fun RewardsScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onPredictOp
                 )
                 PrimaryButton(
                     text = "Check-In",
-                    onClick = { onVenueCheckInOpen(store.matches.firstOrNull { it.status == com.khetantechnologies.urja.model.MatchStatus.LIVE }?.id ?: "m_cric_live") },
+                    onClick = { onVenueCheckInOpen(store.matches.firstOrNull { it.status == com.khetantechnologies.urja.model.MatchStatus.UPCOMING }?.id ?: "m_cric_live") },
                     modifier = Modifier.weight(1f),
                     icon = Icons.Outlined.PhotoCamera,
                     dark = true,
@@ -141,7 +141,7 @@ fun RewardsScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onPredictOp
             )
             PrimaryButton(
                 text = "Check-In",
-                onClick = { onVenueCheckInOpen(store.matches.firstOrNull { it.status == com.khetantechnologies.urja.model.MatchStatus.LIVE }?.id ?: "m_cric_live") },
+                onClick = { onVenueCheckInOpen(store.matches.firstOrNull { it.status == com.khetantechnologies.urja.model.MatchStatus.UPCOMING }?.id ?: "m_cric_live") },
                 modifier = Modifier.weight(1f),
                 dark = true,
             )
@@ -176,7 +176,7 @@ fun RewardsScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onPredictOp
                         item = item,
                         coins = coins,
                         modifier = Modifier.weight(1f),
-                        onRedeem = { store.redeemGoodieForCurrentUser(item.id) },
+                        onRedeem = { store.redeemGoodie(item.id) },
                     )
                 }
                 repeat(rewardColumns - pair.size) { Spacer(Modifier.weight(1f)) }
@@ -185,7 +185,7 @@ fun RewardsScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onPredictOp
         }
 
         wide.forEach { item ->
-            WideRewardRow(item = item, coins = coins) { store.redeemGoodieForCurrentUser(item.id) }
+            WideRewardRow(item = item, coins = coins) { store.redeemGoodie(item.id) }
             Spacer(Modifier.height(Space.sm))
         }
         Spacer(Modifier.height(Space.md))

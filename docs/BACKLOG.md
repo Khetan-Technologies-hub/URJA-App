@@ -424,7 +424,8 @@ the status.
 | E3.6 | [UDAAN] Venues | P1 | E0.6 |
 | E3.7 | [UDAAN] Live streaming | P1 | E3.3 |
 | E3.8 | [UDAAN] Notifications | P2 | E3.4 |
-| E3.9 | [UDAAN] Backend: schedule and live feed | P0 | E3.4 |
+| E3.9 | [UDAAN] Backend: schedule and live feed (tracking issue #46) | P0 | E3.4 |
+| E3.9a | [UDAAN] Add authoritative fixtures and results with Firebase Functions (#52) | P0 | — |
 
 #### E3.1 — [UDAAN] Hub home with live strip
 `enhancement` `era: udaan` `area: live` `P0` · M2 · Depends on: E0.6, E0.7 · Both platforms
@@ -493,12 +494,19 @@ Real-time score updates over a live connection, with a fallback when the connect
 - [ ] Tapping a notification opens the matching screen
 - [ ] Each kind can be turned off in settings
 
-#### E3.9 — [UDAAN] Backend: schedule and live feed
-`enhancement` `area: backend` `needs backend` `P0` · M4 · Depends on: E3.4 · Backend only
+#### E3.9 — [UDAAN] Backend: schedule and live feed (tracking issue #46)
+`epic` `area: backend` `P0` · M4 · Depends on: E3.4 · Backend only
 
-- [ ] Endpoints for fixtures, results, venues and stream links
-- [ ] A live score feed (WebSocket or polling) with the result the prediction grading reads
-- [ ] A score-entry panel for the organisers, tested on a real match
+- [ ] E3.9a (#52): authoritative fixtures and results APIs
+- [ ] Follow-up: live score feed and organizer score-entry UI
+
+#### E3.9a — [UDAAN] Add authoritative fixtures and results with Firebase Functions
+`enhancement` `area: backend` `P0` · M4 · Depends on: — · Backend only
+
+- [ ] Firebase Functions return Firestore-backed fixtures and published results.
+- [ ] Only an authenticated organizer can publish valid match-state changes and final results.
+- [ ] Clients cannot directly write authoritative match/result documents.
+- [ ] Emulator tests cover authentication, validation and state transitions.
 
 ### Epic 4 — VIJAY: predictions, points and goodies `[VIJAY]`
 
@@ -514,7 +522,10 @@ Real-time score updates over a live connection, with a fallback when the connect
 | E4.6 | [VIJAY] Goodies and redemption | P0 | E4.4 |
 | E4.7 | [VIJAY] Venue check-in | P1 | E3.4 |
 | E4.8 | [VIJAY] Backend: attendance verification | P1 | E4.7 |
-| E4.9 | [VIJAY] Backend: predictions, points and goodies | P0 | E4.3 |
+| E4.9 | [VIJAY] Backend: predictions, points and goodies (tracking issue #47) | P0 | E4.3, E3.9a |
+| E4.9a | [VIJAY] Save and lock predictions on the server (#53) | P0 | E3.9a |
+| E4.9b | [VIJAY] Grade results and serve points and leaderboards (#54) | P0 | E4.9a |
+| E4.9c | [VIJAY] Add server-backed goodies and redemption (#55) | P0 | E4.9b |
 
 #### E4.1 — [VIJAY] Make a prediction
 `enhancement` `era: vijay` `area: predictions` `P0` · M3 · Depends on: E3.3 · Both platforms
@@ -589,13 +600,33 @@ When the final result is posted, correct predictions earn points with no action 
 - [ ] One check-in per user per match
 - [ ] Abuse limits: a maximum number of check-ins per day
 
-#### E4.9 — [VIJAY] Backend: predictions, points and goodies
-`enhancement` `area: backend` `P0` · M4 · Depends on: E4.3 · Backend only
+#### E4.9 — [VIJAY] Backend: predictions, points and goodies (tracking issue #47)
+`epic` `area: backend` `P0` · M4 · Depends on: E4.3, E3.9a · Backend and shared app clients
 
-- [ ] Endpoints for creating, editing and locking predictions
-- [ ] A grading job that runs when a result is posted
-- [ ] Endpoints for the ledger, both leaderboards, goodies and redemptions
-- [ ] The demo data layer is replaced without changing any screen
+- [ ] E4.9a (#53): server-side prediction submission and locking
+- [ ] E4.9b (#54): automatic grading, points ledger and leaderboards
+- [ ] E4.9c (#55): server-backed goodies and redemption
+
+#### E4.9a — [VIJAY] Save and lock predictions on the server
+`enhancement` `area: backend` `area: predictions` `P0` · M4 · Depends on: E3.9a · Both platforms
+
+- [ ] Authenticated users can create and revise only their own prediction before a match starts.
+- [ ] The server enforces the match lock using authoritative match status.
+- [ ] Invalid matches and answers are rejected; shared screens use the backend repository.
+
+#### E4.9b — [VIJAY] Grade results and serve points and leaderboards
+`enhancement` `area: backend` `area: predictions` `area: points` `P0` · M4 · Depends on: E4.9a · Both platforms
+
+- [ ] Final results trigger idempotent prediction grading using the agreed points rules.
+- [ ] Server-owned ledger totals remain consistent and power both leaderboards.
+- [ ] Shared screens use backend data without UI changes.
+
+#### E4.9c — [VIJAY] Add server-backed goodies and redemption
+`enhancement` `area: backend` `area: points` `P0` · M4 · Depends on: E4.9b · Both platforms
+
+- [ ] Redemption atomically validates stock and points, deducts the balance, and issues a unique voucher.
+- [ ] Failed or duplicate redemptions do not partially change stock or points.
+- [ ] Shared screens use backend inventory and redemption data without UI changes.
 
 ### Epic 5 — Quality and release `[QA]`
 

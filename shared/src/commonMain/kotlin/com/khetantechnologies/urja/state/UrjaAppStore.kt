@@ -5,10 +5,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.khetantechnologies.urja.data.AuthRepository
-import com.khetantechnologies.urja.data.CheckInEvidence
 import com.khetantechnologies.urja.data.CatalogRepository
 import com.khetantechnologies.urja.data.UserState
-import com.khetantechnologies.urja.data.UserStatePersistenceException
 import com.khetantechnologies.urja.data.UserStateRepository
 import com.khetantechnologies.urja.data.DefaultPredictionGrader
 import com.khetantechnologies.urja.data.DemoUrjaRepository
@@ -17,10 +15,6 @@ import com.khetantechnologies.urja.data.EngagementCatalogRepository
 import com.khetantechnologies.urja.data.MatchRepository
 import com.khetantechnologies.urja.data.ProfileRepository
 import com.khetantechnologies.urja.data.PredictionGrader
-import com.khetantechnologies.urja.data.PredictionRepository
-import com.khetantechnologies.urja.data.PointsLeaderboardSnapshot
-import com.khetantechnologies.urja.data.PointsRepository
-import com.khetantechnologies.urja.data.RewardsRepository
 import com.khetantechnologies.urja.model.CheckInStatus
 import com.khetantechnologies.urja.model.CollegeStanding
 import com.khetantechnologies.urja.model.EventRegistration
@@ -46,31 +40,11 @@ import com.khetantechnologies.urja.model.UserPrediction
 import com.khetantechnologies.urja.model.UserProfile
 import com.khetantechnologies.urja.model.VenueCheckInRecord
 import com.khetantechnologies.urja.model.VenueInfo
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
-import kotlin.random.Random
-
-enum class PredictionPersistenceStatus {
-    IDLE,
-    LOADING,
-    LOADED,
-    SAVING,
-    SAVED,
-    FAILED,
-}
-
-enum class UserStatePersistenceStatus {
-    IDLE,
-    LOADING,
-    LOADED,
-    SAVING,
-    SAVED,
-    FAILED,
-}
 
 /**
  * Central application state & typed route stack manager (E0.5, E1.6, E2–E4).
@@ -86,68 +60,21 @@ class UrjaAppStore(
     private val userStateRepo: UserStateRepository? = (authRepo as? UserStateRepository),
     val grader: PredictionGrader = DefaultPredictionGrader,
     private val profileRepo: ProfileRepository? = (authRepo as? ProfileRepository),
-    private val predictionRepo: PredictionRepository? = (authRepo as? PredictionRepository),
-    private val pointsRepo: PointsRepository? = (authRepo as? PointsRepository),
-    private val rewardsRepo: RewardsRepository? = (authRepo as? RewardsRepository),
-    private val storeScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
 ) {
+    private val storeScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
     private data class SaveRequest(val uid: String, val state: UserState)
-    private data class PredictionSaveRequest(val uid: String, val prediction: UserPrediction)
 
     // CONFLATED: a single writer always saves the latest snapshot, so rapid taps cannot
     // land out of order or overwrite newer state with an older one.
     private val saveRequests = Channel<SaveRequest>(Channel.CONFLATED)
-    private val predictionSaveRequests = Channel<PredictionSaveRequest>(Channel.UNLIMITED)
 
     init {
-        userStateRepo?.let { repo ->
+        val repo = userStateRepo
+        if (repo != null) {
             storeScope.launch {
                 for (request in saveRequests) {
-                    updateUserStatePersistence(
-                        request.uid,
-                        UserStatePersistenceStatus.SAVING,
-                    )
-                    try {
-                        repo.saveUserState(request.uid, request.state)
-                        updateUserStatePersistence(
-                            request.uid,
-                            UserStatePersistenceStatus.SAVED,
-                        )
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        updateUserStatePersistence(
-                            request.uid,
-                            UserStatePersistenceStatus.FAILED,
-                            e.message ?: "Unable to save user state.",
-                        )
-                    }
-                }
-            }
-        }
-
-        predictionRepo?.let { repo ->
-            storeScope.launch {
-                for (request in predictionSaveRequests) {
-                    if (currentUser?.id != request.uid) continue
-                    predictionPersistenceStatus = PredictionPersistenceStatus.SAVING
-                    predictionPersistenceError = null
-                    try {
-                        val saved = repo.savePrediction(request.prediction)
-                        if (currentUser?.id != request.uid) continue
-                        predictions = predictions + (saved.matchId to saved)
-                        predictionPersistenceStatus = PredictionPersistenceStatus.SAVED
-                        feedbackMessage = "Prediction saved for ${saved.matchId}."
-                        celebrationTick += 1
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        if (currentUser?.id != request.uid) continue
-                        predictionPersistenceStatus = PredictionPersistenceStatus.FAILED
-                        val error = e.message ?: "Unable to save prediction."
-                        predictionPersistenceError = error
-                        feedbackMessage = "Prediction could not be saved: $error"
-                    }
+                    repo.saveUserState(request.uid, request.state)
                 }
             }
         }
@@ -173,15 +100,6 @@ class UrjaAppStore(
 
     // Session (E1.6)
     var currentUser by mutableStateOf<UserProfile?>(null)
-        private set
-
-    var userStatePersistenceStatus by mutableStateOf(UserStatePersistenceStatus.IDLE)
-        private set
-    var userStatePersistenceError by mutableStateOf<String?>(null)
-        private set
-    var predictionPersistenceStatus by mutableStateOf(PredictionPersistenceStatus.IDLE)
-        private set
-    var predictionPersistenceError by mutableStateOf<String?>(null)
         private set
 
     val isSignedIn: Boolean
@@ -344,8 +262,6 @@ class UrjaAppStore(
         ),
     )
         private set
-    private var pendingRedemptionIds by mutableStateOf<Set<String>>(emptySet())
-    private var redemptionRequestIds by mutableStateOf<Map<String, String>>(emptyMap())
 
     // Points ledger (E4.4): balance ALWAYS equals sumOf { it.pointsDelta }!
     var transactions by mutableStateOf<List<PointTransaction>>(
@@ -409,8 +325,6 @@ class UrjaAppStore(
         ),
     )
         private set
-    private var serverPredictionLedger by mutableStateOf<List<PointTransaction>>(emptyList())
-    private var serverLeaderboards by mutableStateOf<PointsLeaderboardSnapshot?>(null)
 
     var feedbackMessage by mutableStateOf<String?>(null)
         private set
@@ -496,15 +410,6 @@ class UrjaAppStore(
     val pointsBalance: Int
         get() = transactions.sumOf { it.pointsDelta }
 
-    private val mustUseServerRewards: Boolean
-        get() = authRepo is FirebaseUrjaRepository && currentUser?.id != "demo_athlete"
-
-    private val isServerRewardsSession: Boolean
-        get() = rewardsRepo != null && mustUseServerRewards && currentUser != null
-
-    val isDemoSession: Boolean
-        get() = authRepo !is FirebaseUrjaRepository || currentUser?.id == "demo_athlete"
-
     val totalEarnedPoints: Int
         get() = transactions.filter { it.pointsDelta > 0 }.sumOf { it.pointsDelta }
 
@@ -529,16 +434,14 @@ class UrjaAppStore(
     val individualLeaderboard: List<LeaderboardEntry>
         get() {
             val user = currentUser
-            serverLeaderboards?.let { return it.individuals }
             val me = LeaderboardEntry(
                 id = user?.id ?: "guest_me",
                 name = user?.name ?: "You (Guest)",
                 college = user?.college ?: "TIET Patiala",
-                points = if (usesServerPoints) 0 else totalEarnedPoints,
-                accuracyPercent = if (usesServerPoints) 0 else computePredictionAccuracy(),
+                points = totalEarnedPoints,
+                accuracyPercent = computePredictionAccuracy(),
                 isCurrentUser = true,
             )
-            if (usesServerPoints) return listOf(me)
             return (seedLeaderboard + me).sortedByDescending { it.points }
         }
 
@@ -547,7 +450,6 @@ class UrjaAppStore(
 
     val collegeStandings: List<CollegeStanding>
         get() {
-            serverLeaderboards?.let { return it.colleges }
             val myCollege = currentUser?.college ?: "TIET Patiala"
             return individualLeaderboard
                 .groupBy { it.college }
@@ -561,10 +463,6 @@ class UrjaAppStore(
                 }
                 .sortedByDescending { it.totalPoints }
         }
-
-    private val usesServerPoints: Boolean
-        get() = pointsRepo != null &&
-            !(authRepo is FirebaseUrjaRepository && currentUser?.id == "demo_athlete")
 
     // --- Navigation (E0.5) ---
 
@@ -664,10 +562,6 @@ class UrjaAppStore(
         detail: String,
         points: Int,
     ): Boolean {
-        if (mustUseServerRewards) {
-            feedbackMessage = "Interactive challenge rewards are not available until the challenge is verified by the server."
-            return false
-        }
         if (bonusId in claimedBonusIds || points <= 0) return false
         claimedBonusIds = claimedBonusIds + bonusId
         seqCounter++
@@ -730,20 +624,9 @@ class UrjaAppStore(
     // --- Mandatory Google Sign-In (E1.3 – E1.6) ---
 
     suspend fun signInWithGoogle(): Result<UserProfile> {
-        userStatePersistenceStatus = UserStatePersistenceStatus.IDLE
-        userStatePersistenceError = null
-        predictionPersistenceStatus = PredictionPersistenceStatus.IDLE
-        predictionPersistenceError = null
         val result = authRepo.signInWithGoogle()
         result.onSuccess { profile ->
             completeSignIn(profile, "Welcome, ${profile.name}!")
-        }
-        result.onFailure { error ->
-            if (error is UserStatePersistenceException) {
-                if (authRepo is FirebaseUrjaRepository) clearUserState()
-                userStatePersistenceStatus = UserStatePersistenceStatus.FAILED
-                userStatePersistenceError = error.message
-            }
         }
         return result
     }
@@ -756,128 +639,34 @@ class UrjaAppStore(
     private fun completeSignIn(profile: UserProfile, toast: String) {
         hasFinishedIntro = true
         currentUser = profile
-        val firebaseDemoSession = authRepo is FirebaseUrjaRepository && profile.id == "demo_athlete"
-        if (authRepo is FirebaseUrjaRepository && !firebaseDemoSession) clearUserState()
         backStack = listOf(UrjaRoute.Hub)
         feedbackMessage = toast
         celebrationTick += 1
-        userStatePersistenceError = null
-        userStatePersistenceStatus = if (userStateRepo != null) {
-            UserStatePersistenceStatus.LOADING
-        } else {
-            UserStatePersistenceStatus.IDLE
-        }
-        predictionPersistenceStatus = if (predictionRepo != null) {
-            PredictionPersistenceStatus.LOADING
-        } else {
-            PredictionPersistenceStatus.IDLE
-        }
-        predictionPersistenceError = null
-        userStateRepo?.takeUnless { firebaseDemoSession }?.let { repo ->
+        // Pull persisted state from the backend so it syncs across devices.
+        userStateRepo?.let { repo ->
             storeScope.launch {
-                try {
-                    val st = repo.loadUserState(profile.id)
-                    if (currentUser?.id != profile.id) return@launch
-                    if (st != null) {
-                        if (rewardsRepo == null || firebaseDemoSession) {
-                            registrations = st.registrations
-                            if (predictionRepo == null) predictions = st.predictions.toMap()
-                            checkIns = st.checkIns.toMap()
-                            transactions = st.transactions.filterNot { it.source == PointSource.PREDICTION }
-                            syncPredictionLedger()
-                            redeemedVouchers = st.redeemedVouchers
-                        }
-                        starredMatchIds = st.starredMatchIds.toSet()
-                        claimedBonusIds = st.claimedBonusIds.toSet()
-                    }
-                    userStatePersistenceStatus = UserStatePersistenceStatus.LOADED
-                    userStatePersistenceError = null
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    updateUserStatePersistence(
-                        profile.id,
-                        UserStatePersistenceStatus.FAILED,
-                        e.message ?: "Unable to load user state.",
-                    )
-                }
-            }
-            rewardsRepo?.takeUnless { firebaseDemoSession }?.let { repo ->
-                storeScope.launch {
-                    try {
-                        val snapshot = repo.loadRewardsSnapshot()
-                        if (currentUser?.id != profile.id) return@launch
-                        applyRewardsSnapshot(snapshot)
-                        userStatePersistenceError = null
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        if (currentUser?.id != profile.id) return@launch
-                        feedbackMessage = "Rewards could not be loaded: ${e.message ?: "Unknown error"}"
-                    }
+                val st = repo.loadUserState(profile.id)
+                if (st != null) {
+                    registrations = st.registrations
+                    predictions = st.predictions.toMap()
+                    checkIns = st.checkIns.toMap()
+                    transactions = st.transactions
+                    redeemedVouchers = st.redeemedVouchers
+                    starredMatchIds = st.starredMatchIds.toSet()
+                    claimedBonusIds = st.claimedBonusIds.toSet()
+                } else if (authRepo is FirebaseUrjaRepository) {
+                    // A real athlete with no saved state starts clean and never
+                    // inherits the demo athlete's seeded history.
+                    registrations = emptyList()
+                    predictions = emptyMap()
+                    checkIns = emptyMap()
+                    transactions = emptyList()
+                    redeemedVouchers = emptyList()
+                    starredMatchIds = emptySet()
+                    claimedBonusIds = emptySet()
                 }
             }
         }
-        predictionRepo?.takeUnless { firebaseDemoSession }?.let { repo ->
-            storeScope.launch {
-                try {
-                    val loaded = repo.loadPredictions()
-                    if (currentUser?.id != profile.id) return@launch
-                    predictions = loaded
-                    predictionPersistenceStatus = PredictionPersistenceStatus.LOADED
-                    predictionPersistenceError = null
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    if (currentUser?.id != profile.id) return@launch
-                    predictionPersistenceStatus = PredictionPersistenceStatus.FAILED
-                    predictionPersistenceError = e.message ?: "Unable to load predictions."
-                }
-            }
-        }
-        pointsRepo?.takeUnless { firebaseDemoSession }?.let { repo ->
-            storeScope.launch {
-                try {
-                    val ledger = repo.loadPredictionLedger()
-                    val leaderboards = repo.loadLeaderboards()
-                    if (currentUser?.id != profile.id) return@launch
-                    serverPredictionLedger = ledger
-                    serverLeaderboards = leaderboards
-                    syncPredictionLedger()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    if (currentUser?.id != profile.id) return@launch
-                    feedbackMessage = "Points could not be loaded: ${e.message ?: "Unknown error"}"
-                }
-            }
-        }
-    }
-
-    private fun updateUserStatePersistence(
-        uid: String,
-        status: UserStatePersistenceStatus,
-        error: String? = null,
-    ) {
-        if (currentUser?.id != uid) return
-        userStatePersistenceStatus = status
-        userStatePersistenceError = error
-    }
-
-    private fun clearUserState() {
-        registrations = emptyList()
-        predictions = emptyMap()
-        checkIns = emptyMap()
-        transactions = emptyList()
-        serverPredictionLedger = emptyList()
-        serverLeaderboards = null
-        redeemedVouchers = emptyList()
-        pendingRedemptionIds = emptySet()
-        redemptionRequestIds = emptyMap()
-        starredMatchIds = emptySet()
-        claimedBonusIds = emptySet()
-        predictionPersistenceStatus = PredictionPersistenceStatus.IDLE
-        predictionPersistenceError = null
     }
 
     /** Restores a previously established session on app launch; false when no athlete is signed in. */
@@ -888,16 +677,18 @@ class UrjaAppStore(
     }
 
     fun signOut() {
-        val wasFirebase = authRepo is FirebaseUrjaRepository && currentUser?.id != "demo_athlete"
+        val wasFirebase = authRepo is FirebaseUrjaRepository
         // Drop the previous athlete's data so a different account can't inherit it.
         if (wasFirebase) {
-            clearUserState()
+            registrations = emptyList()
+            predictions = emptyMap()
+            checkIns = emptyMap()
+            transactions = emptyList()
+            redeemedVouchers = emptyList()
+            starredMatchIds = emptySet()
+            claimedBonusIds = emptySet()
         }
         currentUser = null
-        userStatePersistenceStatus = UserStatePersistenceStatus.IDLE
-        userStatePersistenceError = null
-        predictionPersistenceStatus = PredictionPersistenceStatus.IDLE
-        predictionPersistenceError = null
         activeEra = UrjaEra.AADI
         backStack = listOf(UrjaRoute.Welcome)
         feedbackMessage = "Signed out safely."
@@ -1000,10 +791,6 @@ class UrjaAppStore(
         officialWinner: String? = null,
         officialBonusAnswers: Map<String, String>? = null,
     ) {
-        if (usesServerPoints) {
-            feedbackMessage = "Match results and prediction points are managed by the server."
-            return
-        }
         val target = matches.firstOrNull { it.id == matchId } ?: return
         if (target.status == MatchStatus.COMPLETED) return
 
@@ -1068,7 +855,7 @@ class UrjaAppStore(
 
     // --- Event Registration with Team Size Validation (E2.5) ---
 
-    suspend fun registerTeamForEvent(
+    fun registerTeamForEvent(
         eventId: String,
         teamName: String,
         captainContact: String,
@@ -1109,37 +896,6 @@ class UrjaAppStore(
             status = RegistrationStatus.PENDING,
             submittedAtLabel = "Submitted just now",
         )
-        if (mustUseServerRewards) {
-            val uid = currentUser?.id
-                ?: return Result.failure(IllegalStateException("Sign in to register for events."))
-            val repository = rewardsRepo
-                ?: return Result.failure(IllegalStateException("Event registration is unavailable."))
-            feedbackMessage = "Submitting team registration for ${event.name}."
-            return try {
-                val saved = repository.registerTeamForEvent(registration)
-                if (currentUser?.id != uid) {
-                    return Result.failure(IllegalStateException("The signed-in account changed."))
-                }
-                registrations = registrations.filterNot { it.eventId == eventId } + saved
-                try {
-                    applyRewardsSnapshot(repository.loadRewardsSnapshot())
-                    feedbackMessage = "Team \"${saved.teamName}\" submitted for ${saved.eventName}! Status: Pending Review."
-                } catch (refreshError: CancellationException) {
-                    throw refreshError
-                } catch (refreshError: Exception) {
-                    feedbackMessage = "Registration saved, but rewards could not be refreshed: ${refreshError.message ?: "Unknown error"}"
-                }
-                celebrationTick += 1
-                Result.success(saved)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (currentUser?.id == uid) {
-                    feedbackMessage = "Registration could not be saved: ${e.message ?: "Unknown error"}"
-                }
-                Result.failure(e)
-            }
-        }
         val alreadyRegistered = registrations.any { it.eventId == eventId }
         registrations = registrations.filterNot { it.eventId == eventId } + registration
 
@@ -1181,22 +937,6 @@ class UrjaAppStore(
             bonusAnswers = bonusAnswers,
             savedAtLabel = "Saved before lock",
         )
-        val repository = predictionRepo
-        if (repository != null) {
-            val uid = currentUser?.id
-                ?: return Result.failure(IllegalStateException("Sign in to save predictions."))
-            predictionPersistenceStatus = PredictionPersistenceStatus.SAVING
-            predictionPersistenceError = null
-            val queued = predictionSaveRequests.trySend(PredictionSaveRequest(uid, prediction))
-            if (queued.isFailure) {
-                val error = queued.exceptionOrNull() ?: IllegalStateException("Unable to queue prediction.")
-                predictionPersistenceStatus = PredictionPersistenceStatus.FAILED
-                predictionPersistenceError = error.message
-                return Result.failure(error)
-            }
-            feedbackMessage = "Saving prediction for ${match.teamAShort} vs ${match.teamBShort}."
-            return Result.success(prediction)
-        }
         predictions = predictions + (matchId to prediction)
         feedbackMessage = "Prediction saved for ${match.teamAShort} vs ${match.teamBShort} ($pickedWinner)!"
         celebrationTick += 1
@@ -1211,11 +951,6 @@ class UrjaAppStore(
         photoSourceLabel: String,
         distanceMeters: Int,
     ): Result<VenueCheckInRecord> {
-        if (mustUseServerRewards) {
-            val message = "Use GPS and camera evidence to verify a server-backed check-in."
-            feedbackMessage = message
-            return Result.failure(IllegalStateException(message))
-        }
         val match = matches.firstOrNull { it.id == matchId }
             ?: return Result.failure(IllegalArgumentException("Match not found."))
         if (match.status != MatchStatus.LIVE) {
@@ -1276,54 +1011,9 @@ class UrjaAppStore(
         return Result.success(verified)
     }
 
-    suspend fun submitVenueCheckInWithEvidence(
-        matchId: String,
-        evidence: CheckInEvidence,
-    ): Result<VenueCheckInRecord> {
-        val repository = rewardsRepo
-        val uid = currentUser?.id
-        if (!isServerRewardsSession || repository == null || uid == null) {
-            return Result.failure(IllegalStateException("Server-verified check-in is unavailable."))
-        }
-        val match = matches.firstOrNull { it.id == matchId }
-            ?: return Result.failure(IllegalArgumentException("Match not found."))
-        if (match.status != MatchStatus.LIVE) {
-            return Result.failure(IllegalArgumentException("Venue check-in is only open while a match is LIVE."))
-        }
-        return try {
-            val checkIn = repository.submitVenueCheckIn(matchId, evidence)
-            if (currentUser?.id != uid) return Result.failure(IllegalStateException("The signed-in account changed."))
-            checkIns = checkIns + (matchId to checkIn)
-            if (checkIn.status == CheckInStatus.VERIFIED) {
-                feedbackMessage = checkIn.note
-                celebrationTick += 1
-            } else {
-                feedbackMessage = checkIn.note
-            }
-            try {
-                applyRewardsSnapshot(repository.loadRewardsSnapshot())
-            } catch (refreshError: CancellationException) {
-                throw refreshError
-            } catch (refreshError: Exception) {
-                feedbackMessage = "${checkIn.note} Wallet refresh failed: ${refreshError.message ?: "Unknown error"}"
-            }
-            Result.success(checkIn)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            feedbackMessage = "Check-in could not be verified: ${e.message ?: "Unknown error"}"
-            Result.failure(e)
-        }
-    }
-
     // --- Goodies & Redemption (E4.6) ---
 
     fun redeemGoodie(goodieId: String): Result<RedeemedVoucher> {
-        if (mustUseServerRewards) {
-            val message = "Use the server redemption action for this account."
-            feedbackMessage = message
-            return Result.failure(IllegalStateException(message))
-        }
         val item = goodies.firstOrNull { it.id == goodieId }
             ?: return Result.failure(IllegalArgumentException("Goodie not found."))
         if (item.stock <= 0) {
@@ -1369,67 +1059,6 @@ class UrjaAppStore(
         return Result.success(voucher)
     }
 
-    fun redeemGoodieForCurrentUser(goodieId: String) {
-        if (!mustUseServerRewards) {
-            redeemGoodie(goodieId)
-            return
-        }
-        if (!isServerRewardsSession) {
-            feedbackMessage = "Sign in to redeem goodies."
-            return
-        }
-        val repository = rewardsRepo ?: return
-        val uid = currentUser?.id ?: return
-        if (goodieId in pendingRedemptionIds) return
-        val requestId = redemptionRequestIds[goodieId] ?: "redeem_${goodieId}_${Random.nextLong()}"
-        redemptionRequestIds = redemptionRequestIds + (goodieId to requestId)
-        pendingRedemptionIds = pendingRedemptionIds + goodieId
-        feedbackMessage = "Confirming points and stock for redemption."
-        storeScope.launch {
-            try {
-                val voucher = repository.redeemGoodie(goodieId, requestId)
-                if (currentUser?.id != uid) return@launch
-                redemptionRequestIds = redemptionRequestIds - goodieId
-                redeemedVouchers = listOf(voucher) + redeemedVouchers.filterNot { it.id == voucher.id }
-                try {
-                    applyRewardsSnapshot(repository.loadRewardsSnapshot())
-                    feedbackMessage = "Redeemed ${voucher.goodieName}! Show code ${voucher.code} at ${voucher.pickupDesk}."
-                } catch (refreshError: CancellationException) {
-                    throw refreshError
-                } catch (refreshError: Exception) {
-                    feedbackMessage = "Redemption succeeded, but rewards could not be refreshed: ${refreshError.message ?: "Unknown error"}"
-                }
-                celebrationTick += 1
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (currentUser?.id != uid) return@launch
-                try {
-                    val snapshot = repository.loadRewardsSnapshot()
-                    if (currentUser?.id != uid) return@launch
-                    val committed = snapshot.redeemedVouchers.firstOrNull { it.id == requestId }
-                    applyRewardsSnapshot(snapshot)
-                    if (committed != null) {
-                        redemptionRequestIds = redemptionRequestIds - goodieId
-                        feedbackMessage = "Redeemed ${committed.goodieName}! Show code ${committed.code} at ${committed.pickupDesk}."
-                    } else {
-                        feedbackMessage = "Redemption failed: ${e.message ?: "Unknown error"}"
-                    }
-                } catch (refreshError: CancellationException) {
-                    throw refreshError
-                } catch (refreshError: Exception) {
-                    feedbackMessage = "Redemption could not be confirmed: ${refreshError.message ?: "Unknown error"}"
-                }
-            } finally {
-                pendingRedemptionIds = pendingRedemptionIds - goodieId
-            }
-        }
-    }
-
-    fun reportProblem(message: String) {
-        feedbackMessage = message
-    }
-
     fun dismissFeedback() {
         feedbackMessage = null
     }
@@ -1438,22 +1067,6 @@ class UrjaAppStore(
         val uid = currentUser?.id ?: return
         if (userStateRepo == null) return
         saveRequests.trySend(SaveRequest(uid, snapshotUserState()))
-    }
-
-    private fun syncPredictionLedger() {
-        transactions = (serverPredictionLedger + transactions.filterNot {
-            it.source == PointSource.PREDICTION
-        }).distinctBy { it.id }
-    }
-
-    private fun applyRewardsSnapshot(snapshot: com.khetantechnologies.urja.data.RewardsSnapshot) {
-        goodies = snapshot.goodies
-        registrations = snapshot.registrations
-        checkIns = snapshot.checkIns
-        redeemedVouchers = snapshot.redeemedVouchers
-        serverPredictionLedger = snapshot.transactions.filter { it.source == PointSource.PREDICTION }
-        transactions = snapshot.transactions
-        syncPredictionLedger()
     }
 
     private fun snapshotUserState() = UserState(

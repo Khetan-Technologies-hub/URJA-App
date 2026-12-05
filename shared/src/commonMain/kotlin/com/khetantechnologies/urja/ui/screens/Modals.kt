@@ -37,7 +37,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,7 +44,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.khetantechnologies.urja.model.FestModal
-import com.khetantechnologies.urja.data.rememberCheckInEvidenceCapture
 import com.khetantechnologies.urja.state.UrjaAppStore
 import com.khetantechnologies.urja.ui.components.EraBadge
 import com.khetantechnologies.urja.ui.components.Hairline
@@ -63,7 +61,6 @@ import com.khetantechnologies.urja.ui.theme.Motion
 import com.khetantechnologies.urja.ui.theme.Paper
 import com.khetantechnologies.urja.ui.theme.Radius
 import com.khetantechnologies.urja.ui.theme.Space
-import kotlinx.coroutines.launch
 
 /**
  * The three sheets the design file draws as full-height frames: offline check-in verification,
@@ -163,64 +160,59 @@ private fun SheetHeading(eyebrow: String, title: String, subtitle: String, onClo
 @Composable
 private fun CheckInSheet(store: UrjaAppStore, onClose: () -> Unit) {
     val type = LocalPaperType.current
+    var option by remember { mutableStateOf(0) }
     val match = store.matches.firstOrNull { it.id == "m_cric_live" }
-    val scope = rememberCoroutineScope()
-    var isSubmitting by remember { mutableStateOf(false) }
-    var checkInError by remember { mutableStateOf<String?>(null) }
-    val captureEvidence = rememberCheckInEvidenceCapture { captureResult ->
-        captureResult.onSuccess { evidence ->
-            val liveMatch = match
-            if (liveMatch == null) {
-                isSubmitting = false
-                checkInError = "No live match is available for check-in."
-            } else {
-                scope.launch {
-                    val result = store.submitVenueCheckInWithEvidence(liveMatch.id, evidence)
-                    isSubmitting = false
-                    result.onSuccess { onClose() }.onFailure { error ->
-                        checkInError = error.message ?: "Check-in could not be verified."
-                    }
-                }
-            }
-        }.onFailure { error ->
-            isSubmitting = false
-            val message = error.message ?: "Unable to capture check-in evidence."
-            checkInError = message
-            store.reportProblem(message)
-        }
-    }
 
     SheetHeading(
-        eyebrow = "LIVE VENUE CHECK-IN",
-        title = "Venue\nCheck-In",
+        eyebrow = "PROOF OF PRESENCE",
+        title = "Offline\nVerification",
         subtitle = "Prove you are at the arena to claim +150 URJA Coins.",
         onClose = onClose,
     )
     Spacer(Modifier.height(Space.md))
 
-    PaperCard(padding = Space.sm) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .size(32.dp)
-                    .clip(RoundedCornerShape(Radius.control))
-                    .background(Paper.ink),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    Icons.Outlined.LocationOn,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                    tint = Paper.page,
+    listOf(
+        "Scan Arena QR" to "Fastest — point at the gate board",
+        "Enable Location + Camera" to "Fallback — geofence and photo proof",
+    ).forEachIndexed { index, (title, body) ->
+        PaperCard(
+            padding = Space.sm,
+            selected = option == index,
+            onClick = { option = index },
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier
+                        .size(32.dp)
+                        .clip(RoundedCornerShape(Radius.control))
+                        .background(if (option == index) Paper.ink else Paper.page)
+                        .then(
+                            if (option == index) Modifier else Modifier.border(1.dp, Paper.goldInk, RoundedCornerShape(Radius.control)),
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        if (index == 0) Icons.Outlined.QrCode2 else Icons.Outlined.LocationOn,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = if (option == index) Paper.page else Paper.goldInk,
+                    )
+                }
+                Spacer(Modifier.width(Space.sm))
+                Column(Modifier.weight(1f)) {
+                    Text(title, style = type.title, color = Paper.ink)
+                    Spacer(Modifier.height(2.dp))
+                    Text(body, style = type.meta, color = Paper.mutedInk)
+                }
+                Spacer(Modifier.width(Space.xs))
+                Text(
+                    if (option == index) "SELECTED" else "OPTION ${index + 1}",
+                    style = type.eyebrow,
+                    color = if (option == index) Paper.goldInk else Paper.mutedInk,
                 )
             }
-            Spacer(Modifier.width(Space.sm))
-            Column(Modifier.weight(1f)) {
-                Text("Location + Camera", style = type.title, color = Paper.ink)
-                Spacer(Modifier.height(2.dp))
-                Text("GPS distance and a camera photo are checked by the server.", style = type.meta, color = Paper.mutedInk)
-            }
         }
+        Spacer(Modifier.height(Space.xs))
     }
 
     Spacer(Modifier.height(Space.sm))
@@ -243,9 +235,9 @@ private fun CheckInSheet(store: UrjaAppStore, onClose: () -> Unit) {
     Text("REQUIREMENTS", style = type.eyebrow, color = Paper.ink)
     Spacer(Modifier.height(Space.xs))
     listOf(
-        "Within 150 m of the venue geofence",
+        "Within 50 m of the venue geofence",
         "Only while the match is LIVE",
-        "Up to 5 verified check-ins per day",
+        "One verified check-in per day",
     ).forEach { rule ->
         Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(
@@ -261,14 +253,10 @@ private fun CheckInSheet(store: UrjaAppStore, onClose: () -> Unit) {
 
     Spacer(Modifier.height(Space.md))
     Text(
-        "Your location is checked server-side. The submitted photo is processed but not retained.",
+        "Check-ins are verified against the arena geofence. Fake submissions lock your account for the rest of the day.",
         style = type.meta,
         color = Paper.mutedInk,
     )
-    checkInError?.let { error ->
-        Spacer(Modifier.height(Space.xs))
-        Text(error, style = type.meta, color = Paper.live)
-    }
 
     Spacer(Modifier.height(Space.md))
     Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
@@ -278,21 +266,16 @@ private fun CheckInSheet(store: UrjaAppStore, onClose: () -> Unit) {
             modifier = Modifier.weight(1f),
         )
         PrimaryButton(
-            text = if (isSubmitting) "Verifying…" else "Submit & Claim +150",
+            text = "Submit & Claim +150",
             onClick = {
-                if (!isSubmitting) {
-                    checkInError = null
-                    if (store.isDemoSession) {
-                        store.submitVenueCheckIn(match?.id ?: "m_cric_live", "Camera + GPS (Demo)", 22)
-                        onClose()
-                    } else {
-                        isSubmitting = true
-                        captureEvidence()
-                    }
-                }
+                store.submitVenueCheckIn(
+                    matchId = match?.id ?: "m_cric_live",
+                    photoSourceLabel = if (option == 0) "Arena QR" else "Camera + GPS",
+                    distanceMeters = 22,
+                )
+                onClose()
             },
             modifier = Modifier.weight(1.6f),
-            enabled = !isSubmitting && match?.status == com.khetantechnologies.urja.model.MatchStatus.LIVE,
         )
     }
 }

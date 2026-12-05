@@ -2,23 +2,15 @@ package com.khetantechnologies.urja.data
 
 import com.khetantechnologies.urja.auth.GoogleSignInResult
 import com.khetantechnologies.urja.auth.launchGoogleSignIn
-import com.khetantechnologies.urja.model.CollegeStanding
-import com.khetantechnologies.urja.model.LeaderboardEntry
 import com.khetantechnologies.urja.model.PointSource
 import com.khetantechnologies.urja.model.PointTransaction
-import com.khetantechnologies.urja.model.EventRegistration
-import com.khetantechnologies.urja.model.GoodieItem
-import com.khetantechnologies.urja.model.RedeemedVoucher
-import com.khetantechnologies.urja.model.UserPrediction
+import com.khetantechnologies.urja.model.PointsConfig
 import com.khetantechnologies.urja.model.UserProfile
-import com.khetantechnologies.urja.model.VenueCheckInRecord
 import dev.gitlive.firebase.Firebase
 import dev.gitlive.firebase.auth.GoogleAuthProvider
 import dev.gitlive.firebase.auth.auth
 import dev.gitlive.firebase.firestore.firestore
-import dev.gitlive.firebase.functions.functions
 import kotlinx.coroutines.CancellationException
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.encodeToString
@@ -29,17 +21,11 @@ import kotlinx.serialization.json.Json
  *
  * - Auth: Google Sign-In only (via Firebase Authentication).
  * - Catalog / matches / engagement: reuses the curated demo seed data.
- * - User state: client-writable preferences only. Points, registrations, check-ins, goodies and
- *   redemptions use authenticated server callables.
+ * - User state: persisted as a single JSON document in Firestore so registrations, predictions,
+ *   points and check-ins sync across devices. Only the owning user can read or write it.
  */
 
-class FirebaseUrjaRepository :
-    DemoUrjaRepository(),
-    UserStateRepository,
-    PredictionRepository,
-    PointsRepository,
-    RewardsRepository,
-    ProfileRepository {
+class FirebaseUrjaRepository : DemoUrjaRepository(), UserStateRepository, ProfileRepository {
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
@@ -59,7 +45,7 @@ class FirebaseUrjaRepository :
             val profileJson = snapshot.get("profileJson") as? String
             val hasStructuredProfile = (snapshot.get("name") as? String) != null
             if (!hasStructuredProfile && profileJson == null) {
-                // Brand-new athlete: create the profile; the server issues any welcome points.
+                // Brand-new athlete: create the profile and seed the welcome bonus.
                 val profile = UserProfile(
                     id = uid,
                     name = user.displayName ?: user.email?.substringBefore("@") ?: "Athlete",
@@ -72,7 +58,21 @@ class FirebaseUrjaRepository :
                 // Structured write through the same path used for profile edits.
                 runCatching { saveProfile(profile) }
                 cacheProfile(profile)
-                awardWelcomeBonus()
+                saveUserState(
+                    uid,
+                    UserState(
+                        transactions = listOf(
+                            PointTransaction(
+                                id = "tx_welcome",
+                                title = "AADI Athlete Onboarding Bonus",
+                                source = PointSource.BONUS,
+                                pointsDelta = PointsConfig.SIGNUP_WELCOME_POINTS,
+                                timestampLabel = "Day 1 · 09:00 AM",
+                                detail = "Welcome to URJA 2027",
+                            ),
+                        ),
+                    ),
+                )
                 Result.success(profile)
             } else {
                 val profile = loadProfile(uid, user.displayName, user.email)
@@ -80,13 +80,10 @@ class FirebaseUrjaRepository :
                 // (instead of only inside the profileJson string).
                 runCatching { saveProfile(profile) }
                 cacheProfile(profile)
-                awardWelcomeBonus()
                 Result.success(profile)
             }
         } catch (e: CancellationException) {
             throw e
-        } catch (e: UserStatePersistenceException) {
-            Result.failure(e)
         } catch (e: Exception) {
             val message = e.message?.lowercase().orEmpty()
             if (message.contains("network") || message.contains("unable to resolve host") ||
@@ -113,7 +110,6 @@ class FirebaseUrjaRepository :
             }
             runCatching { saveProfile(profile) }
             cacheProfile(profile)
-            awardWelcomeBonus()
             profile
         } catch (e: CancellationException) {
             throw e
@@ -148,9 +144,6 @@ class FirebaseUrjaRepository :
         value?.takeUnless { it.isBlank() || it.startsWith("URJ27-") }.orEmpty()
 
     override suspend fun demoUser(): UserProfile = super.demoUser()
-
-    override suspend fun getGoodies(): List<GoodieItem> =
-        if (Firebase.auth.currentUser == null) super.getGoodies() else loadRewardsSnapshot().goodies
 
     private suspend fun loadProfile(uid: String, name: String?, email: String?): UserProfile {
         val snapshot = users.document(uid).get()
@@ -218,312 +211,32 @@ class FirebaseUrjaRepository :
     private val userStates get() = Firebase.firestore.collection("userStates")
 
     override suspend fun loadUserState(userId: String): UserState? {
-        val snapshot = userStates.document(userId).get()
-        if (snapshot.exists) {
+        return try {
+            val snapshot = userStates.document(userId).get()
             val stateJson = snapshot.get("json") as? String
-                ?: throw IllegalStateException("User state document has no valid JSON payload.")
-            return json.decodeFromString<UserState>(stateJson).withoutServerRewards(userId)
+            if (stateJson != null) {
+                return json.decodeFromString(stateJson)
+            }
+            // Migrate from the legacy nested location users/{uid}/state/main.
+            val legacy = users.document(userId).collection("state").document("main").get()
+            val legacyJson = legacy.get("json") as? String ?: return null
+            val state = json.decodeFromString<UserState>(legacyJson)
+            runCatching { saveUserState(userId, state) }
+            state
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
         }
-
-        // Migrate from the legacy nested location users/{uid}/state/main.
-        val legacy = users.document(userId).collection("state").document("main").get()
-        if (!legacy.exists) return null
-        val legacyJson = legacy.get("json") as? String
-            ?: throw IllegalStateException("Legacy user state document has no valid JSON payload.")
-        val state = json.decodeFromString<UserState>(legacyJson).withoutServerRewards(userId)
-        saveUserState(userId, state)
-        return state
     }
 
     override suspend fun saveUserState(userId: String, state: UserState) {
         try {
-            userStates.document(userId).set(
-                mapOf("json" to json.encodeToString(state.withoutServerRewards(userId))),
-            )
+            userStates.document(userId).set(mapOf("json" to json.encodeToString(state)))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            throw UserStatePersistenceException("save", e)
+            // Best-effort persistence.
         }
     }
-
-    override suspend fun loadPredictions(): Map<String, UserPrediction> {
-        val response = Firebase.functions("us-central1")
-            .httpsCallable("getMyPredictions")
-            .invoke()
-            .data<PredictionListResponse>()
-        return response.predictions.associate { prediction ->
-            prediction.matchId to prediction.toUserPrediction()
-        }
-    }
-
-    override suspend fun savePrediction(prediction: UserPrediction): UserPrediction {
-        val response = Firebase.functions("us-central1")
-            .httpsCallable("savePrediction")
-            .invoke(
-                PredictionRequest(
-                    matchId = prediction.matchId,
-                    pickedWinner = prediction.pickedWinner,
-                    bonusAnswers = prediction.bonusAnswers,
-                ),
-            )
-            .data<SavePredictionResponse>()
-        return response.prediction.toUserPrediction()
-    }
-
-    override suspend fun loadPredictionLedger(): List<PointTransaction> {
-        val response = Firebase.functions("us-central1")
-            .httpsCallable("getMyPointLedger")
-            .invoke()
-            .data<PointLedgerResponse>()
-        return response.transactions.filter { it.source == "PREDICTION" }.map { transaction ->
-            val source = runCatching { PointSource.valueOf(transaction.source) }
-                .getOrElse { throw IllegalStateException("The server returned an unsupported point source.", it) }
-            PointTransaction(
-                id = transaction.id,
-                title = transaction.title,
-                source = source,
-                pointsDelta = transaction.pointsDelta,
-                timestampLabel = transaction.timestampLabel,
-                detail = transaction.detail,
-            )
-        }
-    }
-
-    override suspend fun loadRewardsSnapshot(): RewardsSnapshot {
-        val response = Firebase.functions("us-central1")
-            .httpsCallable("getRewardsData")
-            .invoke()
-            .data<RewardsSnapshotResponse>()
-        return RewardsSnapshot(
-            goodies = response.goodies,
-            transactions = response.transactions.map { transaction ->
-                val source = runCatching { PointSource.valueOf(transaction.source) }
-                    .getOrElse {
-                        throw IllegalStateException("The server returned an unsupported point source.", it)
-                    }
-                PointTransaction(
-                    id = transaction.id,
-                    title = transaction.title,
-                    source = source,
-                    pointsDelta = transaction.pointsDelta,
-                    timestampLabel = transaction.timestampLabel,
-                    detail = transaction.detail,
-                )
-            },
-            registrations = response.registrations,
-            checkIns = response.checkIns.associateBy { it.matchId },
-            redeemedVouchers = response.redeemedVouchers,
-        )
-    }
-
-    override suspend fun registerTeamForEvent(registration: EventRegistration): EventRegistration {
-        val response = Firebase.functions("us-central1")
-            .httpsCallable("registerTeamForEvent")
-            .invoke(
-                RegistrationRequest(
-                    eventId = registration.eventId,
-                    teamName = registration.teamName,
-                    captainContact = registration.captainContact,
-                    members = registration.members,
-                ),
-            )
-            .data<RegistrationResponse>()
-        return response.registration
-    }
-
-    override suspend fun submitVenueCheckIn(
-        matchId: String,
-        evidence: CheckInEvidence,
-    ): VenueCheckInRecord {
-        val response = Firebase.functions("us-central1")
-            .httpsCallable("submitVenueCheckIn")
-            .invoke(
-                CheckInRequest(
-                    matchId = matchId,
-                    latitude = evidence.latitude,
-                    longitude = evidence.longitude,
-                    photoDataUrl = evidence.photoDataUrl,
-                ),
-            )
-            .data<CheckInResponse>()
-        return response.checkIn
-    }
-
-    override suspend fun redeemGoodie(goodieId: String, requestId: String): RedeemedVoucher {
-        val response = Firebase.functions("us-central1")
-            .httpsCallable("redeemGoodie")
-            .invoke(RedemptionRequest(goodieId = goodieId, requestId = requestId))
-            .data<RedemptionResponse>()
-        return response.voucher
-    }
-
-    override suspend fun loadLeaderboards(): PointsLeaderboardSnapshot {
-        val response = Firebase.functions("us-central1")
-            .httpsCallable("getLeaderboards")
-            .invoke()
-            .data<LeaderboardsResponse>()
-        return PointsLeaderboardSnapshot(
-            individuals = response.individuals.map { entry ->
-                LeaderboardEntry(
-                    id = entry.uid,
-                    name = entry.name,
-                    college = entry.college,
-                    points = entry.points,
-                    accuracyPercent = entry.accuracyPercent,
-                    isCurrentUser = entry.isCurrentUser,
-                )
-            },
-            colleges = response.colleges.map { standing ->
-                CollegeStanding(
-                    college = standing.college,
-                    totalPoints = standing.totalPoints,
-                    participantsCount = standing.participantsCount,
-                    isUserCollege = standing.isUserCollege,
-                )
-            },
-        )
-    }
-
-    private fun PredictionRecord.toUserPrediction() = UserPrediction(
-        matchId = matchId,
-        pickedWinner = pickedWinner,
-        bonusAnswers = bonusAnswers,
-        savedAtLabel = savedAtLabel,
-        isGraded = isGraded,
-        pointsAwarded = pointsAwarded,
-        perfectSweepEarned = perfectSweepEarned,
-        gradingBreakdown = gradingBreakdown,
-    )
-
-    private suspend fun awardWelcomeBonus() {
-        Firebase.functions("us-central1")
-            .httpsCallable("awardWelcomeBonus")
-            .invoke()
-            .data<WelcomeBonusResponse>()
-    }
-
-    private fun UserState.withoutServerRewards(userId: String): UserState =
-        if (userId == "demo_athlete") {
-            copy(
-                predictions = emptyMap(),
-                transactions = transactions.filterNot { it.source == PointSource.PREDICTION },
-            )
-        } else {
-            copy(
-                registrations = emptyList(),
-                predictions = emptyMap(),
-                checkIns = emptyMap(),
-                transactions = emptyList(),
-                redeemedVouchers = emptyList(),
-            )
-        }
 }
-
-@Serializable
-private data class PredictionRequest(
-    val matchId: String,
-    val pickedWinner: String,
-    val bonusAnswers: Map<String, String>,
-)
-
-@Serializable
-private data class PredictionRecord(
-    val matchId: String,
-    val pickedWinner: String,
-    val bonusAnswers: Map<String, String>,
-    val savedAtLabel: String,
-    val isGraded: Boolean = false,
-    val pointsAwarded: Int = 0,
-    val perfectSweepEarned: Boolean = false,
-    val gradingBreakdown: List<String> = emptyList(),
-)
-
-@Serializable
-private data class SavePredictionResponse(
-    val prediction: PredictionRecord,
-)
-
-@Serializable
-private data class PredictionListResponse(
-    val predictions: List<PredictionRecord>,
-)
-
-@Serializable
-private data class PointLedgerResponse(
-    val transactions: List<PointLedgerTransaction>,
-)
-
-@Serializable
-private data class PointLedgerTransaction(
-    val id: String,
-    val title: String,
-    val source: String,
-    val pointsDelta: Int,
-    val timestampLabel: String,
-    val detail: String,
-)
-
-@Serializable
-private data class WelcomeBonusResponse(val awarded: Boolean)
-
-@Serializable
-private data class RewardsSnapshotResponse(
-    val goodies: List<com.khetantechnologies.urja.model.GoodieItem>,
-    val transactions: List<PointLedgerTransaction>,
-    val registrations: List<EventRegistration>,
-    val checkIns: List<VenueCheckInRecord>,
-    val redeemedVouchers: List<RedeemedVoucher>,
-)
-
-@Serializable
-private data class RegistrationRequest(
-    val eventId: String,
-    val teamName: String,
-    val captainContact: String,
-    val members: List<String>,
-)
-
-@Serializable
-private data class RegistrationResponse(val registration: EventRegistration)
-
-@Serializable
-private data class CheckInRequest(
-    val matchId: String,
-    val latitude: Double,
-    val longitude: Double,
-    val photoDataUrl: String,
-)
-
-@Serializable
-private data class CheckInResponse(val checkIn: VenueCheckInRecord)
-
-@Serializable
-private data class RedemptionRequest(val goodieId: String, val requestId: String)
-
-@Serializable
-private data class RedemptionResponse(val voucher: RedeemedVoucher)
-
-@Serializable
-private data class LeaderboardsResponse(
-    val individuals: List<IndividualLeaderboardRecord>,
-    val colleges: List<CollegeStandingRecord>,
-)
-
-@Serializable
-private data class IndividualLeaderboardRecord(
-    val uid: String,
-    val name: String,
-    val college: String,
-    val points: Int,
-    val accuracyPercent: Int,
-    val isCurrentUser: Boolean,
-)
-
-@Serializable
-private data class CollegeStandingRecord(
-    val college: String,
-    val totalPoints: Int,
-    val participantsCount: Int,
-    val isUserCollege: Boolean,
-)

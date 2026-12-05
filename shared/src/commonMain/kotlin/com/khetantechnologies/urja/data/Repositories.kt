@@ -1,7 +1,5 @@
 package com.khetantechnologies.urja.data
 
-import com.khetantechnologies.urja.model.CollegeStanding
-import com.khetantechnologies.urja.model.EventRegistration
 import com.khetantechnologies.urja.model.FestMatch
 import com.khetantechnologies.urja.model.FutureChampion
 import com.khetantechnologies.urja.model.GoodieItem
@@ -9,13 +7,10 @@ import com.khetantechnologies.urja.model.HeritageSport
 import com.khetantechnologies.urja.model.LeaderboardEntry
 import com.khetantechnologies.urja.model.LegendProfile
 import com.khetantechnologies.urja.model.PastEdition
-import com.khetantechnologies.urja.model.PointTransaction
-import com.khetantechnologies.urja.model.RedeemedVoucher
 import com.khetantechnologies.urja.model.SportEvent
 import com.khetantechnologies.urja.model.TransformationMilestone
 import com.khetantechnologies.urja.model.UserPrediction
 import com.khetantechnologies.urja.model.UserProfile
-import com.khetantechnologies.urja.model.VenueCheckInRecord
 import com.khetantechnologies.urja.model.VenueInfo
 
 /**
@@ -95,49 +90,6 @@ interface EngagementCatalogRepository {
  * to a backend so it survives reinstalls and syncs across devices.
  */
 interface UserStateRepository {
-    /** Returns null only when neither the current nor any supported legacy state document exists. */
     suspend fun loadUserState(userId: String): UserState?
-
-    /** Propagates persistence failures; implementations must not swallow coroutine cancellation. */
     suspend fun saveUserState(userId: String, state: UserState)
-}
-
-/** Server-authoritative prediction persistence for the signed-in athlete. */
-interface PredictionRepository {
-    suspend fun loadPredictions(): Map<String, UserPrediction>
-
-    suspend fun savePrediction(prediction: UserPrediction): UserPrediction
-}
-
-data class PointsLeaderboardSnapshot(
-    val individuals: List<LeaderboardEntry>,
-    val colleges: List<CollegeStanding>,
-)
-
-/** Server-owned prediction awards and leaderboard totals for a signed-in athlete. */
-interface PointsRepository {
-    suspend fun loadPredictionLedger(): List<PointTransaction>
-    suspend fun loadLeaderboards(): PointsLeaderboardSnapshot
-}
-
-data class CheckInEvidence(
-    val latitude: Double,
-    val longitude: Double,
-    val photoDataUrl: String,
-)
-
-data class RewardsSnapshot(
-    val goodies: List<GoodieItem>,
-    val transactions: List<PointTransaction>,
-    val registrations: List<EventRegistration>,
-    val checkIns: Map<String, VenueCheckInRecord>,
-    val redeemedVouchers: List<RedeemedVoucher>,
-)
-
-/** Server-owned wallet, registration, attendance and redemption operations. */
-interface RewardsRepository {
-    suspend fun loadRewardsSnapshot(): RewardsSnapshot
-    suspend fun registerTeamForEvent(registration: EventRegistration): EventRegistration
-    suspend fun submitVenueCheckIn(matchId: String, evidence: CheckInEvidence): VenueCheckInRecord
-    suspend fun redeemGoodie(goodieId: String, requestId: String): RedeemedVoucher
 }

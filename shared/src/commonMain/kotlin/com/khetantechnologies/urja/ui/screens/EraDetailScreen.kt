@@ -202,7 +202,7 @@ private fun VijayContent(store: UrjaAppStore, accent: com.khetantechnologies.urj
     Spacer(Modifier.height(Space.md))
     SectionHeader("Rewards economy", "Points, goodies, leaderboard", accent)
     Text(
-        "Earn points via verified check-ins, predictions and event registrations. Redeem them for goodies at the pickup desk.",
+        "Earn points via check-ins, predictions and QR checkpoints. Redeem them for goodies at the pickup desk.",
         style = type.bodyText,
         color = Paper.ink,
     )
@@ -216,7 +216,7 @@ private fun VijayContent(store: UrjaAppStore, accent: com.khetantechnologies.urj
         )
         PrimaryButton(
             text = "Check-In",
-            onClick = { onVenueCheckInOpen(store.matches.firstOrNull { it.status == com.khetantechnologies.urja.model.MatchStatus.LIVE }?.id ?: "m_cric_live") },
+            onClick = { onVenueCheckInOpen(store.matches.firstOrNull { it.status == com.khetantechnologies.urja.model.MatchStatus.UPCOMING }?.id ?: "m_cric_live") },
             modifier = Modifier.weight(1f),
             dark = true,
         )
