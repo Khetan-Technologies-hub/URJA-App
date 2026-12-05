@@ -4,12 +4,17 @@ import androidx.compose.ui.unit.dp
 import com.khetantechnologies.urja.data.DefaultPredictionGrader
 import com.khetantechnologies.urja.model.CheckInStatus
 import com.khetantechnologies.urja.model.MatchStatus
+import com.khetantechnologies.urja.model.NotificationCategory
+import com.khetantechnologies.urja.model.NotificationPrefs
 import com.khetantechnologies.urja.model.PointsConfig
 import com.khetantechnologies.urja.model.UrjaEra
 import com.khetantechnologies.urja.model.UrjaRoute
 import com.khetantechnologies.urja.model.UserPrediction
 import com.khetantechnologies.urja.model.formatPoints
+import com.khetantechnologies.urja.model.isEnabled
+import com.khetantechnologies.urja.notifications.enabledSampleNotifications
 import com.khetantechnologies.urja.state.UrjaAppStore
+import com.khetantechnologies.urja.ui.content.FestShowcase
 import com.khetantechnologies.urja.ui.theme.UrjaWindowSizeClass
 import com.khetantechnologies.urja.ui.theme.computeUrjaLayoutInfo
 import kotlinx.coroutines.test.runTest
@@ -23,6 +28,56 @@ class UrjaAppLogicTest {
 
     /** The repository contracts are suspend, so tests await the snapshot like the app does. */
     private suspend fun loadedStore(): UrjaAppStore = UrjaAppStore().also { it.loadInitialData() }
+
+    @Test
+    fun deviceNotificationIdentifiersAreUniqueAndMatchLinksResolve() = runTest {
+        val store = loadedStore()
+        val notifications = FestShowcase.notifications
+
+        assertEquals(notifications.size, notifications.map { it.id }.distinct().size)
+        assertTrue(notifications.all { it.id.isNotBlank() })
+        assertTrue(notifications.mapNotNull { it.matchId }.all { store.getMatchById(it) != null })
+        assertEquals(
+            setOf(
+                NotificationCategory.MATCH_STARTING,
+                NotificationCategory.LIVE_UPDATE,
+                NotificationCategory.RESULT_POSTED,
+                NotificationCategory.POINTS_AWARDED,
+            ),
+            notifications.map { it.category }.toSet(),
+        )
+        notifications.mapNotNull { it.matchId }.forEach { matchId ->
+            val route = UrjaRoute.MatchDetail(matchId)
+            store.navigate(route)
+            assertEquals(route, store.currentRoute)
+            assertTrue(store.popBack())
+        }
+    }
+
+    @Test
+    fun notificationPreferencesControlCategoriesIndependently() {
+        val defaults = NotificationPrefs()
+        val onlyLiveDisabled = defaults.copy(liveStreams = false)
+
+        assertTrue(defaults.isEnabled(NotificationCategory.MATCH_STARTING))
+        assertTrue(defaults.isEnabled(NotificationCategory.LIVE_UPDATE))
+        assertTrue(defaults.isEnabled(NotificationCategory.RESULT_POSTED))
+        assertTrue(defaults.isEnabled(NotificationCategory.POINTS_AWARDED))
+        assertTrue(onlyLiveDisabled.isEnabled(NotificationCategory.MATCH_STARTING))
+        assertFalse(onlyLiveDisabled.isEnabled(NotificationCategory.LIVE_UPDATE))
+        assertTrue(onlyLiveDisabled.isEnabled(NotificationCategory.RESULT_POSTED))
+        assertTrue(onlyLiveDisabled.isEnabled(NotificationCategory.POINTS_AWARDED))
+        val onlyLiveEnabled = NotificationPrefs(
+            matchStarting = false,
+            resultsPosted = false,
+            liveStreams = true,
+            pointsAwarded = false,
+        )
+        assertEquals(
+            setOf(NotificationCategory.LIVE_UPDATE),
+            enabledSampleNotifications(onlyLiveEnabled).map { it.category }.toSet(),
+        )
+    }
 
     @Test
     fun fourErasFollowEvolutionOrderAndBacklogContentCounts() = runTest {

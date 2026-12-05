@@ -27,6 +27,8 @@ import com.khetantechnologies.urja.model.LegendProfile
 import com.khetantechnologies.urja.model.PastEdition
 import com.khetantechnologies.urja.model.MatchStatus
 import com.khetantechnologies.urja.model.NotificationPrefs
+import com.khetantechnologies.urja.notifications.loadNotificationPrefs
+import com.khetantechnologies.urja.notifications.persistNotificationPrefs
 import com.khetantechnologies.urja.model.PointSource
 import com.khetantechnologies.urja.model.PointTransaction
 import com.khetantechnologies.urja.model.PointsConfig
@@ -95,7 +97,7 @@ class UrjaAppStore(
         private set
     var reducedMotionEnabled by mutableStateOf(false)
         private set
-    var notificationPrefs by mutableStateOf(NotificationPrefs())
+    var notificationPrefs by mutableStateOf(loadNotificationPrefs())
         private set
 
     // Session (E1.6)
@@ -760,6 +762,7 @@ class UrjaAppStore(
 
     fun updateNotificationPrefs(prefs: NotificationPrefs) {
         notificationPrefs = prefs
+        persistNotificationPrefs(prefs)
     }
 
     // --- Live Simulation & Match State Progression (E0.6, E3.4) ---

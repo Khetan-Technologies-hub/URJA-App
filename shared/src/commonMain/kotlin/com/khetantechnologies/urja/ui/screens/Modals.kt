@@ -32,18 +32,31 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.khetantechnologies.urja.model.FestModal
+import com.khetantechnologies.urja.notifications.NotificationPermissionStatus
+import com.khetantechnologies.urja.notifications.getNotificationPermissionStatus
+import com.khetantechnologies.urja.notifications.openNotificationSettings
+import com.khetantechnologies.urja.notifications.scheduleSampleInboxNotifications
 import com.khetantechnologies.urja.state.UrjaAppStore
 import com.khetantechnologies.urja.ui.components.EraBadge
 import com.khetantechnologies.urja.ui.components.Hairline
@@ -61,6 +74,7 @@ import com.khetantechnologies.urja.ui.theme.Motion
 import com.khetantechnologies.urja.ui.theme.Paper
 import com.khetantechnologies.urja.ui.theme.Radius
 import com.khetantechnologies.urja.ui.theme.Space
+import kotlinx.coroutines.launch
 
 /**
  * The three sheets the design file draws as full-height frames: offline check-in verification,
@@ -121,7 +135,7 @@ fun AnimatedVisibilityScope.FestModalSheet(modal: FestModal, store: UrjaAppStore
             ) {
                 when (modal) {
                     FestModal.OFFLINE_VERIFICATION -> CheckInSheet(store, onClose)
-                    FestModal.NOTIFICATIONS -> NotificationsSheet(onClose)
+                    FestModal.NOTIFICATIONS -> NotificationsSheet(store, onClose)
                     FestModal.TICKET_STUB -> TicketSheet(onClose)
                 }
             }
@@ -281,15 +295,89 @@ private fun CheckInSheet(store: UrjaAppStore, onClose: () -> Unit) {
 }
 
 @Composable
-private fun NotificationsSheet(onClose: () -> Unit) {
+private fun NotificationsSheet(store: UrjaAppStore, onClose: () -> Unit) {
     val type = LocalPaperType.current
+    var permissionStatus by remember { mutableStateOf(NotificationPermissionStatus.UNDETERMINED) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) {
+        permissionStatus = getNotificationPermissionStatus()
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        scope.launch {
+            permissionStatus = getNotificationPermissionStatus()
+            if (permissionStatus == NotificationPermissionStatus.GRANTED) {
+                scheduleSampleInboxNotifications(store.notificationPrefs)
+            }
+        }
+    }
+
     SheetHeading(
         eyebrow = "INBOX",
         title = "Notifications",
-        subtitle = "3 unread • predictions, stamps and gate alerts.",
+        subtitle = "SAMPLE ALERTS • Control device notifications below.",
         onClose = onClose,
     )
     Spacer(Modifier.height(Space.md))
+
+    if (permissionStatus == NotificationPermissionStatus.DENIED) {
+        PaperCard(padding = Space.sm) {
+            Text("DEVICE NOTIFICATIONS ARE OFF", style = type.eyebrow, color = Paper.goldInk)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Allow notifications in your device settings to receive match alerts. Your in-app inbox still works.",
+                style = type.meta,
+                color = Paper.ink,
+            )
+            Spacer(Modifier.height(Space.sm))
+            SecondaryButton(
+                text = "Open notification settings",
+                onClick = ::openNotificationSettings,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        Spacer(Modifier.height(Space.md))
+    }
+
+    Text("DEVICE ALERT CATEGORIES", style = type.eyebrow, color = Paper.goldInk)
+    Spacer(Modifier.height(Space.xs))
+    NotificationPreferenceRow(
+        title = "Match starting",
+        description = "Kickoff and start-time reminders",
+        checked = store.notificationPrefs.matchStarting,
+        onCheckedChange = { enabled ->
+            store.updateNotificationPrefs(store.notificationPrefs.copy(matchStarting = enabled))
+        },
+    )
+    Hairline()
+    NotificationPreferenceRow(
+        title = "Live updates",
+        description = "In-progress score and status changes",
+        checked = store.notificationPrefs.liveStreams,
+        onCheckedChange = { enabled ->
+            store.updateNotificationPrefs(store.notificationPrefs.copy(liveStreams = enabled))
+        },
+    )
+    Hairline()
+    NotificationPreferenceRow(
+        title = "Results posted",
+        description = "Final scores and prediction results",
+        checked = store.notificationPrefs.resultsPosted,
+        onCheckedChange = { enabled ->
+            store.updateNotificationPrefs(store.notificationPrefs.copy(resultsPosted = enabled))
+        },
+    )
+    Hairline()
+    NotificationPreferenceRow(
+        title = "Points awarded",
+        description = "Points and achievement updates",
+        checked = store.notificationPrefs.pointsAwarded,
+        onCheckedChange = { enabled ->
+            store.updateNotificationPrefs(store.notificationPrefs.copy(pointsAwarded = enabled))
+        },
+    )
+    Spacer(Modifier.height(Space.md))
+    Text("SAMPLE IN-APP ALERTS", style = type.eyebrow, color = Paper.goldInk)
+    Spacer(Modifier.height(Space.xs))
 
     FestShowcase.notifications.forEachIndexed { index, item ->
         if (index > 0) Hairline()
@@ -329,6 +417,40 @@ private fun NotificationsSheet(onClose: () -> Unit) {
         onClick = onClose,
         modifier = Modifier.fillMaxWidth(),
     )
+}
+
+@Composable
+private fun NotificationPreferenceRow(
+    title: String,
+    description: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    val type = LocalPaperType.current
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(end = Space.sm)) {
+            Text(title, style = type.label, color = Paper.ink)
+            Text(description, style = type.meta, color = Paper.mutedInk)
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = Modifier.semantics {
+                contentDescription = "$title. $description"
+                stateDescription = if (checked) "On" else "Off"
+            },
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Paper.page,
+                checkedTrackColor = Paper.goldInk,
+                uncheckedThumbColor = Paper.mutedInk,
+                uncheckedTrackColor = Paper.card,
+                uncheckedBorderColor = Paper.ruleStrong,
+            ),
+        )
+    }
 }
 
 @Composable

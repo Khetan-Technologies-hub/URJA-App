@@ -54,6 +54,13 @@ Run the core logic, prediction grading, geofence check-in, points ledger, and te
 ./gradlew :shared:testAndroidHostTest
 ```
 
+### Device Notifications
+- On app launch, URJA requests the operating system's notification permission. If permission is denied, the Notifications sheet explains how to enable it and links to the app's notification settings.
+- The Notifications sheet has independent controls for match starts, live updates, final results, and points awarded. Preferences persist in Android SharedPreferences and iOS UserDefaults.
+- When permission and a category are enabled, matching sample inbox alerts are mirrored to native device notifications once per alert. Device titles and the inbox section identify them as `SAMPLE`; match-related alerts open the corresponding match detail.
+- These are local demo alerts from static sample data; organiser messages are not delivered remotely yet. No Firebase Console changes are needed for local mirroring.
+- For remote organiser push, configure Firebase Cloud Messaging, upload the iOS APNs authentication key in Firebase Project Settings, add the platform Messaging SDKs, and implement a trusted backend sender with device-token registration/targeting. Do not send from the client or expose server credentials in the app.
+
 ---
 
 ## Demo Account & Interactive Pitch Walkthrough

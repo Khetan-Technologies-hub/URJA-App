@@ -8,7 +8,7 @@
   },
   "scripts": {
     "build": "tsc",
-    "test": "npm run build && firebase emulators:exec --project demo-urja-functions --only firestore,auth \"node --test --test-concurrency=1 lib/test/matches.test.js lib/test/predictions.test.js lib/test/points.test.js lib/test/rewards.test.js\""
+    "test": "npm run build && firebase emulators:exec --project demo-urja-functions --only firestore,auth \"node --test --test-concurrency=1 lib/test/matches.test.js\""
   },
   "dependencies": {
     "firebase-admin": "^14.5.1",

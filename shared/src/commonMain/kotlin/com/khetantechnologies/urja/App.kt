@@ -34,6 +34,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,7 +45,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.khetantechnologies.urja.model.FestModal
 import com.khetantechnologies.urja.model.FestTab
+import com.khetantechnologies.urja.model.UrjaRoute
 import com.khetantechnologies.urja.data.FirebaseUrjaRepository
+import com.khetantechnologies.urja.notifications.NotificationPermissionStatus
+import com.khetantechnologies.urja.notifications.getNotificationPermissionStatus
+import com.khetantechnologies.urja.notifications.getPendingNotificationRoute
+import com.khetantechnologies.urja.notifications.requestNotificationPermission
+import com.khetantechnologies.urja.notifications.scheduleSampleInboxNotifications
 import com.khetantechnologies.urja.state.UrjaAppStore
 import com.khetantechnologies.urja.ui.components.Hairline
 import com.khetantechnologies.urja.ui.components.PageMargin
@@ -111,6 +119,23 @@ fun App() {
     var legendDetail by remember { mutableStateOf<String?>(null) }
     var venueDetail by remember { mutableStateOf<String?>(null) }
     var profileEdit by remember { mutableStateOf(false) }
+    var pendingNotificationRoute by remember { mutableStateOf<UrjaRoute.MatchDetail?>(null) }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        getPendingNotificationRoute()?.let { route ->
+            matchDetail = route.matchId
+            if (ready && store.isSignedIn) {
+                store.navigate(route)
+            } else {
+                pendingNotificationRoute = route
+            }
+        }
+    }
+
+    fun closeMatchDetail() {
+        if (store.currentRoute is UrjaRoute.MatchDetail) store.popBack()
+        matchDetail = null
+    }
 
     val screenKey = when {
         !ready -> "boot"
@@ -126,6 +151,25 @@ fun App() {
     }
 
     LaunchedEffect(store) {
+        val permissionStatus = if (getNotificationPermissionStatus() == NotificationPermissionStatus.GRANTED) {
+            NotificationPermissionStatus.GRANTED
+        } else {
+            requestNotificationPermission()
+        }
+        if (permissionStatus == NotificationPermissionStatus.GRANTED) {
+            scheduleSampleInboxNotifications(store.notificationPrefs)
+        }
+        val notificationRoute = pendingNotificationRoute ?: getPendingNotificationRoute()
+        pendingNotificationRoute = null
+        notificationRoute?.let { route ->
+            matchDetail = route.matchId
+            if (store.isSignedIn) {
+                store.navigate(route)
+            } else {
+                pendingNotificationRoute = route
+            }
+        }
+
         store.loadInitialData()
         // Resume an existing Firebase session; without one the sign-in gate below is shown.
         if (!store.isSignedIn) {
@@ -134,8 +178,16 @@ fun App() {
         ready = true
     }
 
+    LaunchedEffect(ready, store.isSignedIn, pendingNotificationRoute) {
+        val route = pendingNotificationRoute
+        if (ready && store.isSignedIn && route != null) {
+            store.navigate(route)
+            pendingNotificationRoute = null
+        }
+    }
+
     SystemBackHandler(enabled = modal != null || tab != FestTab.HOME || sportDetail != null || legendDetail != null || venueDetail != null || profileEdit || mountedMatchDetail != null || mountedEra != null || mountedLiveStream != null || mountedPredictMatch != null || mountedVenueCheckIn != null) {
-        if (modal != null) modal = null else if (profileEdit) profileEdit = false else if (sportDetail != null) sportDetail = null else if (legendDetail != null) legendDetail = null else if (venueDetail != null) venueDetail = null else if (matchDetail != null) matchDetail = null else if (liveStream != null) liveStream = null else if (predictMatch != null) predictMatch = null else if (venueCheckIn != null) venueCheckIn = null else if (eraDetail != null) eraDetail = null else tab = FestTab.HOME
+        if (modal != null) modal = null else if (profileEdit) profileEdit = false else if (sportDetail != null) sportDetail = null else if (legendDetail != null) legendDetail = null else if (venueDetail != null) venueDetail = null else if (matchDetail != null) closeMatchDetail() else if (liveStream != null) liveStream = null else if (predictMatch != null) predictMatch = null else if (venueCheckIn != null) venueCheckIn = null else if (eraDetail != null) eraDetail = null else tab = FestTab.HOME
     }
 
     UrjaTheme(era = store.activeEra) {
@@ -173,8 +225,8 @@ fun App() {
                             if (id != null) MatchDetailScreen(
                                 matchId = id,
                                 store = store,
-                                onBack = { matchDetail = null },
-                                onPredict = { matchDetail = null },
+                                onBack = { closeMatchDetail() },
+                                onPredict = { closeMatchDetail() },
                             )
                         }
                         "live" -> {
