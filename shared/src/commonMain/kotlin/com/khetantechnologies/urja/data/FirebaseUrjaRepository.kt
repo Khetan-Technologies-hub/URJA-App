@@ -2,22 +2,29 @@ package com.khetantechnologies.urja.data
 
 import com.khetantechnologies.urja.auth.GoogleSignInResult
 import com.khetantechnologies.urja.auth.launchGoogleSignIn
+import com.khetantechnologies.urja.model.BonusQuestionKind
 import com.khetantechnologies.urja.model.CollegeStanding
+import com.khetantechnologies.urja.model.FestMatch
 import com.khetantechnologies.urja.model.LeaderboardEntry
+import com.khetantechnologies.urja.model.MatchStatus
 import com.khetantechnologies.urja.model.PointSource
 import com.khetantechnologies.urja.model.PointTransaction
 import com.khetantechnologies.urja.model.EventRegistration
 import com.khetantechnologies.urja.model.GoodieItem
+import com.khetantechnologies.urja.model.PredictionBonusQuestion
 import com.khetantechnologies.urja.model.RedeemedVoucher
 import com.khetantechnologies.urja.model.UserPrediction
 import com.khetantechnologies.urja.model.UserProfile
 import com.khetantechnologies.urja.model.VenueCheckInRecord
+import dev.gitlive.firebase.firestore.Timestamp
+import dev.gitlive.firebase.firestore.firestore
 import dev.gitlive.firebase.Firebase
 import dev.gitlive.firebase.auth.GoogleAuthProvider
 import dev.gitlive.firebase.auth.auth
-import dev.gitlive.firebase.firestore.firestore
 import dev.gitlive.firebase.functions.functions
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
@@ -148,6 +155,44 @@ class FirebaseUrjaRepository :
         value?.takeUnless { it.isBlank() || it.startsWith("URJ27-") }.orEmpty()
 
     override suspend fun demoUser(): UserProfile = super.demoUser()
+
+    override val supportsLiveMatchFeed: Boolean = true
+
+    override suspend fun getInitialMatches(): List<FestMatch> {
+        if (Firebase.auth.currentUser == null) return super.getInitialMatches()
+        val response = Firebase.functions("us-central1")
+            .httpsCallable("getMatches")
+            .invoke()
+            .data<MatchesResponse>()
+        return response.matches.map(FirebaseMatchRecord::toFestMatch)
+    }
+
+    override fun observeLiveMatchFeed(): Flow<List<LiveMatchFeedUpdate>> =
+        Firebase.firestore.collection("liveMatchFeed").snapshots.map { snapshot ->
+            snapshot.documents.map { document ->
+                val matchId = document.get("matchId") as? String
+                    ?: throw IllegalStateException("The live feed returned a match without an ID.")
+                if (matchId != document.id) {
+                    throw IllegalStateException("The live feed match ID does not match its document.")
+                }
+                val status = when (val value = document.get("status") as? String) {
+                    "LIVE" -> MatchStatus.LIVE
+                    "COMPLETED" -> MatchStatus.COMPLETED
+                    else -> throw IllegalStateException(
+                        "The live feed returned an invalid match status: $value.",
+                    )
+                }
+                val scoreA = document.get("scoreA") as? String
+                    ?: throw IllegalStateException("The live feed returned an invalid team A score.")
+                val scoreB = document.get("scoreB") as? String
+                    ?: throw IllegalStateException("The live feed returned an invalid team B score.")
+                val updatedAt = document.get<Timestamp?>("updatedAt")
+                    ?: throw IllegalStateException("The live feed returned an invalid update time.")
+                val updatedAtMillis =
+                    updatedAt.seconds * 1_000L + updatedAt.nanoseconds / 1_000_000L
+                LiveMatchFeedUpdate(matchId, status, scoreA, scoreB, updatedAtMillis)
+            }
+        }
 
     override suspend fun getGoodies(): List<GoodieItem> =
         if (Firebase.auth.currentUser == null) super.getGoodies() else loadRewardsSnapshot().goodies
@@ -426,6 +471,97 @@ private data class PredictionRequest(
     val pickedWinner: String,
     val bonusAnswers: Map<String, String>,
 )
+
+@Serializable
+private data class MatchesResponse(val matches: List<FirebaseMatchRecord>)
+
+@Serializable
+private data class FirebaseMatchRecord(
+    val id: String,
+    val sport: String,
+    val stage: String,
+    val dayNumber: Int,
+    val dayLabel: String,
+    val startTimeLabel: String,
+    val countdownLabel: String,
+    val clockOrDetail: String,
+    val venueId: String,
+    val venueName: String,
+    val teamA: String,
+    val teamAShort: String,
+    val teamB: String,
+    val teamBShort: String,
+    val scoreA: String,
+    val scoreB: String,
+    val status: String,
+    val isStreamed: Boolean,
+    val streamChannel: String,
+    val streamViewers: Int,
+    val bonusQuestions: List<FirebaseBonusQuestionRecord>,
+    val lockedAtLabel: String? = null,
+    val officialWinner: String? = null,
+    val officialBonusAnswers: Map<String, String> = emptyMap(),
+)
+
+@Serializable
+private data class FirebaseBonusQuestionRecord(
+    val id: String,
+    val kind: String,
+    val prompt: String,
+    val pointsReward: Int,
+    val options: List<String>,
+    val officialAnswer: String? = null,
+)
+
+private fun FirebaseMatchRecord.toFestMatch(): FestMatch {
+    val matchStatus = when (status) {
+        "UPCOMING" -> MatchStatus.UPCOMING
+        "LIVE" -> MatchStatus.LIVE
+        "COMPLETED" -> MatchStatus.COMPLETED
+        else -> throw IllegalStateException("The matches service returned an invalid status: $status.")
+    }
+    return FestMatch(
+        id = id,
+        sport = sport,
+        stage = stage,
+        dayNumber = dayNumber,
+        dayLabel = dayLabel,
+        startTimeLabel = startTimeLabel,
+        countdownLabel = countdownLabel,
+        clockOrDetail = clockOrDetail,
+        venueId = venueId,
+        venueName = venueName,
+        teamA = teamA,
+        teamAShort = teamAShort,
+        teamB = teamB,
+        teamBShort = teamBShort,
+        scoreA = scoreA,
+        scoreB = scoreB,
+        status = matchStatus,
+        isStreamed = isStreamed,
+        streamChannel = streamChannel,
+        streamViewers = streamViewers,
+        lockedAtLabel = lockedAtLabel,
+        officialWinner = officialWinner.takeIf { matchStatus == MatchStatus.COMPLETED },
+        bonusQuestions = bonusQuestions.map { question ->
+            val kind = when (question.kind) {
+                "WINNING_MARGIN" -> BonusQuestionKind.WINNING_MARGIN
+                "TOP_PERFORMER" -> BonusQuestionKind.TOP_PERFORMER
+                else -> throw IllegalStateException(
+                    "The matches service returned an invalid bonus question kind: ${question.kind}.",
+                )
+            }
+            PredictionBonusQuestion(
+                id = question.id,
+                kind = kind,
+                prompt = question.prompt,
+                pointsReward = question.pointsReward,
+                options = question.options,
+                officialAnswer = question.officialAnswer.takeIf { matchStatus == MatchStatus.COMPLETED },
+            )
+        },
+    )
+}
 
 @Serializable
 private data class PredictionRecord(

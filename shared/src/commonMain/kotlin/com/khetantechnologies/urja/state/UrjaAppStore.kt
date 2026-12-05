@@ -14,6 +14,7 @@ import com.khetantechnologies.urja.data.DefaultPredictionGrader
 import com.khetantechnologies.urja.data.DemoUrjaRepository
 import com.khetantechnologies.urja.data.FirebaseUrjaRepository
 import com.khetantechnologies.urja.data.EngagementCatalogRepository
+import com.khetantechnologies.urja.data.LiveMatchFeedUpdate
 import com.khetantechnologies.urja.data.MatchRepository
 import com.khetantechnologies.urja.data.ProfileRepository
 import com.khetantechnologies.urja.data.PredictionGrader
@@ -51,6 +52,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlin.random.Random
 
@@ -70,6 +72,13 @@ enum class UserStatePersistenceStatus {
     SAVING,
     SAVED,
     FAILED,
+}
+
+enum class LiveFeedConnectionState {
+    IDLE,
+    CONNECTING,
+    CONNECTED,
+    STALE,
 }
 
 /**
@@ -190,10 +199,19 @@ class UrjaAppStore(
     // Live fest data (populated by loadInitialData, which is suspend)
     var matches by mutableStateOf<List<FestMatch>>(emptyList())
         private set
+    var isMatchDataLoading by mutableStateOf(true)
+        private set
+    var matchDataLoadFailed by mutableStateOf(false)
+        private set
+    var liveFeedConnectionState by mutableStateOf(LiveFeedConnectionState.IDLE)
+        private set
+    var lastLiveFeedUpdateAtMillis by mutableStateOf<Long?>(null)
+        private set
     var liveTickCount by mutableIntStateOf(0)
         private set
     var lastLiveSyncLabel by mutableStateOf("Live • synced just now")
         private set
+    private val completedFeedMatchIds = mutableSetOf<String>()
 
     // Registrations (E2.5)
     var registrations by mutableStateOf<List<EventRegistration>>(
@@ -476,10 +494,87 @@ class UrjaAppStore(
         futureChampions = catalogRepo.getVijayFutureChampions()
         events = catalogRepo.getEvents()
         venues = catalogRepo.getVenues()
-        matches = matchRepo.getInitialMatches()
+        refreshMatches()
         goodies = engagementRepo.getGoodies()
         seedLeaderboard = engagementRepo.getSeedLeaderboard()
         isDataLoaded = true
+    }
+
+    suspend fun refreshMatches() {
+        loadMatches(preserveLastKnownOnFailure = false)
+    }
+
+    private suspend fun refreshMatchesPreservingLastKnown() {
+        loadMatches(preserveLastKnownOnFailure = true)
+    }
+
+    private suspend fun loadMatches(preserveLastKnownOnFailure: Boolean) {
+        isMatchDataLoading = true
+        matchDataLoadFailed = false
+        if (isAuthenticatedFirebaseSession && !preserveLastKnownOnFailure) {
+            matches = emptyList()
+        }
+        try {
+            matches = matchRepo.getInitialMatches()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            matchDataLoadFailed = true
+            if (isAuthenticatedFirebaseSession && !preserveLastKnownOnFailure) {
+                matches = emptyList()
+            }
+        } finally {
+            isMatchDataLoading = false
+        }
+    }
+
+    suspend fun collectLiveMatchFeed() {
+        if (!matchRepo.supportsLiveMatchFeed) return
+        if (authRepo is FirebaseUrjaRepository && currentUser?.id == "demo_athlete") return
+
+        liveFeedConnectionState = LiveFeedConnectionState.CONNECTING
+        try {
+            matchRepo.observeLiveMatchFeed().collect { updates ->
+                liveFeedConnectionState = LiveFeedConnectionState.CONNECTED
+                lastLiveFeedUpdateAtMillis = updates
+                    .maxOfOrNull(LiveMatchFeedUpdate::updatedAtMillis)
+                    ?: lastLiveFeedUpdateAtMillis
+
+                val byMatchId = updates.associateBy(LiveMatchFeedUpdate::matchId)
+                val completed = updates
+                    .asSequence()
+                    .filter { it.status == MatchStatus.COMPLETED }
+                    .map(LiveMatchFeedUpdate::matchId)
+                    .filterNot(completedFeedMatchIds::contains)
+                    .toSet()
+
+                matches = matches.map { match ->
+                    val update = byMatchId[match.id] ?: return@map match
+                    if (match.status == MatchStatus.COMPLETED) return@map match
+                    match.copy(
+                        scoreA = update.scoreA,
+                        scoreB = update.scoreB,
+                        status = update.status,
+                    )
+                }
+
+                if (completed.isNotEmpty()) {
+                    refreshMatchesPreservingLastKnown()
+                    if (matchDataLoadFailed) {
+                        liveFeedConnectionState = LiveFeedConnectionState.STALE
+                    } else {
+                        completedFeedMatchIds += completed
+                    }
+                }
+            }
+            if (liveFeedConnectionState != LiveFeedConnectionState.IDLE) {
+                liveFeedConnectionState = LiveFeedConnectionState.STALE
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            liveFeedConnectionState = LiveFeedConnectionState.STALE
+        }
     }
 
     // Synchronous lookups over the loaded snapshot, for route-driven screens.
@@ -504,6 +599,11 @@ class UrjaAppStore(
 
     val isDemoSession: Boolean
         get() = authRepo !is FirebaseUrjaRepository || currentUser?.id == "demo_athlete"
+
+    val isAuthenticatedFirebaseSession: Boolean
+        get() = authRepo is FirebaseUrjaRepository &&
+            currentUser != null &&
+            currentUser?.id != "demo_athlete"
 
     val totalEarnedPoints: Int
         get() = transactions.filter { it.pointsDelta > 0 }.sumOf { it.pointsDelta }
@@ -757,6 +857,12 @@ class UrjaAppStore(
         hasFinishedIntro = true
         currentUser = profile
         val firebaseDemoSession = authRepo is FirebaseUrjaRepository && profile.id == "demo_athlete"
+        if (authRepo is FirebaseUrjaRepository) {
+            completedFeedMatchIds.clear()
+            liveFeedConnectionState = LiveFeedConnectionState.IDLE
+            lastLiveFeedUpdateAtMillis = null
+            storeScope.launch { refreshMatches() }
+        }
         if (authRepo is FirebaseUrjaRepository && !firebaseDemoSession) clearUserState()
         backStack = listOf(UrjaRoute.Hub)
         feedbackMessage = toast
@@ -894,6 +1000,9 @@ class UrjaAppStore(
             clearUserState()
         }
         currentUser = null
+        completedFeedMatchIds.clear()
+        liveFeedConnectionState = LiveFeedConnectionState.IDLE
+        lastLiveFeedUpdateAtMillis = null
         userStatePersistenceStatus = UserStatePersistenceStatus.IDLE
         userStatePersistenceError = null
         predictionPersistenceStatus = PredictionPersistenceStatus.IDLE
@@ -974,6 +1083,7 @@ class UrjaAppStore(
     // --- Live Simulation & Match State Progression (E0.6, E3.4) ---
 
     fun tickLiveMatches() {
+        if (authRepo is FirebaseUrjaRepository && currentUser?.id != "demo_athlete") return
         liveTickCount++
         matches = matches.map { matchRepo.simulateLiveScoreTick(it, liveTickCount) }
         lastLiveSyncLabel = "Live • updated ${liveTickCount * 5}s ago"

@@ -2,6 +2,10 @@ package com.khetantechnologies.urja
 
 import androidx.compose.ui.unit.dp
 import com.khetantechnologies.urja.data.DefaultPredictionGrader
+import com.khetantechnologies.urja.data.DemoUrjaRepository
+import com.khetantechnologies.urja.data.LiveMatchFeedUpdate
+import com.khetantechnologies.urja.data.MatchRepository
+import com.khetantechnologies.urja.model.FestMatch
 import com.khetantechnologies.urja.model.CheckInStatus
 import com.khetantechnologies.urja.model.MatchStatus
 import com.khetantechnologies.urja.model.PointsConfig
@@ -10,8 +14,16 @@ import com.khetantechnologies.urja.model.UrjaRoute
 import com.khetantechnologies.urja.model.UserPrediction
 import com.khetantechnologies.urja.model.formatPoints
 import com.khetantechnologies.urja.state.UrjaAppStore
+import com.khetantechnologies.urja.state.LiveFeedConnectionState
 import com.khetantechnologies.urja.ui.theme.UrjaWindowSizeClass
 import com.khetantechnologies.urja.ui.theme.computeUrjaLayoutInfo
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -23,6 +35,33 @@ class UrjaAppLogicTest {
 
     /** The repository contracts are suspend, so tests await the snapshot like the app does. */
     private suspend fun loadedStore(): UrjaAppStore = UrjaAppStore().also { it.loadInitialData() }
+
+    private class FakeLiveMatchRepository : MatchRepository {
+        private val demo = DemoUrjaRepository()
+        val updates = MutableSharedFlow<List<LiveMatchFeedUpdate>>(extraBufferCapacity = 1)
+        var matches: List<FestMatch> = emptyList()
+        var loadCount = 0
+        var collectionCancelled = false
+        var feed: Flow<List<LiveMatchFeedUpdate>> = updates
+
+        override val supportsLiveMatchFeed: Boolean = true
+
+        override suspend fun getInitialMatches(): List<FestMatch> {
+            loadCount++
+            return matches.ifEmpty { demo.getInitialMatches() }
+        }
+
+        override fun observeLiveMatchFeed(): Flow<List<LiveMatchFeedUpdate>> = flow {
+            try {
+                emitAll(feed)
+            } finally {
+                collectionCancelled = true
+            }
+        }
+
+        override fun simulateLiveScoreTick(match: FestMatch, tickCount: Int): FestMatch =
+            demo.simulateLiveScoreTick(match, tickCount)
+    }
 
     @Test
     fun fourErasFollowEvolutionOrderAndBacklogContentCounts() = runTest {
@@ -322,5 +361,123 @@ class UrjaAppLogicTest {
         assertTrue(landscapePhone.useNavigationRail)
         // Hero banner height clamps in short landscape windows so content remains visible
         assertTrue(landscapePhone.heroBannerHeight <= 170.dp)
+    }
+
+    @Test
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun liveFeedAppliesScoresAndCancelsWithItsCollector() = runTest {
+        val repository = FakeLiveMatchRepository()
+        repository.matches = DemoUrjaRepository().getInitialMatches()
+        val store = UrjaAppStore(matchRepo = repository, storeScope = backgroundScope)
+        store.loadInitialData()
+
+        val collection = backgroundScope.launch { store.collectLiveMatchFeed() }
+        runCurrent()
+        repository.updates.emit(
+            listOf(
+                LiveMatchFeedUpdate(
+                    matchId = "m_cric_live",
+                    status = MatchStatus.LIVE,
+                    scoreA = "164/4",
+                    scoreB = "150/6",
+                    updatedAtMillis = 10_000L,
+                ),
+            ),
+        )
+        runCurrent()
+
+        val match = store.getMatchById("m_cric_live")!!
+        assertEquals("150/6", match.scoreB)
+        assertEquals(LiveFeedConnectionState.CONNECTED, store.liveFeedConnectionState)
+        assertEquals(10_000L, store.lastLiveFeedUpdateAtMillis)
+
+        collection.cancel()
+        runCurrent()
+        assertTrue(repository.collectionCancelled)
+    }
+
+    @Test
+    fun feedFailureKeepsLastScoreAndExposesStaleState() = runTest {
+        val repository = FakeLiveMatchRepository()
+        repository.matches = DemoUrjaRepository().getInitialMatches()
+        repository.feed = flow {
+            emit(
+                listOf(
+                    LiveMatchFeedUpdate(
+                        matchId = "m_cric_live",
+                        status = MatchStatus.LIVE,
+                        scoreA = "164/4",
+                        scoreB = "150/6",
+                        updatedAtMillis = 20_000L,
+                    ),
+                ),
+            )
+            throw IllegalStateException("emulator disconnected")
+        }
+        val store = UrjaAppStore(matchRepo = repository, storeScope = backgroundScope)
+        store.loadInitialData()
+
+        store.collectLiveMatchFeed()
+
+        assertEquals("150/6", store.getMatchById("m_cric_live")?.scoreB)
+        assertEquals(LiveFeedConnectionState.STALE, store.liveFeedConnectionState)
+        assertEquals(20_000L, store.lastLiveFeedUpdateAtMillis)
+    }
+
+    @Test
+    fun completedFeedRefreshesAuthoritativeResultThroughMatchRepository() = runTest {
+        val repository = FakeLiveMatchRepository()
+        val initialMatches = DemoUrjaRepository().getInitialMatches()
+        val liveMatch = initialMatches.first { it.id == "m_cric_live" }
+        repository.matches = initialMatches
+        val store = UrjaAppStore(matchRepo = repository, storeScope = backgroundScope)
+        store.loadInitialData()
+        repository.matches = initialMatches.map {
+            if (it.id == liveMatch.id) {
+                it.copy(
+                    status = MatchStatus.COMPLETED,
+                    scoreA = "164/4",
+                    scoreB = "150/10",
+                    officialWinner = it.teamA,
+                    bonusQuestions = it.bonusQuestions.map { question ->
+                        question.copy(officialAnswer = question.options.first())
+                    },
+                )
+            } else {
+                it
+            }
+        }
+        repository.feed = flow {
+            emit(
+                listOf(
+                    LiveMatchFeedUpdate(
+                        matchId = liveMatch.id,
+                        status = MatchStatus.COMPLETED,
+                        scoreA = "164/4",
+                        scoreB = "150/10",
+                        updatedAtMillis = 30_000L,
+                    ),
+                ),
+            )
+        }
+
+        store.collectLiveMatchFeed()
+
+        val completed = store.getMatchById(liveMatch.id)!!
+        assertEquals(2, repository.loadCount)
+        assertEquals(MatchStatus.COMPLETED, completed.status)
+        assertEquals(liveMatch.teamA, completed.officialWinner)
+        assertTrue(completed.bonusQuestions.all { it.officialAnswer != null })
+    }
+
+    @Test
+    fun demoLiveScoresStillUseTheLocalSimulation() = runTest {
+        val store = loadedStore()
+        val before = store.getMatchById("m_cric_live")!!.scoreB
+
+        store.tickLiveMatches()
+
+        assertEquals("142/6", store.getMatchById("m_cric_live")!!.scoreB)
+        assertTrue(before != store.getMatchById("m_cric_live")!!.scoreB)
     }
 }

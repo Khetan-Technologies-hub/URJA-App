@@ -22,6 +22,12 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,6 +35,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.khetantechnologies.urja.model.FestMatch
 import com.khetantechnologies.urja.state.UrjaAppStore
+import com.khetantechnologies.urja.ui.components.AnimatedScoreText
+import com.khetantechnologies.urja.ui.components.LiveFeedStatusNotice
 import com.khetantechnologies.urja.ui.components.LivePill
 import com.khetantechnologies.urja.ui.components.PageMargin
 import com.khetantechnologies.urja.ui.components.SectionGap
@@ -37,6 +45,7 @@ import com.khetantechnologies.urja.ui.theme.LocalPaperType
 import com.khetantechnologies.urja.ui.theme.Paper
 import com.khetantechnologies.urja.ui.theme.Radius
 import com.khetantechnologies.urja.ui.theme.Space
+import kotlinx.coroutines.launch
 
 @Composable
 fun LiveStreamScreen(
@@ -44,6 +53,11 @@ fun LiveStreamScreen(
     store: UrjaAppStore,
     onBack: () -> Unit,
 ) {
+    var feedRetryCount by remember { mutableIntStateOf(0) }
+    LaunchedEffect(store, feedRetryCount) {
+        store.collectLiveMatchFeed()
+    }
+    val scope = rememberCoroutineScope()
     val type = LocalPaperType.current
     val match = store.matches.firstOrNull { it.id == matchId }
 
@@ -66,8 +80,21 @@ fun LiveStreamScreen(
         }
         Spacer(Modifier.height(Space.lg))
 
+        LiveFeedStatusNotice(
+            store = store,
+            onRetry = {
+                scope.launch {
+                    if (store.matchDataLoadFailed) store.refreshMatches()
+                    feedRetryCount++
+                }
+            },
+        )
+        Spacer(Modifier.height(Space.sm))
+
         if (match == null) {
-            Text("Match not found.", style = type.meta, color = Paper.mutedInk)
+            if (!store.isMatchDataLoading && !store.matchDataLoadFailed) {
+                Text("Match not found.", style = type.meta, color = Paper.mutedInk)
+            }
             return
         }
 
@@ -80,7 +107,10 @@ fun LiveStreamScreen(
             contentAlignment = Alignment.Center,
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                LivePill("LIVE • ${match.sport.uppercase()}")
+                LivePill(
+                    "LIVE • ${match.sport.uppercase()}",
+                    reduceMotion = store.reducedMotionEnabled,
+                )
                 Spacer(Modifier.height(Space.sm))
                 Text(match.streamChannel, style = type.h2, color = Paper.page)
                 Spacer(Modifier.height(Space.xs))
@@ -92,7 +122,12 @@ fun LiveStreamScreen(
         SectionTitle("Match", index = "01")
         Spacer(Modifier.height(Space.sm))
         Text("${match.teamA} vs ${match.teamB}", style = type.h2, color = Paper.ink)
-        Text("${match.scoreA} - ${match.scoreB}", style = type.score, color = Paper.goldInk)
+        AnimatedScoreText(
+            text = "${match.scoreA} - ${match.scoreB}",
+            style = type.score,
+            color = Paper.goldInk,
+            reduceMotion = store.reducedMotionEnabled,
+        )
         Spacer(Modifier.height(Space.xs))
         Text(match.clockOrDetail, style = type.monoCode, color = Paper.mutedInk)
         Text(match.venueName, style = type.meta, color = Paper.mutedInk)

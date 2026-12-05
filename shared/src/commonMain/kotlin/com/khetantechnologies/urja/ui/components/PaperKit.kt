@@ -49,13 +49,17 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -64,6 +68,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key.Companion.R
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -77,6 +82,7 @@ import com.khetantechnologies.urja.ui.theme.Motion
 import com.khetantechnologies.urja.ui.theme.Paper
 import com.khetantechnologies.urja.ui.theme.Radius
 import com.khetantechnologies.urja.ui.theme.Space
+import kotlinx.coroutines.delay
 import com.khetantechnologies.urja.ui.theme.accentFor
 import com.khetantechnologies.urja.ui.theme.eraBadge
 import com.khetantechnologies.urja.ui.theme.eraChip
@@ -451,19 +457,24 @@ fun Pill(
 }
 
 @Composable
-fun LivePill(label: String = "LIVE") {
+fun LivePill(label: String = "LIVE", reduceMotion: Boolean = false) {
     val type = LocalPaperType.current
     // Only the dot pulses — a breathing card reads as a bug, not as a live feed.
-    val pulse = rememberInfiniteTransition(label = "live-pulse")
-    val dotAlpha by pulse.animateFloat(
-        initialValue = 1f,
-        targetValue = 0.35f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1200, easing = Motion.standard),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "live-dot",
-    )
+    val dotAlpha = if (reduceMotion) {
+        1f
+    } else {
+        val pulse = rememberInfiniteTransition(label = "live-pulse")
+        val alpha by pulse.animateFloat(
+            initialValue = 1f,
+            targetValue = 0.35f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1200, easing = Motion.standard),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "live-dot",
+        )
+        alpha
+    }
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(4.dp))
@@ -475,6 +486,43 @@ fun LivePill(label: String = "LIVE") {
         Spacer(Modifier.width(4.dp))
         Text(label, style = type.eyebrow.copy(fontSize = 9.sp), color = Paper.white)
     }
+}
+
+@Composable
+fun AnimatedScoreText(
+    text: String,
+    style: TextStyle,
+    color: Color,
+    reduceMotion: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    var previousText by remember { mutableStateOf(text) }
+    var emphasized by remember { mutableStateOf(false) }
+    LaunchedEffect(text, reduceMotion) {
+        if (!reduceMotion && previousText != text) {
+            previousText = text
+            emphasized = true
+            delay(Motion.press.toLong())
+            emphasized = false
+        } else {
+            previousText = text
+            emphasized = false
+        }
+    }
+    val scale by animateFloatAsState(
+        targetValue = if (emphasized) 1.08f else 1f,
+        animationSpec = tween(durationMillis = Motion.state, easing = Motion.standard),
+        label = "live-score-change",
+    )
+    Text(
+        text = text,
+        style = style,
+        color = color,
+        modifier = modifier.graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        },
+    )
 }
 
 @Composable

@@ -1,0 +1,10 @@
+<resources>
+    <string name="live_match_loading">Loading match data</string>
+    <string name="live_match_load_error">Match data could not be loaded. Your scores have not been replaced with demo data.</string>
+    <string name="live_match_retry">Retry</string>
+    <string name="live_feed_connecting">Connecting to live scores</string>
+    <string name="live_feed_stale">Live score connection interrupted. Showing the last known scores.</string>
+    <string name="live_feed_no_update">No server score update has been received yet.</string>
+    <string name="live_feed_updated_seconds_ago">Last update received %1$d seconds ago</string>
+    <string name="live_feed_updated_minutes_ago">Last update received %1$d minutes ago</string>
+</resources>

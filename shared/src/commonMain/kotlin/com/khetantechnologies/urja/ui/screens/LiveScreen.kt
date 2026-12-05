@@ -25,9 +25,12 @@ import androidx.compose.material.icons.outlined.NorthEast
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,9 +45,11 @@ import com.khetantechnologies.urja.model.FestModal
 import com.khetantechnologies.urja.model.MatchStatus
 import com.khetantechnologies.urja.state.UrjaAppStore
 import com.khetantechnologies.urja.ui.components.CenteredEmpty
+import com.khetantechnologies.urja.ui.components.AnimatedScoreText
 import com.khetantechnologies.urja.ui.components.FilterChips
 import com.khetantechnologies.urja.ui.components.Hairline
 import com.khetantechnologies.urja.ui.components.LivePill
+import com.khetantechnologies.urja.ui.components.LiveFeedStatusNotice
 import com.khetantechnologies.urja.ui.components.PageMargin
 import com.khetantechnologies.urja.ui.components.PaperCard
 import com.khetantechnologies.urja.ui.components.Pill
@@ -60,6 +65,7 @@ import com.khetantechnologies.urja.ui.theme.Paper
 import com.khetantechnologies.urja.ui.theme.Radius
 import com.khetantechnologies.urja.ui.theme.Space
 import org.jetbrains.compose.resources.painterResource
+import kotlinx.coroutines.launch
 import urjaapp.shared.generated.resources.Res
 import urjaapp.shared.generated.resources.stream_cricket
 
@@ -69,6 +75,11 @@ import urjaapp.shared.generated.resources.stream_cricket
  */
 @Composable
 fun LiveScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onMatchOpen: (String) -> Unit = {}, onLiveStreamOpen: (String) -> Unit = {}) {
+    var feedRetryCount by remember { mutableIntStateOf(0) }
+    LaunchedEffect(store, feedRetryCount) {
+        store.collectLiveMatchFeed()
+    }
+    val scope = rememberCoroutineScope()
     val liveMatches = store.matches.filter { it.status == MatchStatus.LIVE }
     val featured = liveMatches.firstOrNull { it.isStreamed } ?: liveMatches.firstOrNull()
     var sport by remember { mutableStateOf("All Live") }
@@ -86,10 +97,24 @@ fun LiveScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onMatchOpen: (
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         if (featured != null) {
-            StreamPlate(featured, onCheer = { store.cheerLiveTeamA() })
+            StreamPlate(
+                featured,
+                reduceMotion = store.reducedMotionEnabled,
+                onCheer = { store.cheerLiveTeamA() },
+            )
         }
 
         Column(Modifier.padding(horizontal = PageMargin)) {
+            Spacer(Modifier.height(Space.md))
+            LiveFeedStatusNotice(
+                store = store,
+                onRetry = {
+                    scope.launch {
+                        if (store.matchDataLoadFailed) store.refreshMatches()
+                        feedRetryCount++
+                    }
+                },
+            )
             Spacer(Modifier.height(Space.md))
             FilterChips(
                 options = switches,
@@ -100,7 +125,9 @@ fun LiveScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onMatchOpen: (
 
             Spacer(Modifier.height(SectionGap))
             if (shown.isEmpty()) {
-                CenteredEmpty("No $sport feed right now — check the schedule.")
+                if (!store.isMatchDataLoading && !store.matchDataLoadFailed) {
+                    CenteredEmpty("No $sport feed right now — check the schedule.")
+                }
             }
             shown.forEach { match ->
                 ScoreboardCard(match, store, onModal, onMatchOpen, onLiveStreamOpen)
@@ -118,7 +145,7 @@ fun LiveScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onMatchOpen: (
 
 /** A real 16:9 plate, not a fixed 275dp box, so the picture never letterboxes. */
 @Composable
-private fun StreamPlate(match: FestMatch, onCheer: () -> Unit) {
+private fun StreamPlate(match: FestMatch, reduceMotion: Boolean, onCheer: () -> Unit) {
     val type = LocalPaperType.current
     Column(Modifier.fillMaxWidth().background(Paper.dark)) {
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
@@ -149,7 +176,10 @@ private fun StreamPlate(match: FestMatch, onCheer: () -> Unit) {
                 Modifier.fillMaxWidth().padding(Space.sm),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                LivePill("LIVE • ${FestShowcase.STREAM_VIEWERS} WATCHING")
+                LivePill(
+                    "LIVE • ${FestShowcase.STREAM_VIEWERS} WATCHING",
+                    reduceMotion = reduceMotion,
+                )
                 Spacer(Modifier.weight(1f))
                 Pill("CAM 1: PITCH", Paper.dark.copy(alpha = 0.85f), Paper.page)
                 Spacer(Modifier.width(6.dp))
@@ -236,7 +266,10 @@ private fun ScoreboardCard(match: FestMatch, store: UrjaAppStore, onModal: (Fest
     val prediction = store.predictions[match.id]
     Scoreboard(live = true, onClick = { onMatchOpen(match.id) }) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            LivePill("LIVE • ${match.sport.uppercase()} ${match.stage.uppercase()}")
+            LivePill(
+                "LIVE • ${match.sport.uppercase()} ${match.stage.uppercase()}",
+                reduceMotion = store.reducedMotionEnabled,
+            )
             Spacer(Modifier.weight(1f))
             Text(
                 match.clockOrDetail.substringBefore(" • ").uppercase(),
@@ -245,9 +278,21 @@ private fun ScoreboardCard(match: FestMatch, store: UrjaAppStore, onModal: (Fest
             )
         }
         Spacer(Modifier.height(Space.sm))
-        ScoreLine(match.teamAShort, match.teamA, match.scoreA, leading = true)
+        ScoreLine(
+            match.teamAShort,
+            match.teamA,
+            match.scoreA,
+            leading = true,
+            reduceMotion = store.reducedMotionEnabled,
+        )
         Spacer(Modifier.height(10.dp))
-        ScoreLine(match.teamBShort, match.teamB, match.scoreB, leading = false)
+        ScoreLine(
+            match.teamBShort,
+            match.teamB,
+            match.scoreB,
+            leading = false,
+            reduceMotion = store.reducedMotionEnabled,
+        )
         Spacer(Modifier.height(Space.sm))
         Hairline(color = Paper.scoreboardRule)
         Spacer(Modifier.height(10.dp))
@@ -276,7 +321,7 @@ private fun ScoreboardCard(match: FestMatch, store: UrjaAppStore, onModal: (Fest
 
 /** Short code, name, and the score at 34sp tabular — the figure is the point. */
 @Composable
-private fun ScoreLine(short: String, name: String, score: String, leading: Boolean) {
+private fun ScoreLine(short: String, name: String, score: String, leading: Boolean, reduceMotion: Boolean) {
     val type = LocalPaperType.current
     val shape = RoundedCornerShape(6.dp)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -302,10 +347,11 @@ private fun ScoreLine(short: String, name: String, score: String, leading: Boole
             maxLines = 1,
             modifier = Modifier.weight(1f),
         )
-        Text(
-            score,
+        AnimatedScoreText(
+            text = score,
             style = if (leading) type.score else type.monoValue.copy(fontSize = 22.sp),
             color = if (leading) Paper.page else Paper.muted,
+            reduceMotion = reduceMotion,
         )
     }
 }

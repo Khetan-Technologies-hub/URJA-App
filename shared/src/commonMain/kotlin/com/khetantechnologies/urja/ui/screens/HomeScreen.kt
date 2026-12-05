@@ -241,13 +241,10 @@ fun HomeScreen(
 
 
         MatchdayCard(
-
             hero = hero,
-
+            reduceMotion = store.reducedMotionEnabled,
             onPrimary = {
-
                 if (hero.live) onTab(FestTab.LIVE) else onModal(FestModal.TICKET_STUB)
-
             },
 
         )
@@ -337,7 +334,10 @@ fun HomeScreen(
 
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
 
-                            LivePill("LIVE • ${match.sport.uppercase()}")
+                            LivePill(
+                                "LIVE • ${match.sport.uppercase()}",
+                                reduceMotion = store.reducedMotionEnabled,
+                            )
 
                             Spacer(Modifier.weight(1f))
 
@@ -827,7 +827,11 @@ private fun LiveTicker(matches: List<com.khetantechnologies.urja.model.FestMatch
 
 @Composable
 
-private fun MatchdayCard(hero: FestShowcase.HeroCard, onPrimary: () -> Unit) {
+private fun MatchdayCard(
+    hero: FestShowcase.HeroCard,
+    reduceMotion: Boolean,
+    onPrimary: () -> Unit,
+) {
 
     val type = LocalPaperType.current
 
@@ -881,7 +885,7 @@ private fun MatchdayCard(hero: FestShowcase.HeroCard, onPrimary: () -> Unit) {
 
                 Spacer(Modifier.weight(1f))
 
-                if (hero.live) LivePill()
+                if (hero.live) LivePill(reduceMotion = reduceMotion)
 
             }
 

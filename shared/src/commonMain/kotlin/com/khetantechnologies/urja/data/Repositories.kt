@@ -8,6 +8,7 @@ import com.khetantechnologies.urja.model.GoodieItem
 import com.khetantechnologies.urja.model.HeritageSport
 import com.khetantechnologies.urja.model.LeaderboardEntry
 import com.khetantechnologies.urja.model.LegendProfile
+import com.khetantechnologies.urja.model.MatchStatus
 import com.khetantechnologies.urja.model.PastEdition
 import com.khetantechnologies.urja.model.PointTransaction
 import com.khetantechnologies.urja.model.RedeemedVoucher
@@ -17,6 +18,8 @@ import com.khetantechnologies.urja.model.UserPrediction
 import com.khetantechnologies.urja.model.UserProfile
 import com.khetantechnologies.urja.model.VenueCheckInRecord
 import com.khetantechnologies.urja.model.VenueInfo
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 
 /**
  * Clean domain repository contracts (E0.6).
@@ -67,12 +70,25 @@ interface CatalogRepository {
 interface MatchRepository {
     suspend fun getInitialMatches(): List<FestMatch>
 
+    val supportsLiveMatchFeed: Boolean
+        get() = false
+
+    fun observeLiveMatchFeed(): Flow<List<LiveMatchFeedUpdate>> = emptyFlow()
+
     /**
      * Demo-only, pure transform used by the offline score ticker. A real backend pushes score
      * updates instead, which is why this one stays synchronous while [getInitialMatches] does not.
      */
     fun simulateLiveScoreTick(match: FestMatch, tickCount: Int): FestMatch
 }
+
+data class LiveMatchFeedUpdate(
+    val matchId: String,
+    val status: MatchStatus,
+    val scoreA: String,
+    val scoreB: String,
+    val updatedAtMillis: Long,
+)
 
 /** Pure prediction rules — no I/O, no suspending. */
 interface PredictionGrader {
