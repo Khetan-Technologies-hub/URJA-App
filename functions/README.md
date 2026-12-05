@@ -25,9 +25,14 @@ only after completion. A completed match also stores `officialWinner`, `official
   completed-result payload with scores, winner, and one official answer per bonus question.
   Allowed transitions are `UPCOMING -> LIVE -> COMPLETED`; clients cannot write match documents
   directly.
+- `savePrediction` accepts `{ matchId, pickedWinner, bonusAnswers }`. It derives the athlete ID from
+  Firebase Auth, checks the current match and answer options, rejects any match not `UPCOMING`, and
+  creates or revises the athlete's single record for that match.
+- `getMyPredictions` returns only the authenticated athlete's prediction records.
 
-Live score streaming, organizer UI, prediction operations, grading, points, and redemption are
-tracked separately.
+Prediction records live at `predictions/{uid}/matches/{matchId}`. The callable sets `createdAt` and
+`updatedAt` using Firestore server timestamps; Firestore rules allow athletes to read only their
+own records and deny client writes. Grading, points, and redemption are tracked separately.
 
 ## Local checks
 

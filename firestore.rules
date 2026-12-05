@@ -17,6 +17,12 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Prediction records are written by trusted callables; athletes may only read their own.
+    match /predictions/{userId}/matches/{matchId} {
+      allow read: if request.auth != null && request.auth.uid == userId;
+      allow write: if false;
+    }
+
     // Everything else stays closed.
     match /{document=**} {
       allow read, write: if false;
