@@ -18,3 +18,8 @@ data class UserState(
     val starredMatchIds: List<String> = emptyList(),
     val claimedBonusIds: List<String> = emptyList(),
 )
+
+class UserStatePersistenceException(
+    operation: String,
+    cause: Throwable,
+) : Exception("Unable to $operation user state.", cause)

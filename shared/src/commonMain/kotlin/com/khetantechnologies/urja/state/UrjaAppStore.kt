@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import com.khetantechnologies.urja.data.AuthRepository
 import com.khetantechnologies.urja.data.CatalogRepository
 import com.khetantechnologies.urja.data.UserState
+import com.khetantechnologies.urja.data.UserStatePersistenceException
 import com.khetantechnologies.urja.data.UserStateRepository
 import com.khetantechnologies.urja.data.DefaultPredictionGrader
 import com.khetantechnologies.urja.data.DemoUrjaRepository
@@ -40,11 +41,21 @@ import com.khetantechnologies.urja.model.UserPrediction
 import com.khetantechnologies.urja.model.UserProfile
 import com.khetantechnologies.urja.model.VenueCheckInRecord
 import com.khetantechnologies.urja.model.VenueInfo
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
+
+enum class UserStatePersistenceStatus {
+    IDLE,
+    LOADING,
+    LOADED,
+    SAVING,
+    SAVED,
+    FAILED,
+}
 
 /**
  * Central application state & typed route stack manager (E0.5, E1.6, E2–E4).
@@ -60,9 +71,8 @@ class UrjaAppStore(
     private val userStateRepo: UserStateRepository? = (authRepo as? UserStateRepository),
     val grader: PredictionGrader = DefaultPredictionGrader,
     private val profileRepo: ProfileRepository? = (authRepo as? ProfileRepository),
+    private val storeScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
 ) {
-    private val storeScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-
     private data class SaveRequest(val uid: String, val state: UserState)
 
     // CONFLATED: a single writer always saves the latest snapshot, so rapid taps cannot
@@ -74,7 +84,25 @@ class UrjaAppStore(
         if (repo != null) {
             storeScope.launch {
                 for (request in saveRequests) {
-                    repo.saveUserState(request.uid, request.state)
+                    updateUserStatePersistence(
+                        request.uid,
+                        UserStatePersistenceStatus.SAVING,
+                    )
+                    try {
+                        repo.saveUserState(request.uid, request.state)
+                        updateUserStatePersistence(
+                            request.uid,
+                            UserStatePersistenceStatus.SAVED,
+                        )
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        updateUserStatePersistence(
+                            request.uid,
+                            UserStatePersistenceStatus.FAILED,
+                            e.message ?: "Unable to save user state.",
+                        )
+                    }
                 }
             }
         }
@@ -100,6 +128,11 @@ class UrjaAppStore(
 
     // Session (E1.6)
     var currentUser by mutableStateOf<UserProfile?>(null)
+        private set
+
+    var userStatePersistenceStatus by mutableStateOf(UserStatePersistenceStatus.IDLE)
+        private set
+    var userStatePersistenceError by mutableStateOf<String?>(null)
         private set
 
     val isSignedIn: Boolean
@@ -624,9 +657,18 @@ class UrjaAppStore(
     // --- Mandatory Google Sign-In (E1.3 – E1.6) ---
 
     suspend fun signInWithGoogle(): Result<UserProfile> {
+        userStatePersistenceStatus = UserStatePersistenceStatus.IDLE
+        userStatePersistenceError = null
         val result = authRepo.signInWithGoogle()
         result.onSuccess { profile ->
             completeSignIn(profile, "Welcome, ${profile.name}!")
+        }
+        result.onFailure { error ->
+            if (error is UserStatePersistenceException) {
+                if (authRepo is FirebaseUrjaRepository) clearUserState()
+                userStatePersistenceStatus = UserStatePersistenceStatus.FAILED
+                userStatePersistenceError = error.message
+            }
         }
         return result
     }
@@ -639,34 +681,63 @@ class UrjaAppStore(
     private fun completeSignIn(profile: UserProfile, toast: String) {
         hasFinishedIntro = true
         currentUser = profile
+        if (authRepo is FirebaseUrjaRepository) clearUserState()
         backStack = listOf(UrjaRoute.Hub)
         feedbackMessage = toast
         celebrationTick += 1
-        // Pull persisted state from the backend so it syncs across devices.
+        userStatePersistenceError = null
+        userStatePersistenceStatus = if (userStateRepo != null) {
+            UserStatePersistenceStatus.LOADING
+        } else {
+            UserStatePersistenceStatus.IDLE
+        }
         userStateRepo?.let { repo ->
             storeScope.launch {
-                val st = repo.loadUserState(profile.id)
-                if (st != null) {
-                    registrations = st.registrations
-                    predictions = st.predictions.toMap()
-                    checkIns = st.checkIns.toMap()
-                    transactions = st.transactions
-                    redeemedVouchers = st.redeemedVouchers
-                    starredMatchIds = st.starredMatchIds.toSet()
-                    claimedBonusIds = st.claimedBonusIds.toSet()
-                } else if (authRepo is FirebaseUrjaRepository) {
-                    // A real athlete with no saved state starts clean and never
-                    // inherits the demo athlete's seeded history.
-                    registrations = emptyList()
-                    predictions = emptyMap()
-                    checkIns = emptyMap()
-                    transactions = emptyList()
-                    redeemedVouchers = emptyList()
-                    starredMatchIds = emptySet()
-                    claimedBonusIds = emptySet()
+                try {
+                    val st = repo.loadUserState(profile.id)
+                    if (currentUser?.id != profile.id) return@launch
+                    if (st != null) {
+                        registrations = st.registrations
+                        predictions = st.predictions.toMap()
+                        checkIns = st.checkIns.toMap()
+                        transactions = st.transactions
+                        redeemedVouchers = st.redeemedVouchers
+                        starredMatchIds = st.starredMatchIds.toSet()
+                        claimedBonusIds = st.claimedBonusIds.toSet()
+                    }
+                    userStatePersistenceStatus = UserStatePersistenceStatus.LOADED
+                    userStatePersistenceError = null
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    updateUserStatePersistence(
+                        profile.id,
+                        UserStatePersistenceStatus.FAILED,
+                        e.message ?: "Unable to load user state.",
+                    )
                 }
             }
         }
+    }
+
+    private fun updateUserStatePersistence(
+        uid: String,
+        status: UserStatePersistenceStatus,
+        error: String? = null,
+    ) {
+        if (currentUser?.id != uid) return
+        userStatePersistenceStatus = status
+        userStatePersistenceError = error
+    }
+
+    private fun clearUserState() {
+        registrations = emptyList()
+        predictions = emptyMap()
+        checkIns = emptyMap()
+        transactions = emptyList()
+        redeemedVouchers = emptyList()
+        starredMatchIds = emptySet()
+        claimedBonusIds = emptySet()
     }
 
     /** Restores a previously established session on app launch; false when no athlete is signed in. */
@@ -680,15 +751,11 @@ class UrjaAppStore(
         val wasFirebase = authRepo is FirebaseUrjaRepository
         // Drop the previous athlete's data so a different account can't inherit it.
         if (wasFirebase) {
-            registrations = emptyList()
-            predictions = emptyMap()
-            checkIns = emptyMap()
-            transactions = emptyList()
-            redeemedVouchers = emptyList()
-            starredMatchIds = emptySet()
-            claimedBonusIds = emptySet()
+            clearUserState()
         }
         currentUser = null
+        userStatePersistenceStatus = UserStatePersistenceStatus.IDLE
+        userStatePersistenceError = null
         activeEra = UrjaEra.AADI
         backStack = listOf(UrjaRoute.Welcome)
         feedbackMessage = "Signed out safely."
