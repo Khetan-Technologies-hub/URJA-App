@@ -16,6 +16,7 @@ import com.khetantechnologies.urja.data.EngagementCatalogRepository
 import com.khetantechnologies.urja.data.MatchRepository
 import com.khetantechnologies.urja.data.ProfileRepository
 import com.khetantechnologies.urja.data.PredictionGrader
+import com.khetantechnologies.urja.data.PredictionRepository
 import com.khetantechnologies.urja.model.CheckInStatus
 import com.khetantechnologies.urja.model.CollegeStanding
 import com.khetantechnologies.urja.model.EventRegistration
@@ -48,6 +49,15 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 
+enum class PredictionPersistenceStatus {
+    IDLE,
+    LOADING,
+    LOADED,
+    SAVING,
+    SAVED,
+    FAILED,
+}
+
 enum class UserStatePersistenceStatus {
     IDLE,
     LOADING,
@@ -71,17 +81,19 @@ class UrjaAppStore(
     private val userStateRepo: UserStateRepository? = (authRepo as? UserStateRepository),
     val grader: PredictionGrader = DefaultPredictionGrader,
     private val profileRepo: ProfileRepository? = (authRepo as? ProfileRepository),
+    private val predictionRepo: PredictionRepository? = (authRepo as? PredictionRepository),
     private val storeScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
 ) {
     private data class SaveRequest(val uid: String, val state: UserState)
+    private data class PredictionSaveRequest(val uid: String, val prediction: UserPrediction)
 
     // CONFLATED: a single writer always saves the latest snapshot, so rapid taps cannot
     // land out of order or overwrite newer state with an older one.
     private val saveRequests = Channel<SaveRequest>(Channel.CONFLATED)
+    private val predictionSaveRequests = Channel<PredictionSaveRequest>(Channel.UNLIMITED)
 
     init {
-        val repo = userStateRepo
-        if (repo != null) {
+        userStateRepo?.let { repo ->
             storeScope.launch {
                 for (request in saveRequests) {
                     updateUserStatePersistence(
@@ -102,6 +114,32 @@ class UrjaAppStore(
                             UserStatePersistenceStatus.FAILED,
                             e.message ?: "Unable to save user state.",
                         )
+                    }
+                }
+            }
+        }
+
+        predictionRepo?.let { repo ->
+            storeScope.launch {
+                for (request in predictionSaveRequests) {
+                    if (currentUser?.id != request.uid) continue
+                    predictionPersistenceStatus = PredictionPersistenceStatus.SAVING
+                    predictionPersistenceError = null
+                    try {
+                        val saved = repo.savePrediction(request.prediction)
+                        if (currentUser?.id != request.uid) continue
+                        predictions = predictions + (saved.matchId to saved)
+                        predictionPersistenceStatus = PredictionPersistenceStatus.SAVED
+                        feedbackMessage = "Prediction saved for ${saved.matchId}."
+                        celebrationTick += 1
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        if (currentUser?.id != request.uid) continue
+                        predictionPersistenceStatus = PredictionPersistenceStatus.FAILED
+                        val error = e.message ?: "Unable to save prediction."
+                        predictionPersistenceError = error
+                        feedbackMessage = "Prediction could not be saved: $error"
                     }
                 }
             }
@@ -133,6 +171,10 @@ class UrjaAppStore(
     var userStatePersistenceStatus by mutableStateOf(UserStatePersistenceStatus.IDLE)
         private set
     var userStatePersistenceError by mutableStateOf<String?>(null)
+        private set
+    var predictionPersistenceStatus by mutableStateOf(PredictionPersistenceStatus.IDLE)
+        private set
+    var predictionPersistenceError by mutableStateOf<String?>(null)
         private set
 
     val isSignedIn: Boolean
@@ -659,6 +701,8 @@ class UrjaAppStore(
     suspend fun signInWithGoogle(): Result<UserProfile> {
         userStatePersistenceStatus = UserStatePersistenceStatus.IDLE
         userStatePersistenceError = null
+        predictionPersistenceStatus = PredictionPersistenceStatus.IDLE
+        predictionPersistenceError = null
         val result = authRepo.signInWithGoogle()
         result.onSuccess { profile ->
             completeSignIn(profile, "Welcome, ${profile.name}!")
@@ -691,6 +735,12 @@ class UrjaAppStore(
         } else {
             UserStatePersistenceStatus.IDLE
         }
+        predictionPersistenceStatus = if (predictionRepo != null) {
+            PredictionPersistenceStatus.LOADING
+        } else {
+            PredictionPersistenceStatus.IDLE
+        }
+        predictionPersistenceError = null
         userStateRepo?.let { repo ->
             storeScope.launch {
                 try {
@@ -698,7 +748,7 @@ class UrjaAppStore(
                     if (currentUser?.id != profile.id) return@launch
                     if (st != null) {
                         registrations = st.registrations
-                        predictions = st.predictions.toMap()
+                        if (predictionRepo == null) predictions = st.predictions.toMap()
                         checkIns = st.checkIns.toMap()
                         transactions = st.transactions
                         redeemedVouchers = st.redeemedVouchers
@@ -715,6 +765,23 @@ class UrjaAppStore(
                         UserStatePersistenceStatus.FAILED,
                         e.message ?: "Unable to load user state.",
                     )
+                }
+            }
+        }
+        predictionRepo?.let { repo ->
+            storeScope.launch {
+                try {
+                    val loaded = repo.loadPredictions()
+                    if (currentUser?.id != profile.id) return@launch
+                    predictions = loaded
+                    predictionPersistenceStatus = PredictionPersistenceStatus.LOADED
+                    predictionPersistenceError = null
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (currentUser?.id != profile.id) return@launch
+                    predictionPersistenceStatus = PredictionPersistenceStatus.FAILED
+                    predictionPersistenceError = e.message ?: "Unable to load predictions."
                 }
             }
         }
@@ -738,6 +805,8 @@ class UrjaAppStore(
         redeemedVouchers = emptyList()
         starredMatchIds = emptySet()
         claimedBonusIds = emptySet()
+        predictionPersistenceStatus = PredictionPersistenceStatus.IDLE
+        predictionPersistenceError = null
     }
 
     /** Restores a previously established session on app launch; false when no athlete is signed in. */
@@ -756,6 +825,8 @@ class UrjaAppStore(
         currentUser = null
         userStatePersistenceStatus = UserStatePersistenceStatus.IDLE
         userStatePersistenceError = null
+        predictionPersistenceStatus = PredictionPersistenceStatus.IDLE
+        predictionPersistenceError = null
         activeEra = UrjaEra.AADI
         backStack = listOf(UrjaRoute.Welcome)
         feedbackMessage = "Signed out safely."
@@ -1004,6 +1075,22 @@ class UrjaAppStore(
             bonusAnswers = bonusAnswers,
             savedAtLabel = "Saved before lock",
         )
+        val repository = predictionRepo
+        if (repository != null) {
+            val uid = currentUser?.id
+                ?: return Result.failure(IllegalStateException("Sign in to save predictions."))
+            predictionPersistenceStatus = PredictionPersistenceStatus.SAVING
+            predictionPersistenceError = null
+            val queued = predictionSaveRequests.trySend(PredictionSaveRequest(uid, prediction))
+            if (queued.isFailure) {
+                val error = queued.exceptionOrNull() ?: IllegalStateException("Unable to queue prediction.")
+                predictionPersistenceStatus = PredictionPersistenceStatus.FAILED
+                predictionPersistenceError = error.message
+                return Result.failure(error)
+            }
+            feedbackMessage = "Saving prediction for ${match.teamAShort} vs ${match.teamBShort}."
+            return Result.success(prediction)
+        }
         predictions = predictions + (matchId to prediction)
         feedbackMessage = "Prediction saved for ${match.teamAShort} vs ${match.teamBShort} ($pickedWinner)!"
         celebrationTick += 1

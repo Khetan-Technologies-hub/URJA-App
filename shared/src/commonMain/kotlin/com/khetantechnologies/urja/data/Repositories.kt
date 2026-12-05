@@ -96,3 +96,10 @@ interface UserStateRepository {
     /** Propagates persistence failures; implementations must not swallow coroutine cancellation. */
     suspend fun saveUserState(userId: String, state: UserState)
 }
+
+/** Server-authoritative prediction persistence for the signed-in athlete. */
+interface PredictionRepository {
+    suspend fun loadPredictions(): Map<String, UserPrediction>
+
+    suspend fun savePrediction(prediction: UserPrediction): UserPrediction
+}

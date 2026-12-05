@@ -5,12 +5,15 @@ import com.khetantechnologies.urja.auth.launchGoogleSignIn
 import com.khetantechnologies.urja.model.PointSource
 import com.khetantechnologies.urja.model.PointTransaction
 import com.khetantechnologies.urja.model.PointsConfig
+import com.khetantechnologies.urja.model.UserPrediction
 import com.khetantechnologies.urja.model.UserProfile
 import dev.gitlive.firebase.Firebase
 import dev.gitlive.firebase.auth.GoogleAuthProvider
 import dev.gitlive.firebase.auth.auth
 import dev.gitlive.firebase.firestore.firestore
+import dev.gitlive.firebase.functions.functions
 import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.encodeToString
@@ -21,11 +24,15 @@ import kotlinx.serialization.json.Json
  *
  * - Auth: Google Sign-In only (via Firebase Authentication).
  * - Catalog / matches / engagement: reuses the curated demo seed data.
- * - User state: persisted as a single JSON document in Firestore so registrations, predictions,
- *   points and check-ins sync across devices. Only the owning user can read or write it.
+ * - User state: persisted as a single JSON document in Firestore for registrations, points and
+ *   check-ins. Predictions use authenticated callables and are stored separately.
  */
 
-class FirebaseUrjaRepository : DemoUrjaRepository(), UserStateRepository, ProfileRepository {
+class FirebaseUrjaRepository :
+    DemoUrjaRepository(),
+    UserStateRepository,
+    PredictionRepository,
+    ProfileRepository {
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
@@ -217,7 +224,7 @@ class FirebaseUrjaRepository : DemoUrjaRepository(), UserStateRepository, Profil
         if (snapshot.exists) {
             val stateJson = snapshot.get("json") as? String
                 ?: throw IllegalStateException("User state document has no valid JSON payload.")
-            return json.decodeFromString(stateJson)
+            return json.decodeFromString<UserState>(stateJson).copy(predictions = emptyMap())
         }
 
         // Migrate from the legacy nested location users/{uid}/state/main.
@@ -225,18 +232,76 @@ class FirebaseUrjaRepository : DemoUrjaRepository(), UserStateRepository, Profil
         if (!legacy.exists) return null
         val legacyJson = legacy.get("json") as? String
             ?: throw IllegalStateException("Legacy user state document has no valid JSON payload.")
-        val state = json.decodeFromString<UserState>(legacyJson)
+        val state = json.decodeFromString<UserState>(legacyJson).copy(predictions = emptyMap())
         saveUserState(userId, state)
         return state
     }
 
     override suspend fun saveUserState(userId: String, state: UserState) {
         try {
-            userStates.document(userId).set(mapOf("json" to json.encodeToString(state)))
+            userStates.document(userId).set(
+                mapOf("json" to json.encodeToString(state.copy(predictions = emptyMap()))),
+            )
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             throw UserStatePersistenceException("save", e)
         }
     }
+
+    override suspend fun loadPredictions(): Map<String, UserPrediction> {
+        val response = Firebase.functions("us-central1")
+            .httpsCallable("getMyPredictions")
+            .invoke()
+            .data<PredictionListResponse>()
+        return response.predictions.associate { prediction ->
+            prediction.matchId to prediction.toUserPrediction()
+        }
+    }
+
+    override suspend fun savePrediction(prediction: UserPrediction): UserPrediction {
+        val response = Firebase.functions("us-central1")
+            .httpsCallable("savePrediction")
+            .invoke(
+                PredictionRequest(
+                    matchId = prediction.matchId,
+                    pickedWinner = prediction.pickedWinner,
+                    bonusAnswers = prediction.bonusAnswers,
+                ),
+            )
+            .data<SavePredictionResponse>()
+        return response.prediction.toUserPrediction()
+    }
+
+    private fun PredictionRecord.toUserPrediction() = UserPrediction(
+        matchId = matchId,
+        pickedWinner = pickedWinner,
+        bonusAnswers = bonusAnswers,
+        savedAtLabel = savedAtLabel,
+    )
 }
+
+@Serializable
+private data class PredictionRequest(
+    val matchId: String,
+    val pickedWinner: String,
+    val bonusAnswers: Map<String, String>,
+)
+
+@Serializable
+private data class PredictionRecord(
+    val matchId: String,
+    val pickedWinner: String,
+    val bonusAnswers: Map<String, String>,
+    val savedAtLabel: String,
+)
+
+@Serializable
+private data class SavePredictionResponse(
+    val prediction: PredictionRecord,
+)
+
+@Serializable
+private data class PredictionListResponse(
+    val predictions: List<PredictionRecord>,
+)
