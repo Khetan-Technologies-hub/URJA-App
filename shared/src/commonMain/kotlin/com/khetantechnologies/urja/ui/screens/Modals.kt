@@ -32,7 +32,6 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -46,9 +45,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.khetantechnologies.urja.model.FestModal
-import com.khetantechnologies.urja.model.MatchStatus
 import com.khetantechnologies.urja.state.UrjaAppStore
-import com.khetantechnologies.urja.notifications.MatchNotificationCategory
 import com.khetantechnologies.urja.notifications.NotificationPermissionStatus
 import com.khetantechnologies.urja.notifications.openNotificationSettings
 import com.khetantechnologies.urja.ui.components.EraBadge
@@ -288,22 +285,6 @@ private fun CheckInSheet(store: UrjaAppStore, onClose: () -> Unit) {
 }
 
 @Composable
-private fun NotificationPreferenceRow(
-    label: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-) {
-    val type = LocalPaperType.current
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = Space.sm),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, style = type.bodyText, color = Paper.ink, modifier = Modifier.weight(1f))
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
-    }
-}
-
-@Composable
 private fun NotificationsSheet(store: UrjaAppStore, onClose: () -> Unit) {
     val type = LocalPaperType.current
     val scope = rememberCoroutineScope()
@@ -311,9 +292,9 @@ private fun NotificationsSheet(store: UrjaAppStore, onClose: () -> Unit) {
         mutableStateOf(store.notificationPermissionStatus())
     }
     SheetHeading(
-        eyebrow = "INBOX",
+        eyebrow = "PHONE ALERTS",
         title = "Notifications",
-        subtitle = "Sample match alerts • permissions and categories.",
+        subtitle = "Allow organiser messages to reach your phone.",
         onClose = onClose,
     )
     Spacer(Modifier.height(Space.md))
@@ -326,53 +307,29 @@ private fun NotificationsSheet(store: UrjaAppStore, onClose: () -> Unit) {
             .background(Paper.page)
             .padding(Space.md),
     ) {
-        NotificationPreferenceRow(
-            label = "Match starts",
-            checked = store.notificationPrefs.matchStarting,
-            onCheckedChange = {
-                store.updateNotificationPrefs(store.notificationPrefs.copy(matchStarting = it))
-            },
-        )
-        Hairline()
-        NotificationPreferenceRow(
-            label = "Live score updates",
-            checked = store.notificationPrefs.liveStreams,
-            onCheckedChange = {
-                store.updateNotificationPrefs(store.notificationPrefs.copy(liveStreams = it))
-            },
-        )
-        Hairline()
-        NotificationPreferenceRow(
-            label = "Final results",
-            checked = store.notificationPrefs.resultsPosted,
-            onCheckedChange = {
-                store.updateNotificationPrefs(store.notificationPrefs.copy(resultsPosted = it))
-            },
+        val permissionText = when (permissionStatus) {
+            NotificationPermissionStatus.GRANTED -> "Notification permission granted"
+            NotificationPermissionStatus.DENIED -> "Notification permission denied — enable it in device settings"
+            NotificationPermissionStatus.UNDETERMINED -> "Notification permission not requested"
+        }
+        Text(permissionText, style = type.bodyText, color = Paper.ink)
+        Spacer(Modifier.height(Space.xs))
+        Text(
+            "Organiser push delivery will be connected when the admin messaging service is ready.",
+            style = type.meta,
+            color = Paper.mutedInk,
         )
     }
 
     Spacer(Modifier.height(Space.sm))
-    val permissionText = when (permissionStatus) {
-        NotificationPermissionStatus.GRANTED -> "Notification permission granted"
-        NotificationPermissionStatus.DENIED -> "Notification permission denied — enable it in device settings"
-        NotificationPermissionStatus.UNDETERMINED -> "Notification permission not requested"
-    }
-    Text(permissionText, style = type.meta, color = Paper.mutedInk)
-    Spacer(Modifier.height(Space.sm))
     SecondaryButton(
         text = when (permissionStatus) {
-            NotificationPermissionStatus.GRANTED -> "Send sample match start"
+            NotificationPermissionStatus.GRANTED -> "Open notification settings"
             NotificationPermissionStatus.DENIED -> "Open notification settings"
             NotificationPermissionStatus.UNDETERMINED -> "Enable notifications"
         },
         onClick = {
-            if (permissionStatus == NotificationPermissionStatus.GRANTED) {
-                store.sendDemoMatchNotification(
-                    MatchNotificationCategory.MATCH_START,
-                    store.matches.firstOrNull { it.status == MatchStatus.UPCOMING }?.id
-                        ?: "m_bball_up",
-                )
-            } else if (permissionStatus == NotificationPermissionStatus.DENIED) {
+            if (permissionStatus != NotificationPermissionStatus.UNDETERMINED) {
                 openNotificationSettings()
             } else {
                 scope.launch {
@@ -380,73 +337,6 @@ private fun NotificationsSheet(store: UrjaAppStore, onClose: () -> Unit) {
                 }
             }
         },
-        modifier = Modifier.fillMaxWidth(),
-    )
-    if (permissionStatus == NotificationPermissionStatus.GRANTED) {
-        Spacer(Modifier.height(Space.sm))
-        SecondaryButton(
-            text = "Send sample live score",
-            onClick = {
-                store.sendDemoMatchNotification(
-                    MatchNotificationCategory.LIVE_UPDATE,
-                    store.matches.firstOrNull { it.status == MatchStatus.LIVE }?.id
-                        ?: "m_cric_live",
-                )
-            },
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(Modifier.height(Space.sm))
-        SecondaryButton(
-            text = "Send sample final result",
-            onClick = {
-                store.sendDemoMatchNotification(
-                    MatchNotificationCategory.FINAL_RESULT,
-                    store.matches.firstOrNull { it.status == MatchStatus.COMPLETED }?.id
-                        ?: "m_hockey_done",
-                )
-            },
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
-
-    Spacer(Modifier.height(Space.md))
-
-    FestShowcase.notifications.forEachIndexed { index, item ->
-        if (index > 0) Hairline()
-        val toneBg = when (item.tone) {
-            FestShowcase.Tone.DARK -> Paper.dark
-            FestShowcase.Tone.SUCCESS -> Paper.success
-            FestShowcase.Tone.GOLD -> Paper.gold
-        }
-        val toneFg = when (item.tone) {
-            FestShowcase.Tone.DARK -> Paper.page
-            FestShowcase.Tone.SUCCESS -> Paper.white
-            FestShowcase.Tone.GOLD -> Paper.ink
-        }
-        Row(Modifier.fillMaxWidth().padding(vertical = Space.sm)) {
-            Box(
-                Modifier.size(32.dp).clip(CircleShape).background(toneBg),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(item.icon, contentDescription = null, modifier = Modifier.size(16.dp), tint = toneFg)
-            }
-            Spacer(Modifier.width(Space.sm))
-            Column(Modifier.weight(1f)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(item.label, style = type.eyebrow, color = Paper.goldInk)
-                    Spacer(Modifier.weight(1f))
-                    Text(item.timeLabel, style = type.monoCode, color = Paper.mutedInk)
-                }
-                Spacer(Modifier.height(4.dp))
-                Text(item.body, style = type.meta, color = Paper.ink)
-            }
-        }
-    }
-
-    Spacer(Modifier.height(Space.md))
-    PrimaryButton(
-        text = "Mark All Read & Close",
-        onClick = onClose,
         modifier = Modifier.fillMaxWidth(),
     )
 }

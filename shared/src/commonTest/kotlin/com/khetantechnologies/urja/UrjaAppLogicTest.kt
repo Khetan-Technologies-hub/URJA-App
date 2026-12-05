@@ -8,7 +8,6 @@ import com.khetantechnologies.urja.model.PointsConfig
 import com.khetantechnologies.urja.model.UrjaEra
 import com.khetantechnologies.urja.model.UrjaRoute
 import com.khetantechnologies.urja.model.UserPrediction
-import com.khetantechnologies.urja.model.NotificationPrefs
 import com.khetantechnologies.urja.model.formatPoints
 import com.khetantechnologies.urja.state.UrjaAppStore
 import com.khetantechnologies.urja.ui.theme.UrjaWindowSizeClass
@@ -235,23 +234,6 @@ class UrjaAppLogicTest {
         store.signOut()
         assertFalse(store.isSignedIn)
         assertEquals(UrjaRoute.Welcome, store.currentRoute)
-    }
-
-    @Test
-    fun notificationPreferencesRemainIndependentAndPersistable() = runTest {
-        val store = loadedStore()
-        val defaults = NotificationPrefs()
-        assertTrue(defaults.matchStarting)
-        assertTrue(defaults.liveStreams)
-        assertTrue(defaults.resultsPosted)
-        assertTrue(defaults.pointsAwarded)
-
-        store.updateNotificationPrefs(
-            defaults.copy(matchStarting = false, liveStreams = true, resultsPosted = false),
-        )
-        assertFalse(store.notificationPrefs.matchStarting)
-        assertTrue(store.notificationPrefs.liveStreams)
-        assertFalse(store.notificationPrefs.resultsPosted)
     }
 
     @Test

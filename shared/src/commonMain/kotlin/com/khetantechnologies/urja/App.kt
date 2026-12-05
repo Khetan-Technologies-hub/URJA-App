@@ -43,7 +43,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.khetantechnologies.urja.model.FestModal
 import com.khetantechnologies.urja.model.FestTab
-import com.khetantechnologies.urja.notifications.getPendingNotificationMatchId
 import com.khetantechnologies.urja.data.FirebaseUrjaRepository
 import com.khetantechnologies.urja.state.UrjaAppStore
 import com.khetantechnologies.urja.ui.components.Hairline
@@ -133,12 +132,6 @@ fun App() {
             store.restoreSession()
         }
         ready = true
-    }
-
-    LaunchedEffect(ready, store.isSignedIn) {
-        if (ready && store.isSignedIn) {
-            getPendingNotificationMatchId()?.let { matchDetail = it }
-        }
     }
 
     SystemBackHandler(enabled = modal != null || tab != FestTab.HOME || sportDetail != null || legendDetail != null || venueDetail != null || profileEdit || mountedMatchDetail != null || mountedEra != null || mountedLiveStream != null || mountedPredictMatch != null || mountedVenueCheckIn != null) {

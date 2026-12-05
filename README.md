@@ -54,11 +54,11 @@ Run the core logic, prediction grading, geofence check-in, points ledger, and te
 ./gradlew :shared:testAndroidHostTest
 ```
 
-### Match notifications
+### Phone notifications
 
-- **Android:** notification permission is requested from the Notifications inbox. Android 13+ requires `POST_NOTIFICATIONS`; API 33 permissions are declared in `androidApp/src/main/AndroidManifest.xml`. Notification taps open the matching match-detail route.
-- **iOS:** notification authorization is requested from the Notifications inbox. Enable app notifications in iOS Settings if authorization is denied. Local notification taps open the matching match-detail route.
-- Match-start, live-score, and final-result alerts are local demo notifications in the current baseline. Real push delivery requires the M4 live-score/backend integration.
+- **Android:** the app requests notification permission on first launch. Android 13+ requires `POST_NOTIFICATIONS`, declared in `androidApp/src/main/AndroidManifest.xml`.
+- **iOS:** notification authorization can be requested from the Notifications screen. If access is denied, enable it in iOS Settings.
+- Organizer push delivery is not connected yet. The app does not generate local sample alerts or show a custom notification inbox. Remote push support will be added after the admin messaging service and device-targeting contract are defined.
 
 ---
 

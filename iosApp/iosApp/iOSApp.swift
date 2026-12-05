@@ -1,7 +1,6 @@
 import SwiftUI
 import FirebaseCore
 import GoogleSignIn
-import UserNotifications
 
 @main
 struct iOSApp: App {
@@ -14,12 +13,11 @@ struct iOSApp: App {
     }
 }
 
-class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         FirebaseApp.configure()
         GoogleSignInBridgeRegistration.register()
-        UNUserNotificationCenter.current().delegate = self
         return true
     }
 
@@ -29,14 +27,4 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         return GIDSignIn.sharedInstance.handle(url)
     }
 
-    func userNotificationCenter(
-        _ center: UNUserNotificationCenter,
-        didReceive response: UNNotificationResponse,
-        withCompletionHandler completionHandler: @escaping () -> Void
-    ) {
-        if let matchId = response.notification.request.content.userInfo["matchId"] as? String {
-            UserDefaults.standard.set(matchId, forKey: "urja_pending_notification_match_id")
-        }
-        completionHandler()
-    }
 }
