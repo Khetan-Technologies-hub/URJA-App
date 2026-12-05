@@ -45,9 +45,41 @@ prediction twice. A zero-point prediction still receives a ledger entry and coun
 
 Point accounts and ledgers are server-owned; Firestore rules deny client access to accounts and
 allow athletes to read only their own ledger. `getMyPointLedger` returns the authenticated athlete's
-prediction awards, while `getLeaderboards` returns individual and college totals from point
-accounts and always includes the current athlete. These leaderboard totals intentionally include
-prediction awards only; other app point sources remain outside this backend aggregate.
+complete wallet ledger. `pointsAccounts/{uid}.totalPoints` remains the prediction-only leaderboard
+total; `availablePoints` is the spendable wallet and includes server-issued awards and redemptions.
+Prediction grading increments both fields. Client-writable `userStates` balances are not migrated
+or used to authorize spending.
+
+## Rewards and wallet
+
+- `awardWelcomeBonus` awards 100 points once and only to a Firebase Auth account created within the
+  previous seven days.
+- `registerTeamForEvent` validates the event ID, team size, and required fields against server-owned
+  event policies. The 50-point registration award is issued once per athlete and event.
+- `submitVenueCheckIn` requires a LIVE match, valid GPS coordinates, and a JPEG/PNG photo payload
+  under 512 KB. It calculates distance against `venueGeofences/{venueId}` on the server, allows
+  up to five verified check-ins per India-local day, and awards 150 points once per match. The image
+  is hashed during processing and is not stored; only its hash and the result are retained.
+- `getRewardsData` returns the signed-in athlete's goodies, complete ledger, registrations,
+  check-ins, and redemption history.
+- `redeemGoodie` derives the athlete from Firebase Auth and atomically checks the current wallet
+  balance and stock, deducts points, decrements stock, and creates a voucher and negative ledger
+  entry. `requestId` makes retries of the same request idempotent.
+
+The six catalogue items are sample inventory. Only `demo-*` projects seed missing documents in
+`goodies/{goodieId}` with `isSample: true`; existing stock is never reset. Sample goods cannot be
+redeemed outside a `demo-*` project. Production projects need an authorized administrative process
+to create the real catalogue with `isSample: false`. Voucher codes are reserved in
+`voucherCodes/{code}` in the same transaction as the redemption.
+Venue geofences are not seeded from the demo coordinates: create
+`venueGeofences/{venueId}` documents with numeric `latitude` and `longitude` using verified
+organizer-provided coordinates and set `isSample: false`. Missing, sample, or unverified geofences
+cannot issue points. Firestore
+rules deny client reads and writes to wallet, registration, check-in, inventory, and geofence data.
+
+Signup, registration, attendance, and redemption awards update `availablePoints` and their ledger
+entry in one transaction. Historical client-only point balances and unverified interactive bonuses
+are not spendable for Firebase accounts.
 
 `getMyPredictions` includes grading fields after a result is processed. Client-writable user state
 is not an authority for prediction grades or prediction-source transactions.

@@ -4,8 +4,12 @@
 <dict>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>URJA uses a venue photo to verify your event check-in.</string>
 	<key>CFBundleDisplayName</key>
 	<string>URJA 2027</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>URJA uses your location to verify that you are at the event venue.</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

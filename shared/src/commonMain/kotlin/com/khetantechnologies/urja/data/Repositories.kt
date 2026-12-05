@@ -1,6 +1,7 @@
 package com.khetantechnologies.urja.data
 
 import com.khetantechnologies.urja.model.CollegeStanding
+import com.khetantechnologies.urja.model.EventRegistration
 import com.khetantechnologies.urja.model.FestMatch
 import com.khetantechnologies.urja.model.FutureChampion
 import com.khetantechnologies.urja.model.GoodieItem
@@ -9,10 +10,12 @@ import com.khetantechnologies.urja.model.LeaderboardEntry
 import com.khetantechnologies.urja.model.LegendProfile
 import com.khetantechnologies.urja.model.PastEdition
 import com.khetantechnologies.urja.model.PointTransaction
+import com.khetantechnologies.urja.model.RedeemedVoucher
 import com.khetantechnologies.urja.model.SportEvent
 import com.khetantechnologies.urja.model.TransformationMilestone
 import com.khetantechnologies.urja.model.UserPrediction
 import com.khetantechnologies.urja.model.UserProfile
+import com.khetantechnologies.urja.model.VenueCheckInRecord
 import com.khetantechnologies.urja.model.VenueInfo
 
 /**
@@ -115,4 +118,26 @@ data class PointsLeaderboardSnapshot(
 interface PointsRepository {
     suspend fun loadPredictionLedger(): List<PointTransaction>
     suspend fun loadLeaderboards(): PointsLeaderboardSnapshot
+}
+
+data class CheckInEvidence(
+    val latitude: Double,
+    val longitude: Double,
+    val photoDataUrl: String,
+)
+
+data class RewardsSnapshot(
+    val goodies: List<GoodieItem>,
+    val transactions: List<PointTransaction>,
+    val registrations: List<EventRegistration>,
+    val checkIns: Map<String, VenueCheckInRecord>,
+    val redeemedVouchers: List<RedeemedVoucher>,
+)
+
+/** Server-owned wallet, registration, attendance and redemption operations. */
+interface RewardsRepository {
+    suspend fun loadRewardsSnapshot(): RewardsSnapshot
+    suspend fun registerTeamForEvent(registration: EventRegistration): EventRegistration
+    suspend fun submitVenueCheckIn(matchId: String, evidence: CheckInEvidence): VenueCheckInRecord
+    suspend fun redeemGoodie(goodieId: String, requestId: String): RedeemedVoucher
 }

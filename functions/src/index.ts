@@ -1,3 +1,4 @@
+import { getAuth } from "firebase-admin/auth";
 import { initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
 import { onDocumentUpdated } from "firebase-functions/v2/firestore";
@@ -6,6 +7,13 @@ import { gradeCompletedMatchHandler } from "./grading.js";
 import { listMatchesHandler, publishMatchUpdateHandler, toHandlerRequest } from "./matches.js";
 import { listMyPredictionsHandler, savePredictionHandler } from "./predictions.js";
 import { getLeaderboardsHandler, getMyPointLedgerHandler } from "./points.js";
+import {
+  awardWelcomeBonusHandler,
+  getRewardsDataHandler,
+  redeemGoodieHandler,
+  registerTeamHandler,
+  submitVenueCheckInHandler,
+} from "./rewards.js";
 
 initializeApp();
 
@@ -77,6 +85,60 @@ export const getMyPointLedger = onCall(async (request) =>
 
 export const getLeaderboards = onCall(async (request) =>
   getLeaderboardsHandler(
+    {
+      data: request.data,
+      auth: request.auth ? { uid: request.auth.uid } : null,
+    },
+    firestore,
+  ),
+);
+
+export const getRewardsData = onCall(async (request) =>
+  getRewardsDataHandler(
+    {
+      data: request.data,
+      auth: request.auth ? { uid: request.auth.uid } : null,
+    },
+    firestore,
+  ),
+);
+
+export const awardWelcomeBonus = onCall(async (request) => {
+  if (!request.auth) {
+    return awardWelcomeBonusHandler({ data: {}, auth: null }, firestore);
+  }
+  const user = await getAuth().getUser(request.auth.uid);
+  return awardWelcomeBonusHandler(
+    {
+      data: { authCreatedAtMillis: Date.parse(user.metadata.creationTime) },
+      auth: { uid: request.auth.uid },
+    },
+    firestore,
+  );
+});
+
+export const registerTeamForEvent = onCall(async (request) =>
+  registerTeamHandler(
+    {
+      data: request.data,
+      auth: request.auth ? { uid: request.auth.uid } : null,
+    },
+    firestore,
+  ),
+);
+
+export const submitVenueCheckIn = onCall(async (request) =>
+  submitVenueCheckInHandler(
+    {
+      data: request.data,
+      auth: request.auth ? { uid: request.auth.uid } : null,
+    },
+    firestore,
+  ),
+);
+
+export const redeemGoodie = onCall(async (request) =>
+  redeemGoodieHandler(
     {
       data: request.data,
       auth: request.auth ? { uid: request.auth.uid } : null,
