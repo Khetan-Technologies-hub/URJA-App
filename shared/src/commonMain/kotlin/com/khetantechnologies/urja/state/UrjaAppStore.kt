@@ -17,6 +17,8 @@ import com.khetantechnologies.urja.data.MatchRepository
 import com.khetantechnologies.urja.data.ProfileRepository
 import com.khetantechnologies.urja.data.PredictionGrader
 import com.khetantechnologies.urja.data.PredictionRepository
+import com.khetantechnologies.urja.data.PointsLeaderboardSnapshot
+import com.khetantechnologies.urja.data.PointsRepository
 import com.khetantechnologies.urja.model.CheckInStatus
 import com.khetantechnologies.urja.model.CollegeStanding
 import com.khetantechnologies.urja.model.EventRegistration
@@ -82,6 +84,7 @@ class UrjaAppStore(
     val grader: PredictionGrader = DefaultPredictionGrader,
     private val profileRepo: ProfileRepository? = (authRepo as? ProfileRepository),
     private val predictionRepo: PredictionRepository? = (authRepo as? PredictionRepository),
+    private val pointsRepo: PointsRepository? = (authRepo as? PointsRepository),
     private val storeScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
 ) {
     private data class SaveRequest(val uid: String, val state: UserState)
@@ -400,6 +403,8 @@ class UrjaAppStore(
         ),
     )
         private set
+    private var serverPredictionLedger by mutableStateOf<List<PointTransaction>>(emptyList())
+    private var serverLeaderboards by mutableStateOf<PointsLeaderboardSnapshot?>(null)
 
     var feedbackMessage by mutableStateOf<String?>(null)
         private set
@@ -509,14 +514,16 @@ class UrjaAppStore(
     val individualLeaderboard: List<LeaderboardEntry>
         get() {
             val user = currentUser
+            serverLeaderboards?.let { return it.individuals }
             val me = LeaderboardEntry(
                 id = user?.id ?: "guest_me",
                 name = user?.name ?: "You (Guest)",
                 college = user?.college ?: "TIET Patiala",
-                points = totalEarnedPoints,
-                accuracyPercent = computePredictionAccuracy(),
+                points = if (usesServerPoints) 0 else totalEarnedPoints,
+                accuracyPercent = if (usesServerPoints) 0 else computePredictionAccuracy(),
                 isCurrentUser = true,
             )
+            if (usesServerPoints) return listOf(me)
             return (seedLeaderboard + me).sortedByDescending { it.points }
         }
 
@@ -525,6 +532,7 @@ class UrjaAppStore(
 
     val collegeStandings: List<CollegeStanding>
         get() {
+            serverLeaderboards?.let { return it.colleges }
             val myCollege = currentUser?.college ?: "TIET Patiala"
             return individualLeaderboard
                 .groupBy { it.college }
@@ -538,6 +546,10 @@ class UrjaAppStore(
                 }
                 .sortedByDescending { it.totalPoints }
         }
+
+    private val usesServerPoints: Boolean
+        get() = pointsRepo != null &&
+            !(authRepo is FirebaseUrjaRepository && currentUser?.id == "demo_athlete")
 
     // --- Navigation (E0.5) ---
 
@@ -725,7 +737,8 @@ class UrjaAppStore(
     private fun completeSignIn(profile: UserProfile, toast: String) {
         hasFinishedIntro = true
         currentUser = profile
-        if (authRepo is FirebaseUrjaRepository) clearUserState()
+        val firebaseDemoSession = authRepo is FirebaseUrjaRepository && profile.id == "demo_athlete"
+        if (authRepo is FirebaseUrjaRepository && !firebaseDemoSession) clearUserState()
         backStack = listOf(UrjaRoute.Hub)
         feedbackMessage = toast
         celebrationTick += 1
@@ -741,7 +754,7 @@ class UrjaAppStore(
             PredictionPersistenceStatus.IDLE
         }
         predictionPersistenceError = null
-        userStateRepo?.let { repo ->
+        userStateRepo?.takeUnless { firebaseDemoSession }?.let { repo ->
             storeScope.launch {
                 try {
                     val st = repo.loadUserState(profile.id)
@@ -750,7 +763,8 @@ class UrjaAppStore(
                         registrations = st.registrations
                         if (predictionRepo == null) predictions = st.predictions.toMap()
                         checkIns = st.checkIns.toMap()
-                        transactions = st.transactions
+                        transactions = st.transactions.filterNot { it.source == PointSource.PREDICTION }
+                        syncPredictionLedger()
                         redeemedVouchers = st.redeemedVouchers
                         starredMatchIds = st.starredMatchIds.toSet()
                         claimedBonusIds = st.claimedBonusIds.toSet()
@@ -768,7 +782,7 @@ class UrjaAppStore(
                 }
             }
         }
-        predictionRepo?.let { repo ->
+        predictionRepo?.takeUnless { firebaseDemoSession }?.let { repo ->
             storeScope.launch {
                 try {
                     val loaded = repo.loadPredictions()
@@ -782,6 +796,23 @@ class UrjaAppStore(
                     if (currentUser?.id != profile.id) return@launch
                     predictionPersistenceStatus = PredictionPersistenceStatus.FAILED
                     predictionPersistenceError = e.message ?: "Unable to load predictions."
+                }
+            }
+        }
+        pointsRepo?.takeUnless { firebaseDemoSession }?.let { repo ->
+            storeScope.launch {
+                try {
+                    val ledger = repo.loadPredictionLedger()
+                    val leaderboards = repo.loadLeaderboards()
+                    if (currentUser?.id != profile.id) return@launch
+                    serverPredictionLedger = ledger
+                    serverLeaderboards = leaderboards
+                    syncPredictionLedger()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (currentUser?.id != profile.id) return@launch
+                    feedbackMessage = "Points could not be loaded: ${e.message ?: "Unknown error"}"
                 }
             }
         }
@@ -802,6 +833,8 @@ class UrjaAppStore(
         predictions = emptyMap()
         checkIns = emptyMap()
         transactions = emptyList()
+        serverPredictionLedger = emptyList()
+        serverLeaderboards = null
         redeemedVouchers = emptyList()
         starredMatchIds = emptySet()
         claimedBonusIds = emptySet()
@@ -817,7 +850,7 @@ class UrjaAppStore(
     }
 
     fun signOut() {
-        val wasFirebase = authRepo is FirebaseUrjaRepository
+        val wasFirebase = authRepo is FirebaseUrjaRepository && currentUser?.id != "demo_athlete"
         // Drop the previous athlete's data so a different account can't inherit it.
         if (wasFirebase) {
             clearUserState()
@@ -929,6 +962,10 @@ class UrjaAppStore(
         officialWinner: String? = null,
         officialBonusAnswers: Map<String, String>? = null,
     ) {
+        if (usesServerPoints) {
+            feedbackMessage = "Match results and prediction points are managed by the server."
+            return
+        }
         val target = matches.firstOrNull { it.id == matchId } ?: return
         if (target.status == MatchStatus.COMPLETED) return
 
@@ -1221,6 +1258,12 @@ class UrjaAppStore(
         val uid = currentUser?.id ?: return
         if (userStateRepo == null) return
         saveRequests.trySend(SaveRequest(uid, snapshotUserState()))
+    }
+
+    private fun syncPredictionLedger() {
+        transactions = serverPredictionLedger + transactions.filterNot {
+            it.source == PointSource.PREDICTION
+        }
     }
 
     private fun snapshotUserState() = UserState(

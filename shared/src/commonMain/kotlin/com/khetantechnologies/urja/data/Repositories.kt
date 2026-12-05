@@ -1,5 +1,6 @@
 package com.khetantechnologies.urja.data
 
+import com.khetantechnologies.urja.model.CollegeStanding
 import com.khetantechnologies.urja.model.FestMatch
 import com.khetantechnologies.urja.model.FutureChampion
 import com.khetantechnologies.urja.model.GoodieItem
@@ -7,6 +8,7 @@ import com.khetantechnologies.urja.model.HeritageSport
 import com.khetantechnologies.urja.model.LeaderboardEntry
 import com.khetantechnologies.urja.model.LegendProfile
 import com.khetantechnologies.urja.model.PastEdition
+import com.khetantechnologies.urja.model.PointTransaction
 import com.khetantechnologies.urja.model.SportEvent
 import com.khetantechnologies.urja.model.TransformationMilestone
 import com.khetantechnologies.urja.model.UserPrediction
@@ -102,4 +104,15 @@ interface PredictionRepository {
     suspend fun loadPredictions(): Map<String, UserPrediction>
 
     suspend fun savePrediction(prediction: UserPrediction): UserPrediction
+}
+
+data class PointsLeaderboardSnapshot(
+    val individuals: List<LeaderboardEntry>,
+    val colleges: List<CollegeStanding>,
+)
+
+/** Server-owned prediction awards and leaderboard totals for a signed-in athlete. */
+interface PointsRepository {
+    suspend fun loadPredictionLedger(): List<PointTransaction>
+    suspend fun loadLeaderboards(): PointsLeaderboardSnapshot
 }

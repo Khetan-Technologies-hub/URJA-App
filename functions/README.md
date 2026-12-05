@@ -32,7 +32,25 @@ only after completion. A completed match also stores `officialWinner`, `official
 
 Prediction records live at `predictions/{uid}/matches/{matchId}`. The callable sets `createdAt` and
 `updatedAt` using Firestore server timestamps; Firestore rules allow athletes to read only their
-own records and deny client writes. Grading, points, and redemption are tracked separately.
+own records and deny client writes.
+
+## Prediction grading and points
+
+When a match transitions from `LIVE` to `COMPLETED`, `gradePredictionsOnResult` grades its saved
+predictions using the winner, bonus-question rewards, and perfect-sweep rules. Each athlete's
+grading fields, deterministic ledger entry at
+`pointLedgers/{uid}/transactions/prediction_{matchId}`, and aggregate record at
+`pointsAccounts/{uid}` are written atomically. Reprocessing the same result cannot award the
+prediction twice. A zero-point prediction still receives a ledger entry and counts toward accuracy.
+
+Point accounts and ledgers are server-owned; Firestore rules deny client access to accounts and
+allow athletes to read only their own ledger. `getMyPointLedger` returns the authenticated athlete's
+prediction awards, while `getLeaderboards` returns individual and college totals from point
+accounts and always includes the current athlete. These leaderboard totals intentionally include
+prediction awards only; other app point sources remain outside this backend aggregate.
+
+`getMyPredictions` includes grading fields after a result is processed. Client-writable user state
+is not an authority for prediction grades or prediction-source transactions.
 
 ## Local checks
 
