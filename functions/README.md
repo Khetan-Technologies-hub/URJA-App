@@ -21,10 +21,16 @@ only after completion. A completed match also stores `officialWinner`, `official
 ## Callables
 
 - `getMatches` returns fixtures and published results ordered by match document ID.
-- `publishMatchUpdate` accepts `{ matchId, status: "LIVE" }` to start an upcoming match, or a
-  completed-result payload with scores, winner, and one official answer per bonus question.
-  Allowed transitions are `UPCOMING -> LIVE -> COMPLETED`; clients cannot write match documents
-  directly.
+- `publishMatchUpdate` accepts `{ matchId, status: "LIVE" }` to start an upcoming match,
+  `{ matchId, status: "LIVE", scoreA, scoreB }` to update the scores of a live match, or a
+  completed-result payload with scores, winner, and one official answer per bonus question. Score
+  updates require both non-empty scores (up to 32 characters). Allowed transitions are
+  `UPCOMING -> LIVE -> COMPLETED`; completed results are immutable.
+- Every successful match publication atomically updates the authoritative `matches/{matchId}`
+  document and its sanitized `liveMatchFeed/{matchId}` projection. The projection contains only
+  `matchId`, `status`, `scoreA`, `scoreB`, and the server-generated `updatedAt` timestamp.
+  Authenticated clients may read this projection; client writes and direct access to authoritative
+  match documents are denied by Firestore rules.
 - `savePrediction` accepts `{ matchId, pickedWinner, bonusAnswers }`. It derives the athlete ID from
   Firebase Auth, checks the current match and answer options, rejects any match not `UPCOMING`, and
   creates or revises the athlete's single record for that match.
@@ -87,4 +93,5 @@ is not an authority for prediction grades or prediction-source transactions.
 ## Local checks
 
 Run `npm test` from this package. It builds the functions and runs handler and Firestore rule tests
-against the local Firestore emulator; it does not deploy to or require credentials for production.
+against the local Firestore and Auth emulators; it does not deploy to or require credentials for
+production.

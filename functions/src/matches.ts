@@ -1,4 +1,4 @@
-import { FieldPath, type Firestore } from "firebase-admin/firestore";
+import { FieldPath, FieldValue, type Firestore } from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/v2/https";
 
 type MatchStatus = "UPCOMING" | "LIVE" | "COMPLETED";
@@ -46,14 +46,21 @@ type HandlerRequest<T> = {
   auth: { uid: string; isOrganizer: boolean } | null;
 };
 
-type PublishMatchUpdate = {
-  matchId: string;
-  status: "LIVE" | "COMPLETED";
-  scoreA?: string;
-  scoreB?: string;
-  officialWinner?: string;
-  officialBonusAnswers?: Record<string, string>;
-};
+type PublishMatchUpdate =
+  | {
+      matchId: string;
+      status: "LIVE";
+      scoreA?: string;
+      scoreB?: string;
+    }
+  | {
+      matchId: string;
+      status: "COMPLETED";
+      scoreA: string;
+      scoreB: string;
+      officialWinner: string;
+      officialBonusAnswers: Record<string, string>;
+    };
 
 function isMatchStatus(value: unknown): value is MatchStatus {
   return value === "UPCOMING" || value === "LIVE" || value === "COMPLETED";
@@ -188,6 +195,17 @@ function requireAuthenticated(request: HandlerRequest<unknown>): void {
   }
 }
 
+function parseScore(value: unknown, field: string): string {
+  if (
+    typeof value !== "string" ||
+    value.trim().length === 0 ||
+    value.length > 32
+  ) {
+    throw new HttpsError("invalid-argument", `Provide a valid ${field} score.`);
+  }
+  return value;
+}
+
 export async function listMatchesHandler(
   request: HandlerRequest<unknown>,
   firestore: Firestore,
@@ -215,16 +233,22 @@ function parseUpdate(value: unknown): PublishMatchUpdate {
   }
 
   if (data.status === "LIVE") {
-    return { matchId: data.matchId, status: "LIVE" };
+    const hasScoreA = data.scoreA !== undefined;
+    const hasScoreB = data.scoreB !== undefined;
+    if (hasScoreA !== hasScoreB) {
+      throw new HttpsError("invalid-argument", "Provide both live scores.");
+    }
+    return hasScoreA
+      ? {
+          matchId: data.matchId,
+          status: "LIVE",
+          scoreA: parseScore(data.scoreA, "team A"),
+          scoreB: parseScore(data.scoreB, "team B"),
+        }
+      : { matchId: data.matchId, status: "LIVE" };
   }
 
   if (
-    typeof data.scoreA !== "string" ||
-    data.scoreA.trim().length === 0 ||
-    data.scoreA.length > 32 ||
-    typeof data.scoreB !== "string" ||
-    data.scoreB.trim().length === 0 ||
-    data.scoreB.length > 32 ||
     typeof data.officialWinner !== "string" ||
     typeof data.officialBonusAnswers !== "object" ||
     data.officialBonusAnswers === null ||
@@ -239,22 +263,17 @@ function parseUpdate(value: unknown): PublishMatchUpdate {
   return {
     matchId: data.matchId,
     status: "COMPLETED",
-    scoreA: data.scoreA,
-    scoreB: data.scoreB,
+    scoreA: parseScore(data.scoreA, "team A"),
+    scoreB: parseScore(data.scoreB, "team B"),
     officialWinner: data.officialWinner,
     officialBonusAnswers: data.officialBonusAnswers as Record<string, string>,
   };
 }
 
-function validateFinalResult(match: MatchRecord, update: PublishMatchUpdate): void {
-  if (
-    update.scoreA === undefined ||
-    update.scoreB === undefined ||
-    update.officialWinner === undefined ||
-    update.officialBonusAnswers === undefined
-  ) {
-    throw new HttpsError("invalid-argument", "Final result fields are required.");
-  }
+function validateFinalResult(
+  match: MatchRecord,
+  update: Extract<PublishMatchUpdate, { status: "COMPLETED" }>,
+): void {
   if (update.officialWinner !== match.teamA && update.officialWinner !== match.teamB) {
     throw new HttpsError("invalid-argument", "Winner must be one of the match teams.");
   }
@@ -285,6 +304,7 @@ export async function publishMatchUpdateHandler(
 
   const update = parseUpdate(request.data);
   const matchRef = firestore.collection("matches").doc(update.matchId);
+  const feedRef = firestore.collection("liveMatchFeed").doc(update.matchId);
   return firestore.runTransaction(async (transaction) => {
     const snapshot = await transaction.get(matchRef);
     if (!snapshot.exists) {
@@ -292,24 +312,67 @@ export async function publishMatchUpdateHandler(
     }
 
     const match = readMatch(snapshot.id, snapshot.data() as Record<string, unknown>);
-    if (update.status === "LIVE" && match.status === "UPCOMING") {
+    if (
+      update.status === "LIVE" &&
+      match.status === "UPCOMING" &&
+      update.scoreA === undefined &&
+      update.scoreB === undefined
+    ) {
+      const updatedAt = FieldValue.serverTimestamp();
       transaction.update(matchRef, {
         status: "LIVE",
-        updatedAt: new Date().toISOString(),
+        updatedAt,
+      });
+      transaction.set(feedRef, {
+        matchId: match.id,
+        status: "LIVE",
+        scoreA: match.scoreA,
+        scoreB: match.scoreB,
+        updatedAt,
+      });
+      return { matchId: match.id, status: "LIVE" };
+    }
+
+    if (
+      update.status === "LIVE" &&
+      match.status === "LIVE" &&
+      update.scoreA !== undefined &&
+      update.scoreB !== undefined
+    ) {
+      const updatedAt = FieldValue.serverTimestamp();
+      transaction.update(matchRef, {
+        scoreA: update.scoreA,
+        scoreB: update.scoreB,
+        updatedAt,
+      });
+      transaction.set(feedRef, {
+        matchId: match.id,
+        status: "LIVE",
+        scoreA: update.scoreA,
+        scoreB: update.scoreB,
+        updatedAt,
       });
       return { matchId: match.id, status: "LIVE" };
     }
 
     if (update.status === "COMPLETED" && match.status === "LIVE") {
       validateFinalResult(match, update);
+      const updatedAt = FieldValue.serverTimestamp();
       transaction.update(matchRef, {
         status: "COMPLETED",
         scoreA: update.scoreA,
         scoreB: update.scoreB,
         officialWinner: update.officialWinner,
         officialBonusAnswers: update.officialBonusAnswers,
-        resultPostedAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
+        resultPostedAt: updatedAt,
+        updatedAt,
+      });
+      transaction.set(feedRef, {
+        matchId: match.id,
+        status: "COMPLETED",
+        scoreA: update.scoreA,
+        scoreB: update.scoreB,
+        updatedAt,
       });
       return { matchId: match.id, status: "COMPLETED" };
     }

@@ -12,6 +12,7 @@ import {
 const projectId = "demo-urja-functions";
 let app: App;
 let firestore: Firestore;
+let authenticatedIdToken: string;
 
 type TestRequest = {
   data: unknown;
@@ -72,13 +73,33 @@ before(async () => {
   if (!process.env.FIRESTORE_EMULATOR_HOST) {
     throw new Error("Run these tests with the Firestore emulator.");
   }
+  const authHost = process.env.FIREBASE_AUTH_EMULATOR_HOST ?? "127.0.0.1:9099";
+  const authResponse = await fetch(
+    `http://${authHost}/identitytoolkit.googleapis.com/v1/accounts:signUp?key=fake-api-key`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: "matches-tests@example.test",
+        password: "test-password",
+        returnSecureToken: true,
+      }),
+    },
+  );
+  const authBody = (await authResponse.json()) as { idToken?: unknown };
+  if (!authResponse.ok || typeof authBody.idToken !== "string") {
+    throw new Error("Could not create an authenticated Firestore emulator test user.");
+  }
+  authenticatedIdToken = authBody.idToken;
   app = initializeApp({ projectId }, "matches-tests");
   firestore = getFirestore(app);
 });
 
 beforeEach(async () => {
-  const existing = await firestore.collection("matches").get();
-  await Promise.all(existing.docs.map((document) => document.ref.delete()));
+  for (const collectionName of ["matches", "liveMatchFeed"]) {
+    const existing = await firestore.collection(collectionName).get();
+    await Promise.all(existing.docs.map((document) => document.ref.delete()));
+  }
 });
 
 after(async () => {
@@ -153,6 +174,58 @@ test("only an organizer can publish a match update", async () => {
     (error: unknown) => error instanceof HttpsError && error.code === "permission-denied",
   );
   assert.equal((await firestore.collection("matches").doc("match-1").get()).get("status"), "UPCOMING");
+
+  await firestore.collection("matches").doc("match-1").update({ status: "LIVE" });
+  await assert.rejects(
+    publishMatchUpdateHandler(
+      request({ matchId: "match-1", status: "LIVE", scoreA: "1", scoreB: "0" }),
+      firestore,
+    ),
+    (error: unknown) => error instanceof HttpsError && error.code === "permission-denied",
+  );
+  assert.equal((await firestore.collection("matches").doc("match-1").get()).get("scoreA"), "0");
+});
+
+test("live score updates require a live match and two valid scores", async () => {
+  await firestore.collection("matches").doc("match-1").set(matchFixture());
+
+  await assert.rejects(
+    publishMatchUpdateHandler(
+      request({ matchId: "match-1", status: "LIVE", scoreA: "1", scoreB: "0" }, true),
+      firestore,
+    ),
+    (error: unknown) => error instanceof HttpsError && error.code === "failed-precondition",
+  );
+  assert.equal((await firestore.collection("matches").doc("match-1").get()).get("scoreA"), "0");
+
+  await publishMatchUpdateHandler(
+    request({ matchId: "match-1", status: "LIVE" }, true),
+    firestore,
+  );
+  for (const payload of [
+    { matchId: "match-1", status: "LIVE", scoreA: "1" },
+    { matchId: "match-1", status: "LIVE", scoreA: "", scoreB: "0" },
+    { matchId: "match-1", status: "LIVE", scoreA: "123456789012345678901234567890123", scoreB: "0" },
+  ]) {
+    await assert.rejects(
+      publishMatchUpdateHandler(request(payload, true), firestore),
+      (error: unknown) => error instanceof HttpsError && error.code === "invalid-argument",
+    );
+  }
+  assert.equal((await firestore.collection("matches").doc("match-1").get()).get("scoreA"), "0");
+
+  const updated = await publishMatchUpdateHandler(
+    request({ matchId: "match-1", status: "LIVE", scoreA: "2", scoreB: "1" }, true),
+    firestore,
+  );
+  assert.deepEqual(updated, { matchId: "match-1", status: "LIVE" });
+  const stored = await firestore.collection("matches").doc("match-1").get();
+  assert.equal(stored.get("scoreA"), "2");
+  assert.equal(stored.get("scoreB"), "1");
+  const feed = await firestore.collection("liveMatchFeed").doc("match-1").get();
+  assert.equal(feed.get("scoreA"), "2");
+  assert.equal(feed.get("scoreB"), "1");
+  assert.ok(feed.get("updatedAt"));
 });
 
 test("organizer can transition a match from upcoming through live to completed", async () => {
@@ -163,6 +236,14 @@ test("organizer can transition a match from upcoming through live to completed",
     firestore,
   );
   assert.deepEqual(live, { matchId: "match-1", status: "LIVE" });
+  const liveFeed = await firestore.collection("liveMatchFeed").doc("match-1").get();
+  assert.deepEqual(
+    Object.keys(liveFeed.data() ?? {}).sort(),
+    ["matchId", "scoreA", "scoreB", "status", "updatedAt"],
+  );
+  assert.equal(liveFeed.get("status"), "LIVE");
+  assert.equal(liveFeed.get("scoreA"), "0");
+  assert.ok(liveFeed.get("updatedAt"));
 
   const completed = await publishMatchUpdateHandler(
     request(
@@ -182,6 +263,15 @@ test("organizer can transition a match from upcoming through live to completed",
   const stored = await firestore.collection("matches").doc("match-1").get();
   assert.equal(stored.get("status"), "COMPLETED");
   assert.equal(stored.get("officialWinner"), "TIET Patiala");
+  const completedFeed = await firestore.collection("liveMatchFeed").doc("match-1").get();
+  assert.deepEqual(
+    Object.keys(completedFeed.data() ?? {}).sort(),
+    ["matchId", "scoreA", "scoreB", "status", "updatedAt"],
+  );
+  assert.equal(completedFeed.get("status"), "COMPLETED");
+  assert.equal(completedFeed.get("scoreA"), "2");
+  assert.equal(completedFeed.get("officialWinner"), undefined);
+  assert.ok(completedFeed.get("updatedAt"));
   const resultView = await listMatchesHandler(
     { data: {}, auth: { uid: "athlete-1", isOrganizer: false } },
     firestore,
@@ -191,6 +281,41 @@ test("organizer can transition a match from upcoming through live to completed",
     q_margin: "1 Goal",
     q_top: "Athlete A",
   });
+
+  await assert.rejects(
+    publishMatchUpdateHandler(
+      request({ matchId: "match-1", status: "LIVE", scoreA: "9", scoreB: "9" }, true),
+      firestore,
+    ),
+    (error: unknown) => error instanceof HttpsError && error.code === "failed-precondition",
+  );
+  const unchanged = await firestore.collection("matches").doc("match-1").get();
+  const unchangedFeed = await firestore.collection("liveMatchFeed").doc("match-1").get();
+  assert.equal(unchanged.get("scoreA"), "2");
+  assert.equal(unchanged.get("scoreB"), "1");
+  assert.equal(unchangedFeed.get("scoreA"), "2");
+  assert.equal(unchangedFeed.get("scoreB"), "1");
+
+  await assert.rejects(
+    publishMatchUpdateHandler(
+      request(
+        {
+          matchId: "match-1",
+          status: "COMPLETED",
+          scoreA: "3",
+          scoreB: "0",
+          officialWinner: "TIET Patiala",
+          officialBonusAnswers: { q_margin: "1 Goal", q_top: "Athlete A" },
+        },
+        true,
+      ),
+      firestore,
+    ),
+    (error: unknown) => error instanceof HttpsError && error.code === "failed-precondition",
+  );
+  const unchangedAfterResubmission = await firestore.collection("matches").doc("match-1").get();
+  assert.equal(unchangedAfterResubmission.get("scoreA"), "2");
+  assert.equal(unchangedAfterResubmission.get("scoreB"), "1");
 });
 
 test("rejects invalid results and invalid match-state transitions", async () => {
@@ -235,6 +360,12 @@ test("rejects invalid results and invalid match-state transitions", async () => 
     ),
     (error: unknown) => error instanceof HttpsError && error.code === "invalid-argument",
   );
+  const unchanged = await firestore.collection("matches").doc("match-1").get();
+  const unchangedFeed = await firestore.collection("liveMatchFeed").doc("match-1").get();
+  assert.equal(unchanged.get("status"), "LIVE");
+  assert.equal(unchanged.get("scoreA"), "0");
+  assert.equal(unchangedFeed.get("status"), "LIVE");
+  assert.equal(unchangedFeed.get("scoreA"), "0");
 });
 
 test("clients cannot directly read or write authoritative match documents", async () => {
@@ -252,4 +383,31 @@ test("clients cannot directly read or write authoritative match documents", asyn
     body: JSON.stringify({ fields: { status: { stringValue: "LIVE" } } }),
   });
   assert.equal(write.status, 403);
+
+  const feedEndpoint =
+    `http://${host}/v1/projects/${projectId}/databases/(default)/documents/liveMatchFeed/client-read`;
+  const unauthenticatedFeedRead = await fetch(feedEndpoint);
+  assert.equal(unauthenticatedFeedRead.status, 403);
+
+  await firestore.collection("liveMatchFeed").doc("client-read").set({
+    matchId: "client-read",
+    status: "LIVE",
+    scoreA: "1",
+    scoreB: "0",
+    updatedAt: new Date().toISOString(),
+  });
+  const authenticatedFeedRead = await fetch(feedEndpoint, {
+    headers: { Authorization: `Bearer ${authenticatedIdToken}` },
+  });
+  assert.equal(authenticatedFeedRead.status, 200);
+
+  const authenticatedFeedWrite = await fetch(feedEndpoint, {
+    method: "PATCH",
+    headers: {
+      Authorization: `Bearer ${authenticatedIdToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ fields: { scoreA: { stringValue: "999" } } }),
+  });
+  assert.equal(authenticatedFeedWrite.status, 403);
 });
