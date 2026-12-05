@@ -10,6 +10,7 @@ import com.khetantechnologies.urja.model.UrjaRoute
 import com.khetantechnologies.urja.model.UserPrediction
 import com.khetantechnologies.urja.model.formatPoints
 import com.khetantechnologies.urja.state.UrjaAppStore
+import com.khetantechnologies.urja.ui.content.FestShowcase
 import com.khetantechnologies.urja.ui.theme.UrjaWindowSizeClass
 import com.khetantechnologies.urja.ui.theme.computeUrjaLayoutInfo
 import kotlinx.coroutines.test.runTest
@@ -23,6 +24,16 @@ class UrjaAppLogicTest {
 
     /** The repository contracts are suspend, so tests await the snapshot like the app does. */
     private suspend fun loadedStore(): UrjaAppStore = UrjaAppStore().also { it.loadInitialData() }
+
+    @Test
+    fun deviceNotificationIdentifiersAreUniqueAndMatchLinksResolve() = runTest {
+        val store = loadedStore()
+        val notifications = FestShowcase.notifications
+
+        assertEquals(notifications.size, notifications.map { it.id }.distinct().size)
+        assertTrue(notifications.all { it.id.isNotBlank() })
+        assertTrue(notifications.mapNotNull { it.matchId }.all { store.getMatchById(it) != null })
+    }
 
     @Test
     fun fourErasFollowEvolutionOrderAndBacklogContentCounts() = runTest {

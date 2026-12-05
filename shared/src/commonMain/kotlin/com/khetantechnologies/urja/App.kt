@@ -34,6 +34,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,6 +46,12 @@ import androidx.compose.ui.unit.sp
 import com.khetantechnologies.urja.model.FestModal
 import com.khetantechnologies.urja.model.FestTab
 import com.khetantechnologies.urja.data.FirebaseUrjaRepository
+import com.khetantechnologies.urja.notifications.NotificationPermissionStatus
+import com.khetantechnologies.urja.notifications.getNotificationPermissionStatus
+import com.khetantechnologies.urja.notifications.getPendingNotificationMatchId
+import com.khetantechnologies.urja.notifications.requestNotificationPermission
+import com.khetantechnologies.urja.notifications.scheduleDeviceNotification
+import com.khetantechnologies.urja.ui.content.FestShowcase
 import com.khetantechnologies.urja.state.UrjaAppStore
 import com.khetantechnologies.urja.ui.components.Hairline
 import com.khetantechnologies.urja.ui.components.PageMargin
@@ -112,6 +120,10 @@ fun App() {
     var venueDetail by remember { mutableStateOf<String?>(null) }
     var profileEdit by remember { mutableStateOf(false) }
 
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        getPendingNotificationMatchId()?.let { matchDetail = it }
+    }
+
     val screenKey = when {
         !ready -> "boot"
         !store.isSignedIn -> "auth"
@@ -126,6 +138,23 @@ fun App() {
     }
 
     LaunchedEffect(store) {
+        val permissionStatus = if (getNotificationPermissionStatus() == NotificationPermissionStatus.GRANTED) {
+            NotificationPermissionStatus.GRANTED
+        } else {
+            requestNotificationPermission()
+        }
+        if (permissionStatus == NotificationPermissionStatus.GRANTED) {
+            FestShowcase.notifications.forEach { notification ->
+                scheduleDeviceNotification(
+                    id = notification.id,
+                    title = "SAMPLE: ${notification.label}",
+                    body = notification.body,
+                    matchId = notification.matchId,
+                )
+            }
+        }
+        matchDetail = getPendingNotificationMatchId()
+
         store.loadInitialData()
         // Resume an existing Firebase session; without one the sign-in gate below is shown.
         if (!store.isSignedIn) {

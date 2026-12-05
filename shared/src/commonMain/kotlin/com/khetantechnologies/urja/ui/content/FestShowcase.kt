@@ -75,24 +75,29 @@ object FestShowcase {
     )
 
     data class NotificationItem(
+        val id: String,
         val label: String,
         val body: String,
         val timeLabel: String,
         val icon: ImageVector,
         val tone: Tone,
+        val matchId: String? = null,
     )
 
     enum class Tone { DARK, SUCCESS, GOLD }
 
     val notifications = listOf(
         NotificationItem(
+            id = "kickoff-alert",
             label = "15M KICKOFF ALERT",
             body = "Football Semis starts in 15 mins at Ground 2 — Tap for Arena Map route.",
             timeLabel = "2m ago",
             icon = Icons.Outlined.Schedule,
             tone = Tone.DARK,
+            matchId = "m_foot_up",
         ),
         NotificationItem(
+            id = "prediction-won",
             label = "PREDICTION WON",
             body = "Your pick TIET Wolves won! +100 URJA Coins added to your wallet.",
             timeLabel = "18m ago",
@@ -100,6 +105,7 @@ object FestShowcase {
             tone = Tone.SUCCESS,
         ),
         NotificationItem(
+            id = "era-stamp-unlocked",
             label = "ERA STAMP UNLOCKED",
             body = "You stamped ERA 2: VIRASAT! 1 Era left to complete your Digital Passport.",
             timeLabel = "1h ago",
