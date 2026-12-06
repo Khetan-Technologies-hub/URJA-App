@@ -58,8 +58,11 @@ Run the core logic, prediction grading, geofence check-in, points ledger, and te
 - On app launch, URJA requests the operating system's notification permission. If permission is denied, the Notifications sheet explains how to enable it and links to the app's notification settings.
 - The Notifications sheet has independent controls for match starts, live updates, final results, and points awarded. Preferences persist in Android SharedPreferences and iOS UserDefaults.
 - When permission and a category are enabled, matching sample inbox alerts are mirrored to native device notifications once per alert. Device titles and the inbox section identify them as `SAMPLE`; match-related alerts open the corresponding match detail.
-- These are local demo alerts from static sample data; organiser messages are not delivered remotely yet. No Firebase Console changes are needed for local mirroring.
-- For remote organiser push, configure Firebase Cloud Messaging, upload the iOS APNs authentication key in Firebase Project Settings, add the platform Messaging SDKs, and implement a trusted backend sender with device-token registration/targeting. Do not send from the client or expose server credentials in the app.
+- Signed-in devices register their FCM token and category preferences under `users/{uid}/notificationDevices/{deviceId}`. Firestore rules restrict writes to the authenticated owner; Firebase Functions send pushes only from trusted backend code.
+- A match entering `LIVE` sends a live update, score changes while live send live updates, and completion sends the result. Matches with a Firestore `kickoffAt` timestamp also receive a reminder about 15 minutes before kickoff. The scheduled reminder uses Cloud Scheduler.
+- To enable delivery, confirm Android `google-services.json` points to the intended Firebase project, enable Push Notifications for the iOS app's Apple App ID, and upload the APNs authentication key, Key ID, and Team ID in Firebase Project Settings → Cloud Messaging. Firebase Messaging is included in both app targets; the repository has Debug and Release APNs entitlements, but signing still requires the correct Apple team/provisioning profile.
+- Deploy the backend and security rules with `firebase deploy --only functions,firestore:rules`. Scheduled reminders require a Firebase billing plan that supports Cloud Scheduler. The Admin SDK uses the Functions runtime service account; never place service-account credentials or APNs private keys in the app or repository.
+- Points-awarded remains an in-app preference only until an authoritative backend points event exists; client-writable points state is not used to trigger remote pushes.
 
 ---
 

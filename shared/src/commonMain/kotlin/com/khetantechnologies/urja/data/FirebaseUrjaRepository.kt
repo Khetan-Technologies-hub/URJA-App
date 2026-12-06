@@ -6,6 +6,7 @@ import com.khetantechnologies.urja.model.PointSource
 import com.khetantechnologies.urja.model.PointTransaction
 import com.khetantechnologies.urja.model.PointsConfig
 import com.khetantechnologies.urja.model.UserProfile
+import com.khetantechnologies.urja.notifications.getRemoteNotificationDeviceId
 import dev.gitlive.firebase.Firebase
 import dev.gitlive.firebase.auth.GoogleAuthProvider
 import dev.gitlive.firebase.auth.auth
@@ -127,6 +128,13 @@ class FirebaseUrjaRepository : DemoUrjaRepository(), UserStateRepository, Profil
     }
 
     override suspend fun signOut() {
+        val uid = Firebase.auth.currentUser?.uid
+        if (uid != null) {
+            users.document(uid)
+                .collection("notificationDevices")
+                .document(getRemoteNotificationDeviceId())
+                .delete()
+        }
         clearCachedProfile()
         Firebase.auth.signOut()
     }

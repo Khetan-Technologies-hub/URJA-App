@@ -36,7 +36,11 @@ private const val PREFS_NAME = "urja_device_notifications"
 private const val PREFS_SETTINGS_NAME = "urja_notification_preferences"
 
 actual suspend fun getNotificationPermissionStatus(): NotificationPermissionStatus =
-    currentNotificationPermissionStatus()
+    currentNotificationPermissionStatus().also {
+        if (it == NotificationPermissionStatus.GRANTED) {
+            GoogleSignInActivityHolder.activity?.let(AndroidRemoteNotificationRegistration::refresh)
+        }
+    }
 
 private fun currentNotificationPermissionStatus(): NotificationPermissionStatus {
     val context = GoogleSignInActivityHolder.activity ?: return NotificationPermissionStatus.UNDETERMINED
@@ -63,6 +67,9 @@ actual suspend fun requestNotificationPermission(): NotificationPermissionStatus
                     continuation.resume(
                         if (granted) NotificationPermissionStatus.GRANTED else NotificationPermissionStatus.DENIED,
                     )
+                    if (granted) {
+                        GoogleSignInActivityHolder.activity?.let(AndroidRemoteNotificationRegistration::refresh)
+                    }
                 }
             }
         }
@@ -131,13 +138,14 @@ actual fun loadNotificationPrefs(): NotificationPrefs {
 
 actual fun persistNotificationPrefs(prefs: NotificationPrefs) {
     val context = GoogleSignInActivityHolder.activity?.applicationContext ?: return
-    context.getSharedPreferences(PREFS_SETTINGS_NAME, Context.MODE_PRIVATE)
-        .edit()
-        .putBoolean("match_starting", prefs.matchStarting)
-        .putBoolean("results_posted", prefs.resultsPosted)
-        .putBoolean("live_updates", prefs.liveStreams)
-        .putBoolean("points_awarded", prefs.pointsAwarded)
-        .apply()
+    AndroidRemoteNotificationRegistration.updatePreferences(context, prefs)
+}
+
+actual fun getRemoteNotificationDeviceId(): String {
+    val context = checkNotNull(GoogleSignInActivityHolder.activity?.applicationContext) {
+        "Notification registration is unavailable without an active app context."
+    }
+    return AndroidRemoteNotificationRegistration.deviceId(context)
 }
 
 actual fun openNotificationSettings() {

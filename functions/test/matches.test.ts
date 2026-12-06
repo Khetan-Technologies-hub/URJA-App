@@ -13,6 +13,7 @@ const projectId = "demo-urja-functions";
 let app: App;
 let firestore: Firestore;
 let authenticatedIdToken: string;
+let authenticatedUid: string;
 
 type TestRequest = {
   data: unknown;
@@ -86,11 +87,16 @@ before(async () => {
       }),
     },
   );
-  const authBody = (await authResponse.json()) as { idToken?: unknown };
-  if (!authResponse.ok || typeof authBody.idToken !== "string") {
+  const authBody = (await authResponse.json()) as { idToken?: unknown; localId?: unknown };
+  if (
+    !authResponse.ok ||
+    typeof authBody.idToken !== "string" ||
+    typeof authBody.localId !== "string"
+  ) {
     throw new Error("Could not create an authenticated Firestore emulator test user.");
   }
   authenticatedIdToken = authBody.idToken;
+  authenticatedUid = authBody.localId;
   app = initializeApp({ projectId }, "matches-tests");
   firestore = getFirestore(app);
 });
@@ -410,4 +416,49 @@ test("clients cannot directly read or write authoritative match documents", asyn
     body: JSON.stringify({ fields: { scoreA: { stringValue: "999" } } }),
   });
   assert.equal(authenticatedFeedWrite.status, 403);
+});
+
+test("notification device registrations are writable only by their owner", async () => {
+  const host = process.env.FIRESTORE_EMULATOR_HOST;
+  assert.ok(host);
+  const deviceData = {
+    fields: {
+      token: { stringValue: "test-registration-token" },
+      platform: { stringValue: "android" },
+      categories: {
+        mapValue: {
+          fields: {
+            matchStarting: { booleanValue: true },
+            liveUpdates: { booleanValue: true },
+            resultsPosted: { booleanValue: true },
+            pointsAwarded: { booleanValue: false },
+          },
+        },
+      },
+    },
+  };
+  const ownDevice =
+    `http://${host}/v1/projects/${projectId}/databases/(default)/documents/users/${authenticatedUid}/notificationDevices/device-1`;
+  const otherDevice =
+    `http://${host}/v1/projects/${projectId}/databases/(default)/documents/users/another-user/notificationDevices/device-1`;
+
+  const ownWrite = await fetch(ownDevice, {
+    method: "PATCH",
+    headers: {
+      Authorization: `Bearer ${authenticatedIdToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(deviceData),
+  });
+  assert.equal(ownWrite.status, 200);
+
+  const crossUserWrite = await fetch(otherDevice, {
+    method: "PATCH",
+    headers: {
+      Authorization: `Bearer ${authenticatedIdToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(deviceData),
+  });
+  assert.equal(crossUserWrite.status, 403);
 });

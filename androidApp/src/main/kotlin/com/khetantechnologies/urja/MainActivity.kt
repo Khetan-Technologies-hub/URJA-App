@@ -8,11 +8,18 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import com.khetantechnologies.urja.auth.GoogleSignInActivityHolder
+import com.google.firebase.auth.FirebaseAuth
+import com.khetantechnologies.urja.notifications.AndroidRemoteNotificationRegistration
 import com.khetantechnologies.urja.notifications.AndroidNotificationBridge
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 
 class MainActivity : ComponentActivity() {
+    private val authStateListener = FirebaseAuth.AuthStateListener { auth ->
+        val currentUid = auth.currentUser?.uid
+        AndroidRemoteNotificationRegistration.syncAfterAuthChange(this, currentUid)
+    }
+
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             AndroidNotificationBridge.completePermissionRequest(granted)
@@ -25,11 +32,16 @@ class MainActivity : ComponentActivity() {
         )
         super.onCreate(savedInstanceState)
         GoogleSignInActivityHolder.activity = this
+        AndroidRemoteNotificationRegistration.ensureChannel(this)
+        FirebaseAuth.getInstance().addAuthStateListener(authStateListener)
         AndroidNotificationBridge.requestPermission = { callback ->
             AndroidNotificationBridge.permissionResultCallback = callback
             notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
         }
-        intent?.getStringExtra(AndroidNotificationBridge.MATCH_ID_EXTRA)?.let {
+        val notificationMatchId =
+            intent?.getStringExtra(AndroidNotificationBridge.MATCH_ID_EXTRA)
+                ?: intent?.getStringExtra("matchId")
+        notificationMatchId?.let {
             AndroidNotificationBridge.pendingMatchId = it
         }
 
@@ -43,6 +55,12 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         AndroidNotificationBridge.pendingMatchId =
             intent.getStringExtra(AndroidNotificationBridge.MATCH_ID_EXTRA)
+                ?: intent.getStringExtra("matchId")
+    }
+
+    override fun onDestroy() {
+        FirebaseAuth.getInstance().removeAuthStateListener(authStateListener)
+        super.onDestroy()
     }
 }
 

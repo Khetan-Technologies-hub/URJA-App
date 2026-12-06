@@ -28,6 +28,8 @@ expect fun loadNotificationPrefs(): NotificationPrefs
 
 expect fun persistNotificationPrefs(prefs: NotificationPrefs)
 
+expect fun getRemoteNotificationDeviceId(): String
+
 expect fun openNotificationSettings()
 
 fun enabledSampleNotifications(prefs: NotificationPrefs) =
