@@ -30,6 +30,7 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         FirebaseApp.configure()
         GoogleSignInBridgeRegistration.register()
         UNUserNotificationCenter.current().delegate = self
+        clearLegacySampleNotifications()
         Messaging.messaging().delegate = self
         authStateHandle = Auth.auth().addStateDidChangeListener { [weak self] _, user in
             guard let self else { return }
@@ -157,6 +158,18 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
                     NSLog("Could not remove the signed-out device registration: %@", error.localizedDescription)
                 }
             }
+    }
+
+    private func clearLegacySampleNotifications() {
+        let identifiers = [
+            "kickoff-alert",
+            "live-score-update",
+            "prediction-won",
+            "era-stamp-unlocked"
+        ]
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: identifiers)
+        center.removeDeliveredNotifications(withIdentifiers: identifiers)
     }
 
     private var deviceId: String {

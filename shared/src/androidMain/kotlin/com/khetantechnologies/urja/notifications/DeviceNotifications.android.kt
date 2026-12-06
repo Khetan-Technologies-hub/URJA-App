@@ -1,10 +1,6 @@
 package com.khetantechnologies.urja.notifications
 
 import android.Manifest
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -31,8 +27,6 @@ object AndroidNotificationBridge {
     }
 }
 
-private const val CHANNEL_ID = "urja_updates"
-private const val PREFS_NAME = "urja_device_notifications"
 private const val PREFS_SETTINGS_NAME = "urja_notification_preferences"
 
 actual suspend fun getNotificationPermissionStatus(): NotificationPermissionStatus =
@@ -74,49 +68,6 @@ actual suspend fun requestNotificationPermission(): NotificationPermissionStatus
             }
         }
     }
-}
-
-actual fun scheduleDeviceNotification(id: String, title: String, body: String, matchId: String?) {
-    val activity = GoogleSignInActivityHolder.activity ?: return
-    if (currentNotificationPermissionStatus() != NotificationPermissionStatus.GRANTED) return
-
-    val preferences = activity.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-    if (preferences.getBoolean(id, false)) return
-
-    val manager = activity.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "URJA updates", NotificationManager.IMPORTANCE_DEFAULT),
-        )
-    }
-
-    val launchIntent = activity.packageManager.getLaunchIntentForPackage(activity.packageName)?.apply {
-        flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-        if (matchId != null) putExtra(AndroidNotificationBridge.MATCH_ID_EXTRA, matchId)
-    }
-    val contentIntent = launchIntent?.let {
-        PendingIntent.getActivity(
-            activity,
-            id.hashCode(),
-            it,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-    }
-    val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        Notification.Builder(activity, CHANNEL_ID)
-    } else {
-        @Suppress("DEPRECATION")
-        Notification.Builder(activity)
-    }
-        .setSmallIcon(activity.applicationInfo.icon)
-        .setContentTitle(title)
-        .setContentText(body)
-        .setStyle(Notification.BigTextStyle().bigText(body))
-        .setAutoCancel(true)
-
-    if (contentIntent != null) builder.setContentIntent(contentIntent)
-    manager.notify(id.hashCode(), builder.build())
-    preferences.edit().putBoolean(id, true).apply()
 }
 
 actual fun getPendingNotificationRoute(): UrjaRoute.MatchDetail? =

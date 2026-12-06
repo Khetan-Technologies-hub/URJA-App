@@ -51,7 +51,6 @@ import com.khetantechnologies.urja.notifications.NotificationPermissionStatus
 import com.khetantechnologies.urja.notifications.getNotificationPermissionStatus
 import com.khetantechnologies.urja.notifications.getPendingNotificationRoute
 import com.khetantechnologies.urja.notifications.requestNotificationPermission
-import com.khetantechnologies.urja.notifications.scheduleSampleInboxNotifications
 import com.khetantechnologies.urja.state.UrjaAppStore
 import com.khetantechnologies.urja.ui.components.Hairline
 import com.khetantechnologies.urja.ui.components.PageMargin
@@ -151,13 +150,8 @@ fun App() {
     }
 
     LaunchedEffect(store) {
-        val permissionStatus = if (getNotificationPermissionStatus() == NotificationPermissionStatus.GRANTED) {
-            NotificationPermissionStatus.GRANTED
-        } else {
+        if (getNotificationPermissionStatus() != NotificationPermissionStatus.GRANTED) {
             requestNotificationPermission()
-        }
-        if (permissionStatus == NotificationPermissionStatus.GRANTED) {
-            scheduleSampleInboxNotifications(store.notificationPrefs)
         }
         val notificationRoute = pendingNotificationRoute ?: getPendingNotificationRoute()
         pendingNotificationRoute = null
