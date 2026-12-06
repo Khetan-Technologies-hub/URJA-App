@@ -35,7 +35,7 @@ class ThemeContrastTest {
         val use: Use,
     )
 
-    /** Backgrounds that text sits on directly. [Paper.white] is the input-field fill. */
+    /** Paper backgrounds that text sits on directly. The white input fill is checked separately. */
     private val paperBackgrounds = listOf(
         "page" to Paper.page,
         "nav" to Paper.nav,

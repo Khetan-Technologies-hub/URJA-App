@@ -106,7 +106,7 @@ object Paper {
     val disabledText = Color(0xFF8C7E6E)
 
     /**
-     * Live dot, live plates, error messages. AA as text on paper (also on its own 12 % tint) and
+     * Live dot, live plates, error messages. AA as text on paper (also on [liveTint]) and
      * under white labels. Darkened from `#DC4040`, which failed all of those (#82).
      */
     val live = Color(0xFFBE1E1E)
