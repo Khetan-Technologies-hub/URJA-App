@@ -107,6 +107,23 @@ jobs:
       - name: Run shared iOS simulator tests
         run: ./gradlew :shared:iosSimulatorArm64Test --console=plain
 
+      # Kotlin's SwiftPM import (dev.gitlive firebase) needs the generated linkage package wired
+      # into the Xcode project. The task uses macOS-only tooling (plutil), so it runs here; the
+      # resulting patch is uploaded so it can be committed to the repo.
+      - name: Integrate KMP SwiftPM linkage package
+        run: |
+          XCODEPROJ_PATH="$PWD/iosApp/iosApp.xcodeproj" ./gradlew -p "$PWD" :shared:integrateLinkagePackage --console=plain
+          git add -A -N iosApp
+          git status --short iosApp
+          git diff --binary -- iosApp > "$RUNNER_TEMP/linkage.patch"
+
+      - name: Upload linkage integration patch
+        uses: actions/upload-artifact@v4
+        with:
+          name: kmp-linkage-patch
+          path: ${{ runner.temp }}/linkage.patch
+          if-no-files-found: ignore
+
       # Build through the shared scheme so every Swift package compiles into one DerivedData
       # build directory. A bare `-target` build gives each package its own `checkouts/<pkg>/build`
       # folder, which hides nanopb's generated module map from GoogleDataTransport.
