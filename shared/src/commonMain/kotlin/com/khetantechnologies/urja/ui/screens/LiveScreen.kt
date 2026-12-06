@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,7 +73,7 @@ import urjaapp.shared.generated.resources.stream_cricket
 fun LiveScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onMatchOpen: (String) -> Unit = {}, onLiveStreamOpen: (String) -> Unit = {}) {
     val liveMatches = store.matches.filter { it.status == MatchStatus.LIVE }
     val featured = liveMatches.firstOrNull { it.isStreamed } ?: liveMatches.firstOrNull()
-    var sport by remember { mutableStateOf("All Live") }
+    var sport by rememberSaveable { mutableStateOf("All Live") }
     val switches = listOf("All Live", "Cricket", "Football", "Basketball", "Volleyball")
     val counts = switches.associateWith { option ->
         if (option == "All Live") {
