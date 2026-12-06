@@ -11,23 +11,14 @@ service cloud.firestore {
       allow read: if false;
       allow create, update: if request.auth != null
         && request.auth.uid == userId
-        && request.resource.data.keys().hasAll(["token", "platform", "categories"])
-        && request.resource.data.keys().hasOnly(["token", "platform", "categories", "updatedAt"])
+        && get(/databases/$(database)/documents/users/$(userId)).data.profileComplete == true
+        && request.resource.data.keys().hasAll(["token", "platform", "profileComplete"])
+        && request.resource.data.keys().hasOnly(["token", "platform", "profileComplete", "updatedAt"])
         && request.resource.data.token is string
         && request.resource.data.token.size() > 0
         && request.resource.data.token.size() <= 4096
         && request.resource.data.platform in ["android", "ios"]
-        && request.resource.data.categories is map
-        && request.resource.data.categories.keys().hasAll([
-          "matchStarting", "liveUpdates", "resultsPosted", "pointsAwarded"
-        ])
-        && request.resource.data.categories.keys().hasOnly([
-          "matchStarting", "liveUpdates", "resultsPosted", "pointsAwarded"
-        ])
-        && request.resource.data.categories.matchStarting is bool
-        && request.resource.data.categories.liveUpdates is bool
-        && request.resource.data.categories.resultsPosted is bool
-        && request.resource.data.categories.pointsAwarded is bool;
+        && request.resource.data.profileComplete == true;
       allow delete: if request.auth != null && request.auth.uid == userId;
     }
 

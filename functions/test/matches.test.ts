@@ -425,16 +425,7 @@ test("notification device registrations are writable only by their owner", async
     fields: {
       token: { stringValue: "test-registration-token" },
       platform: { stringValue: "android" },
-      categories: {
-        mapValue: {
-          fields: {
-            matchStarting: { booleanValue: true },
-            liveUpdates: { booleanValue: true },
-            resultsPosted: { booleanValue: true },
-            pointsAwarded: { booleanValue: false },
-          },
-        },
-      },
+      profileComplete: { booleanValue: true },
     },
   };
   const ownDevice =
@@ -442,6 +433,7 @@ test("notification device registrations are writable only by their owner", async
   const otherDevice =
     `http://${host}/v1/projects/${projectId}/databases/(default)/documents/users/another-user/notificationDevices/device-1`;
 
+  await firestore.collection("users").doc(authenticatedUid).set({ profileComplete: true });
   const ownWrite = await fetch(ownDevice, {
     method: "PATCH",
     headers: {
@@ -461,4 +453,15 @@ test("notification device registrations are writable only by their owner", async
     body: JSON.stringify(deviceData),
   });
   assert.equal(crossUserWrite.status, 403);
+
+  await firestore.collection("users").doc(authenticatedUid).set({ profileComplete: false });
+  const incompleteProfileWrite = await fetch(ownDevice, {
+    method: "PATCH",
+    headers: {
+      Authorization: `Bearer ${authenticatedIdToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(deviceData),
+  });
+  assert.equal(incompleteProfileWrite.status, 403);
 });

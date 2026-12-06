@@ -2,22 +2,64 @@ package com.khetantechnologies.urja
 
 import android.graphics.Color
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import com.khetantechnologies.urja.auth.GoogleSignInActivityHolder
+import com.google.firebase.analytics.FirebaseAnalytics
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.ListenerRegistration
 import com.khetantechnologies.urja.notifications.AndroidRemoteNotificationRegistration
 import com.khetantechnologies.urja.notifications.AndroidNotificationBridge
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 
 class MainActivity : ComponentActivity() {
+    private var profileListener: ListenerRegistration? = null
+    private var observedUid: String? = null
+
     private val authStateListener = FirebaseAuth.AuthStateListener { auth ->
         val currentUid = auth.currentUser?.uid
-        AndroidRemoteNotificationRegistration.syncAfterAuthChange(this, currentUid)
+        if (currentUid == observedUid && (currentUid == null || profileListener != null)) {
+            return@AuthStateListener
+        }
+
+        profileListener?.remove()
+        profileListener = null
+        observedUid?.let {
+            AndroidRemoteNotificationRegistration.setProfileComplete(this, it, false)
+        }
+        FirebaseAnalytics.getInstance(this).setUserProperty("profile_complete", null)
+        observedUid = currentUid
+        if (currentUid == null) {
+            AndroidRemoteNotificationRegistration.setProfileComplete(this, null, false)
+            return@AuthStateListener
+        }
+
+        profileListener = FirebaseFirestore.getInstance()
+            .collection("users")
+            .document(currentUid)
+            .addSnapshotListener(this) { snapshot, error ->
+                if (observedUid != currentUid || FirebaseAuth.getInstance().currentUser?.uid != currentUid) {
+                    return@addSnapshotListener
+                }
+                if (error != null) {
+                    Log.e("UrjaPush", "Could not check profile completion for push registration.", error)
+                    AndroidRemoteNotificationRegistration.setProfileComplete(this, currentUid, false)
+                    FirebaseAnalytics.getInstance(this).setUserProperty("profile_complete", null)
+                    return@addSnapshotListener
+                }
+                val complete = snapshot?.getBoolean("profileComplete") == true
+                FirebaseAnalytics.getInstance(this).setUserProperty(
+                    "profile_complete",
+                    if (complete) "true" else null,
+                )
+                AndroidRemoteNotificationRegistration.setProfileComplete(this, currentUid, complete)
+            }
     }
 
     private val notificationPermissionLauncher =
@@ -60,6 +102,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         FirebaseAuth.getInstance().removeAuthStateListener(authStateListener)
+        profileListener?.remove()
         super.onDestroy()
     }
 }
