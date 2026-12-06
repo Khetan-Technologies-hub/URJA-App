@@ -107,28 +107,17 @@ jobs:
       - name: Run shared iOS simulator tests
         run: ./gradlew :shared:iosSimulatorArm64Test --console=plain
 
-      # Firebase's nanopb checkout has a BUILD file that conflicts with Xcode's build directory on case-insensitive volumes.
-      - name: Prepare case-sensitive Xcode build volume
-        run: |
-          mkdir -p "$RUNNER_TEMP/urja-case-sensitive"
-          hdiutil create -fs HFSX -layout SPUD -size 16g "$RUNNER_TEMP/urja-ci.sparseimage" -type SPARSE -volname UrjaCI
-          hdiutil attach "$RUNNER_TEMP/urja-ci.sparseimage" -nobrowse -mountpoint "$RUNNER_TEMP/urja-case-sensitive"
-
+      # Build through the shared scheme so every Swift package compiles into one DerivedData
+      # build directory. A bare `-target` build gives each package its own `checkouts/<pkg>/build`
+      # folder, which hides nanopb's generated module map from GoogleDataTransport.
       - name: Build iOS app for simulator
         run: |
           xcodebuild \
             -project iosApp/iosApp.xcodeproj \
-            -target iosApp \
+            -scheme iosApp \
             -configuration Debug \
-            -sdk iphonesimulator \
-            -clonedSourcePackagesDirPath "$RUNNER_TEMP/urja-case-sensitive/SourcePackages" \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
             CODE_SIGNING_ALLOWED=NO \
             ARCHS=arm64 \
             build
-
-      - name: Detach case-sensitive Xcode build volume
-        if: always()
-        run: |
-          if [ -d "$RUNNER_TEMP/urja-case-sensitive" ]; then
-            hdiutil detach "$RUNNER_TEMP/urja-case-sensitive" -force || true
-          fi
