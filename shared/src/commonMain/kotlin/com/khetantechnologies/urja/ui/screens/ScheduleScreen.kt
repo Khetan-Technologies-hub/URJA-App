@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,9 +59,9 @@ import com.khetantechnologies.urja.ui.theme.accentFor
 @Composable
 fun ScheduleScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onMatchOpen: (String) -> Unit = {}, onVenueOpen: (String) -> Unit = {}) {
     val type = LocalPaperType.current
-    var day by remember { mutableStateOf(2) }
-    var sport by remember { mutableStateOf("All Sports") }
-    var view by remember { mutableStateOf(0) }
+    var day by rememberSaveable { mutableStateOf(2) }
+    var sport by rememberSaveable { mutableStateOf("All Sports") }
+    var view by rememberSaveable { mutableStateOf(0) }
 
     val days = store.matches
         .map { it.dayNumber to it.dayLabel.substringAfter("·").trim().uppercase() }

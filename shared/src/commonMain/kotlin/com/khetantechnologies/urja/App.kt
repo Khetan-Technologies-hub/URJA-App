@@ -1,7 +1,10 @@
 package com.khetantechnologies.urja
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -12,41 +15,43 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.SaveableStateHolder
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import com.khetantechnologies.urja.data.FirebaseUrjaRepository
 import com.khetantechnologies.urja.model.FestModal
 import com.khetantechnologies.urja.model.FestTab
 import com.khetantechnologies.urja.model.UrjaRoute
-import com.khetantechnologies.urja.data.FirebaseUrjaRepository
+import com.khetantechnologies.urja.model.isOverlay
+import com.khetantechnologies.urja.model.isTabRoot
 import com.khetantechnologies.urja.notifications.NotificationPermissionStatus
 import com.khetantechnologies.urja.notifications.getNotificationPermissionStatus
 import com.khetantechnologies.urja.notifications.getPendingNotificationRoute
@@ -57,131 +62,95 @@ import com.khetantechnologies.urja.ui.components.PageMargin
 import com.khetantechnologies.urja.ui.components.UrjaHeader
 import com.khetantechnologies.urja.ui.components.UrjaNavBar
 import com.khetantechnologies.urja.ui.components.UrjaNavigationRail
-import com.khetantechnologies.urja.ui.theme.ProvideUrjaLayoutInfo
-import com.khetantechnologies.urja.ui.theme.LocalUrjaLayoutInfo
-import com.khetantechnologies.urja.ui.screens.FestModalSheet
-import com.khetantechnologies.urja.model.UrjaEra
 import com.khetantechnologies.urja.ui.screens.AuthSheet
 import com.khetantechnologies.urja.ui.screens.EraDetailScreen
-import com.khetantechnologies.urja.ui.screens.LegendDetailPopup
-import com.khetantechnologies.urja.ui.screens.SportDetailPopup
-import com.khetantechnologies.urja.ui.screens.VenueDetailPopup
-import com.khetantechnologies.urja.ui.screens.LiveStreamScreen
-import com.khetantechnologies.urja.ui.screens.PredictMatchScreen
-import com.khetantechnologies.urja.ui.screens.SportDetailPopup
-import com.khetantechnologies.urja.ui.screens.VenueCheckInScreen
-import com.khetantechnologies.urja.ui.screens.VenueDetailPopup
-import com.khetantechnologies.urja.ui.screens.MatchDetailScreen
+import com.khetantechnologies.urja.ui.screens.FestModalSheet
 import com.khetantechnologies.urja.ui.screens.HomeScreen
+import com.khetantechnologies.urja.ui.screens.LegendDetailPopup
 import com.khetantechnologies.urja.ui.screens.LiveScreen
+import com.khetantechnologies.urja.ui.screens.LiveStreamScreen
+import com.khetantechnologies.urja.ui.screens.MatchDetailScreen
+import com.khetantechnologies.urja.ui.screens.PredictMatchScreen
 import com.khetantechnologies.urja.ui.screens.ProfileScreen
 import com.khetantechnologies.urja.ui.screens.ProfileSetupScreen
 import com.khetantechnologies.urja.ui.screens.RewardsScreen
 import com.khetantechnologies.urja.ui.screens.ScheduleScreen
+import com.khetantechnologies.urja.ui.screens.SportDetailPopup
+import com.khetantechnologies.urja.ui.screens.VenueCheckInScreen
+import com.khetantechnologies.urja.ui.screens.VenueDetailPopup
 import com.khetantechnologies.urja.ui.theme.LocalPaperType
+import com.khetantechnologies.urja.ui.theme.LocalUrjaLayoutInfo
 import com.khetantechnologies.urja.ui.theme.Motion
 import com.khetantechnologies.urja.ui.theme.Paper
+import com.khetantechnologies.urja.ui.theme.ProvideUrjaLayoutInfo
 import com.khetantechnologies.urja.ui.theme.Space
 import com.khetantechnologies.urja.ui.theme.UrjaTheme
 import org.jetbrains.compose.resources.painterResource
 import urjaapp.shared.generated.resources.Res
 import urjaapp.shared.generated.resources.urja_logo_2027
 
+/** Screen-layer key for the five bottom tabs; the tab itself comes from the stack's root. */
+private const val TAB_SHELL = "main"
+
 /**
  * URJA'27 — single paper skin and five tabs behind a mandatory Google sign-in gate.
  *
  * The app renders the sign-in screen until Firebase Authentication has a session, then the
  * first-run profile form until the athlete's details are saved, then the Arena Hub.
+ *
+ * Once signed in, what is on screen comes only from [UrjaAppStore.backStack]: the topmost
+ * non-overlay route picks the screen, and an overlay route on top is drawn over it.
  */
 @Composable
 fun App() {
     val store = remember { UrjaAppStore(authRepo = FirebaseUrjaRepository()) }
     var ready by remember { mutableStateOf(false) }
-    var tab by remember { mutableStateOf(FestTab.HOME) }
-    var modal by remember { mutableStateOf<FestModal?>(null) }
-    var eraDetail by remember { mutableStateOf<UrjaEra?>(null) }
-    var mountedEra by remember { mutableStateOf<UrjaEra?>(null) }
-    if (eraDetail != null) mountedEra = eraDetail
-    var matchDetail by remember { mutableStateOf<String?>(null) }
-    var mountedMatchDetail by remember { mutableStateOf<String?>(null) }
-    if (matchDetail != null) mountedMatchDetail = matchDetail
-    var liveStream by remember { mutableStateOf<String?>(null) }
-    var mountedLiveStream by remember { mutableStateOf<String?>(null) }
-    if (liveStream != null) mountedLiveStream = liveStream
-    var predictMatch by remember { mutableStateOf<String?>(null) }
-    var mountedPredictMatch by remember { mutableStateOf<String?>(null) }
-    if (predictMatch != null) mountedPredictMatch = predictMatch
-    var venueCheckIn by remember { mutableStateOf<String?>(null) }
-    var mountedVenueCheckIn by remember { mutableStateOf<String?>(null) }
-    if (venueCheckIn != null) mountedVenueCheckIn = venueCheckIn
-    var sportDetail by remember { mutableStateOf<String?>(null) }
-    var legendDetail by remember { mutableStateOf<String?>(null) }
-    var venueDetail by remember { mutableStateOf<String?>(null) }
-    var profileEdit by remember { mutableStateOf(false) }
-    var pendingNotificationRoute by remember { mutableStateOf<UrjaRoute.MatchDetail?>(null) }
+    // Keeps each tab's remembered state (scroll position) while a detail screen covers it.
+    val tabStates = rememberSaveableStateHolder()
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        getPendingNotificationRoute()?.let { route ->
-            matchDetail = route.matchId
-            if (ready && store.isSignedIn) {
-                store.navigate(route)
-            } else {
-                pendingNotificationRoute = route
-            }
-        }
-    }
-
-    fun closeMatchDetail() {
-        if (store.currentRoute is UrjaRoute.MatchDetail) store.popBack()
-        matchDetail = null
-    }
-
-    val screenKey = when {
-        !ready -> "boot"
-        !store.isSignedIn -> "auth"
-        store.needsProfileSetup -> "profile"
-        profileEdit -> "profile-edit"
-        matchDetail != null -> "match"
-        liveStream != null -> "live"
-        predictMatch != null -> "predict"
-        venueCheckIn != null -> "checkin"
-        eraDetail != null -> "era"
-        else -> "main"
+        getPendingNotificationRoute()?.let(store::openWhenSignedIn)
     }
 
     LaunchedEffect(store) {
         if (getNotificationPermissionStatus() != NotificationPermissionStatus.GRANTED) {
             requestNotificationPermission()
         }
-        val notificationRoute = pendingNotificationRoute ?: getPendingNotificationRoute()
-        pendingNotificationRoute = null
-        notificationRoute?.let { route ->
-            matchDetail = route.matchId
-            if (store.isSignedIn) {
-                store.navigate(route)
-            } else {
-                pendingNotificationRoute = route
-            }
-        }
+        getPendingNotificationRoute()?.let(store::openWhenSignedIn)
 
         store.loadInitialData()
         // Resume an existing Firebase session; without one the sign-in gate below is shown.
+        // Signing in opens any notification route held above.
         if (!store.isSignedIn) {
             store.restoreSession()
         }
         ready = true
     }
 
-    LaunchedEffect(ready, store.isSignedIn, pendingNotificationRoute) {
-        val route = pendingNotificationRoute
-        if (ready && store.isSignedIn && route != null) {
-            store.navigate(route)
-            pendingNotificationRoute = null
-        }
+    val inApp = ready && store.isSignedIn && !store.needsProfileSetup
+    val baseRoute = store.backStack.lastOrNull { !it.isOverlay } ?: UrjaRoute.Hub
+    val overlayRoute = store.currentRoute.takeIf { inApp && it.isOverlay }
+
+    val screenKey: Any = when {
+        !ready -> "boot"
+        !store.isSignedIn -> "auth"
+        store.needsProfileSetup -> "profile"
+        baseRoute.isFullScreen -> baseRoute
+        else -> TAB_SHELL
     }
 
-    SystemBackHandler(enabled = modal != null || tab != FestTab.HOME || sportDetail != null || legendDetail != null || venueDetail != null || profileEdit || mountedMatchDetail != null || mountedEra != null || mountedLiveStream != null || mountedPredictMatch != null || mountedVenueCheckIn != null) {
-        if (modal != null) modal = null else if (profileEdit) profileEdit = false else if (sportDetail != null) sportDetail = null else if (legendDetail != null) legendDetail = null else if (venueDetail != null) venueDetail = null else if (matchDetail != null) closeMatchDetail() else if (liveStream != null) liveStream = null else if (predictMatch != null) predictMatch = null else if (venueCheckIn != null) venueCheckIn = null else if (eraDetail != null) eraDetail = null else tab = FestTab.HOME
+    /** Closes [route] only while it is on top, so a second tap during its exit can't pop twice. */
+    fun close(route: UrjaRoute) {
+        if (store.currentRoute == route) store.popBack()
+    }
+
+    /** Swaps [route] for [next] only while [route] is on top. */
+    fun swap(route: UrjaRoute, next: UrjaRoute) {
+        if (store.currentRoute == route) store.replaceTop(next)
+    }
+
+    SystemBackHandler(enabled = inApp && store.canGoBack) {
+        store.handleBack()
     }
 
     UrjaTheme(era = store.activeEra) {
@@ -198,221 +167,209 @@ fun App() {
                         .fillMaxHeight()
                         .statusBarsPadding(),
                 ) {
-                AnimatedContent(
-                    targetState = screenKey,
-                    transitionSpec = {
-                        (fadeIn(tween(Motion.state, easing = Motion.standard)) +
-                            slideInHorizontally(tween(Motion.state, easing = Motion.standard)) { it / 8 }) togetherWith
-                            (fadeOut(tween(Motion.exit, easing = Motion.leaving)) +
-                                slideOutHorizontally(tween(Motion.exit, easing = Motion.leaving)) { -it / 8 })
-                    },
-                    label = "screen",
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                ) { key ->
-                    when (key) {
-                        "boot" -> BootPlate()
-                        "auth" -> AuthSheet(store = store)
-                        "profile" -> ProfileSetupScreen(store = store)
-                        "profile-edit" -> ProfileSetupScreen(store = store, required = false, onClose = { profileEdit = false })
-                        "match" -> {
-                            val id = mountedMatchDetail ?: matchDetail
-                            if (id != null) MatchDetailScreen(
-                                matchId = id,
+                    AnimatedContent(
+                        targetState = screenKey,
+                        transitionSpec = {
+                            (fadeIn(tween(Motion.state, easing = Motion.standard)) +
+                                slideInHorizontally(tween(Motion.state, easing = Motion.standard)) { it / 8 }) togetherWith
+                                (fadeOut(tween(Motion.exit, easing = Motion.leaving)) +
+                                    slideOutHorizontally(tween(Motion.exit, easing = Motion.leaving)) { -it / 8 })
+                        },
+                        label = "screen",
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                    ) { key ->
+                        // During an exit, `key` is the route that is leaving, so it keeps drawing.
+                        when (key) {
+                            "boot" -> BootPlate()
+                            "auth" -> AuthSheet(store = store)
+                            "profile" -> ProfileSetupScreen(store = store)
+                            UrjaRoute.ProfileEdit -> ProfileSetupScreen(
                                 store = store,
-                                onBack = { closeMatchDetail() },
-                                onPredict = { closeMatchDetail() },
+                                required = false,
+                                onClose = { close(UrjaRoute.ProfileEdit) },
                             )
-                        }
-                        "live" -> {
-                            val id = mountedLiveStream ?: liveStream
-                            if (id != null) LiveStreamScreen(
-                                matchId = id,
+                            is UrjaRoute.MatchDetail -> MatchDetailScreen(
+                                matchId = key.matchId,
                                 store = store,
-                                onBack = { liveStream = null },
+                                onBack = { close(key) },
+                                onPredict = { close(key) },
                             )
-                        }
-                        "predict" -> {
-                            val id = mountedPredictMatch ?: predictMatch
-                            if (id != null) PredictMatchScreen(
-                                matchId = id,
+                            is UrjaRoute.LiveStream -> LiveStreamScreen(
+                                matchId = key.matchId,
                                 store = store,
-                                onBack = { predictMatch = null },
+                                onBack = { close(key) },
                             )
-                        }
-                        "checkin" -> {
-                            val id = mountedVenueCheckIn ?: venueCheckIn
-                            if (id != null) VenueCheckInScreen(
-                                matchId = id,
+                            is UrjaRoute.PredictMatch -> PredictMatchScreen(
+                                matchId = key.matchId,
                                 store = store,
-                                onBack = { venueCheckIn = null },
+                                onBack = { close(key) },
                             )
-                        }
-                        "era" -> {
-                            val era = mountedEra ?: eraDetail
-                            if (era != null) EraDetailScreen(
-                                era = era,
+                            is UrjaRoute.VenueCheckIn -> VenueCheckInScreen(
+                                matchId = key.matchId,
                                 store = store,
-                                onBack = { eraDetail = null },
-                                onSportOpen = { sportDetail = it },
-                                onLegendOpen = { legendDetail = it },
-                                onVenueOpen = { venueDetail = it },
-                                onPredictOpen = { predictMatch = it; eraDetail = null },
-                                onVenueCheckInOpen = { venueCheckIn = it; eraDetail = null },
+                                onBack = { close(key) },
                             )
-                        }
-                        else -> {
-                            val layout = LocalUrjaLayoutInfo.current
-                            if (layout.useNavigationRail) {
-                                Row(Modifier.fillMaxSize()) {
-                                    UrjaNavigationRail(selected = tab, onSelect = { tab = it })
-                                    Column(Modifier.weight(1f).fillMaxSize()) {
-                                        UrjaHeader(
-                                            era = store.activeEra,
-                                            coins = store.pointsBalance,
-                                            unread = true,
-                                            onCoins = { tab = FestTab.REWARDS },
-                                            onBell = { modal = FestModal.NOTIFICATIONS },
-                                        )
-                                        AnimatedContent(
-                                            targetState = tab,
-                                            transitionSpec = {
-                                                val forward = targetState.ordinal > initialState.ordinal
-                                                val direction = if (forward) 1 else -1
-                                                (
-                                                    slideInHorizontally(
-                                                        animationSpec = tween(Motion.state, easing = Motion.standard),
-                                                    ) { width -> direction * width / 12 } +
-                                                        fadeIn(tween(Motion.state))
-                                                    ) togetherWith (
-                                                    slideOutHorizontally(
-                                                        animationSpec = tween(Motion.exit, easing = Motion.leaving),
-                                                    ) { width -> -direction * width / 12 } +
-                                                        fadeOut(tween(Motion.exit))
-                                                    )
-                                            },
-                                            label = "fest-tab",
-                                            modifier = Modifier.weight(1f),
-                                        ) { current ->
-                                            when (current) {
-                                                FestTab.HOME -> HomeScreen(store, onTab = { tab = it }, onModal = { modal = it }, onEraOpen = { eraDetail = it }, onMatchOpen = { matchDetail = it })
-                                                FestTab.SCHEDULE -> ScheduleScreen(store, onModal = { modal = it }, onMatchOpen = { matchDetail = it }, onVenueOpen = { venueDetail = it })
-                                                FestTab.LIVE -> LiveScreen(store, onModal = { modal = it }, onMatchOpen = { matchDetail = it }, onLiveStreamOpen = { liveStream = it })
-                                                FestTab.REWARDS -> RewardsScreen(store, onModal = { modal = it }, onPredictOpen = { predictMatch = it }, onVenueCheckInOpen = { venueCheckIn = it })
-                                                FestTab.PROFILE -> ProfileScreen(store, onModal = { modal = it }, onEditProfile = { profileEdit = true })
-                                            }
-                                        }
-                                    }
-                                }
-                            } else {
-                                Column(Modifier.fillMaxSize()) {
-                                    UrjaHeader(
-                                        era = store.activeEra,
-                                        coins = store.pointsBalance,
-                                        unread = true,
-                                        onCoins = { tab = FestTab.REWARDS },
-                                        onBell = { modal = FestModal.NOTIFICATIONS },
-                                    )
-                                    AnimatedContent(
-                                        targetState = tab,
-                                        transitionSpec = {
-                                            val forward = targetState.ordinal > initialState.ordinal
-                                            val direction = if (forward) 1 else -1
-                                            (
-                                                slideInHorizontally(
-                                                    animationSpec = tween(Motion.state, easing = Motion.standard),
-                                                ) { width -> direction * width / 12 } +
-                                                    fadeIn(tween(Motion.state))
-                                                ) togetherWith (
-                                                slideOutHorizontally(
-                                                    animationSpec = tween(Motion.exit, easing = Motion.leaving),
-                                                ) { width -> -direction * width / 12 } +
-                                                    fadeOut(tween(Motion.exit))
-                                                )
-                                        },
-                                        label = "fest-tab",
-                                        modifier = Modifier.weight(1f),
-                                    ) { current ->
-                                        when (current) {
-                                            FestTab.HOME -> HomeScreen(store, onTab = { tab = it }, onModal = { modal = it }, onEraOpen = { eraDetail = it }, onMatchOpen = { matchDetail = it })
-                                            FestTab.SCHEDULE -> ScheduleScreen(store, onModal = { modal = it }, onMatchOpen = { matchDetail = it }, onVenueOpen = { venueDetail = it })
-                                            FestTab.LIVE -> LiveScreen(store, onModal = { modal = it }, onMatchOpen = { matchDetail = it }, onLiveStreamOpen = { liveStream = it })
-                                            FestTab.REWARDS -> RewardsScreen(store, onModal = { modal = it }, onPredictOpen = { predictMatch = it }, onVenueCheckInOpen = { venueCheckIn = it })
-                                            FestTab.PROFILE -> ProfileScreen(store, onModal = { modal = it }, onEditProfile = { profileEdit = true })
-                                        }
-                                    }
-                                    UrjaNavBar(selected = tab, onSelect = { tab = it })
-                                }
-                            }
+                            is UrjaRoute.EraDetail -> EraDetailScreen(
+                                era = key.era,
+                                store = store,
+                                onBack = { close(key) },
+                                onSportOpen = { store.navigate(UrjaRoute.SportDetail(it)) },
+                                onLegendOpen = { store.navigate(UrjaRoute.LegendDetail(it)) },
+                                onVenueOpen = { store.navigate(UrjaRoute.VenueDetail(it)) },
+                                onPredictOpen = { swap(key, UrjaRoute.PredictMatch(it)) },
+                                onVenueCheckInOpen = { swap(key, UrjaRoute.VenueCheckIn(it)) },
+                            )
+                            else -> TabShell(store, tabStates)
                         }
                     }
                 }
-            }
-            // Hold the sheet that is leaving so it can finish its exit, but never compose a
-            // sheet that was never opened.
-            var mounted by remember { mutableStateOf<FestModal?>(null) }
-            SideEffect { if (modal != null) mounted = modal }
-            AnimatedVisibility(
-                visible = modal != null,
-                // The container only fades; the plate inside slides up on its own transition.
-                enter = fadeIn(tween(Motion.enter, easing = Motion.standard)),
-                exit = fadeOut(tween(Motion.exit, easing = Motion.leaving)),
-                label = "fest-sheet",
-            ) {
-                mounted?.let { sheet ->
-                    FestModalSheet(sheet, store, onClose = { modal = null })
-                }
-            }
 
-            // Sport detail popup.
-            AnimatedVisibility(
-                visible = sportDetail != null,
-                enter = fadeIn(tween(Motion.enter, easing = Motion.standard)) + slideInVertically(
-                    animationSpec = tween(Motion.enter, easing = Motion.standard),
-                    initialOffsetY = { it },
-                ),
-                exit = fadeOut(tween(Motion.exit, easing = Motion.leaving)) + slideOutVertically(
-                    animationSpec = tween(Motion.exit, easing = Motion.leaving),
-                    targetOffsetY = { it },
-                ),
-                label = "sport-popup",
-            ) {
-                val sport = (store.aadiSports + store.virasatSports).firstOrNull { it.id == sportDetail }
-                if (sport != null) SportDetailPopup(sport = sport, onClose = { sportDetail = null })
-            }
-            // Legend detail popup.
-            AnimatedVisibility(
-                visible = legendDetail != null,
-                enter = fadeIn(tween(Motion.enter, easing = Motion.standard)) + slideInVertically(
-                    animationSpec = tween(Motion.enter, easing = Motion.standard),
-                    initialOffsetY = { it },
-                ),
-                exit = fadeOut(tween(Motion.exit, easing = Motion.leaving)) + slideOutVertically(
-                    animationSpec = tween(Motion.exit, easing = Motion.leaving),
-                    targetOffsetY = { it },
-                ),
-                label = "legend-popup",
-            ) {
-                val legend = store.legends.firstOrNull { it.id == legendDetail }
-                if (legend != null) LegendDetailPopup(legend = legend, onClose = { legendDetail = null })
-            }
-            // Venue detail popup.
-            AnimatedVisibility(
-                visible = venueDetail != null,
-                enter = fadeIn(tween(Motion.enter, easing = Motion.standard)) + slideInVertically(
-                    animationSpec = tween(Motion.enter, easing = Motion.standard),
-                    initialOffsetY = { it },
-                ),
-                exit = fadeOut(tween(Motion.exit, easing = Motion.leaving)) + slideOutVertically(
-                    animationSpec = tween(Motion.exit, easing = Motion.leaving),
-                    targetOffsetY = { it },
-                ),
-                label = "venue-popup",
-            ) {
-                val venue = store.venues.firstOrNull { it.id == venueDetail }
-                if (venue != null) VenueDetailPopup(venue = venue, onClose = { venueDetail = null })
+                // Popups and sheets on top of the current screen.
+                AnimatedContent(
+                    targetState = overlayRoute,
+                    transitionSpec = { overlayTransition() },
+                    contentAlignment = Alignment.TopCenter,
+                    label = "overlay",
+                    modifier = Modifier.fillMaxSize(),
+                ) { route ->
+                    when (route) {
+                        is UrjaRoute.Sheet -> FestModalSheet(route.modal, store, onClose = { close(route) })
+                        is UrjaRoute.SportDetail -> {
+                            val sport = (store.aadiSports + store.virasatSports).firstOrNull { it.id == route.sportId }
+                            if (sport != null) SportDetailPopup(sport = sport, onClose = { close(route) })
+                        }
+                        is UrjaRoute.LegendDetail -> {
+                            val legend = store.legends.firstOrNull { it.id == route.legendId }
+                            if (legend != null) LegendDetailPopup(legend = legend, onClose = { close(route) })
+                        }
+                        is UrjaRoute.VenueDetail -> {
+                            val venue = store.venues.firstOrNull { it.id == route.venueId }
+                            if (venue != null) VenueDetailPopup(venue = venue, onClose = { close(route) })
+                        }
+                        else -> Unit
+                    }
+                }
             }
         }
     }
+}
+
+/** Routes drawn as a whole screen in place of the tabs. */
+private val UrjaRoute.isFullScreen: Boolean
+    get() = !isTabRoot && !isOverlay && this != UrjaRoute.Intro && this != UrjaRoute.Welcome
+
+/**
+ * Sheets keep their original motion: the container fades and the plate slides up on its own.
+ * Sport, legend and venue popups fade and slide up together.
+ */
+private fun AnimatedContentTransitionScope<UrjaRoute?>.overlayTransition(): ContentTransform {
+    val enter: EnterTransition = when (targetState) {
+        null -> EnterTransition.None
+        is UrjaRoute.Sheet -> fadeIn(tween(Motion.enter, easing = Motion.standard))
+        else -> fadeIn(tween(Motion.enter, easing = Motion.standard)) + slideInVertically(
+            animationSpec = tween(Motion.enter, easing = Motion.standard),
+            initialOffsetY = { it },
+        )
+    }
+    val exit: ExitTransition = when (initialState) {
+        null -> ExitTransition.None
+        is UrjaRoute.Sheet -> fadeOut(tween(Motion.exit, easing = Motion.leaving))
+        else -> fadeOut(tween(Motion.exit, easing = Motion.leaving)) + slideOutVertically(
+            animationSpec = tween(Motion.exit, easing = Motion.leaving),
+            targetOffsetY = { it },
+        )
+    }
+    return (enter togetherWith exit).using(null)
+}
+
+/** Header, the selected tab's content and the bottom bar (or side rail on wide screens). */
+@Composable
+private fun TabShell(store: UrjaAppStore, tabStates: SaveableStateHolder) {
+    val layout = LocalUrjaLayoutInfo.current
+    val header = @Composable {
+        UrjaHeader(
+            era = store.activeEra,
+            coins = store.pointsBalance,
+            unread = true,
+            onCoins = { store.selectTab(FestTab.REWARDS) },
+            onBell = { store.navigate(UrjaRoute.Sheet(FestModal.NOTIFICATIONS)) },
+        )
+    }
+    if (layout.useNavigationRail) {
+        Row(Modifier.fillMaxSize()) {
+            UrjaNavigationRail(selected = store.selectedTab, onSelect = store::selectTab)
+            Column(Modifier.weight(1f).fillMaxSize()) {
+                header()
+                TabContent(store, tabStates, Modifier.weight(1f))
+            }
+        }
+    } else {
+        Column(Modifier.fillMaxSize()) {
+            header()
+            TabContent(store, tabStates, Modifier.weight(1f))
+            UrjaNavBar(selected = store.selectedTab, onSelect = store::selectTab)
+        }
+    }
+}
+
+@Composable
+private fun TabContent(store: UrjaAppStore, tabStates: SaveableStateHolder, modifier: Modifier) {
+    val openSheet: (FestModal) -> Unit = { store.navigate(UrjaRoute.Sheet(it)) }
+    val openMatch: (String) -> Unit = { store.navigate(UrjaRoute.MatchDetail(it)) }
+    AnimatedContent(
+        targetState = store.selectedTab,
+        transitionSpec = {
+            val forward = targetState.ordinal > initialState.ordinal
+            val direction = if (forward) 1 else -1
+            (
+                slideInHorizontally(
+                    animationSpec = tween(Motion.state, easing = Motion.standard),
+                ) { width -> direction * width / 12 } +
+                    fadeIn(tween(Motion.state))
+                ) togetherWith (
+                slideOutHorizontally(
+                    animationSpec = tween(Motion.exit, easing = Motion.leaving),
+                ) { width -> -direction * width / 12 } +
+                    fadeOut(tween(Motion.exit))
+                )
+        },
+        label = "fest-tab",
+        modifier = modifier,
+    ) { current ->
+        tabStates.SaveableStateProvider(current.name) {
+            when (current) {
+                FestTab.HOME -> HomeScreen(
+                    store,
+                    onTab = store::selectTab,
+                    onModal = openSheet,
+                    onEraOpen = { store.navigate(UrjaRoute.EraDetail(it)) },
+                    onMatchOpen = openMatch,
+                )
+                FestTab.SCHEDULE -> ScheduleScreen(
+                    store,
+                    onModal = openSheet,
+                    onMatchOpen = openMatch,
+                    onVenueOpen = { store.navigate(UrjaRoute.VenueDetail(it)) },
+                )
+                FestTab.LIVE -> LiveScreen(
+                    store,
+                    onModal = openSheet,
+                    onMatchOpen = openMatch,
+                    onLiveStreamOpen = { store.navigate(UrjaRoute.LiveStream(it)) },
+                )
+                FestTab.REWARDS -> RewardsScreen(
+                    store,
+                    onModal = openSheet,
+                    onPredictOpen = { store.navigate(UrjaRoute.PredictMatch(it)) },
+                    onVenueCheckInOpen = { store.navigate(UrjaRoute.VenueCheckIn(it)) },
+                )
+                FestTab.PROFILE -> ProfileScreen(
+                    store,
+                    onModal = openSheet,
+                    onEditProfile = { store.navigate(UrjaRoute.ProfileEdit) },
+                )
+            }
+        }
     }
 }
 

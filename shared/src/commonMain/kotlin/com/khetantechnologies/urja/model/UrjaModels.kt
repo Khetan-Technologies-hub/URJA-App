@@ -49,6 +49,10 @@ enum class UrjaEra(
 
 /**
  * Typed route stack (E0.5). Every screen can be addressed directly by route object / ID.
+ *
+ * The signed-in app always has a tab root ([isTabRoot]) at the bottom of the stack. Full screens
+ * replace the tab area; overlays ([isOverlay]) are drawn on top of the nearest screen below them.
+ * [Intro] and [Welcome] belong to the signed-out gate and are never pushed by the signed-in app.
  */
 sealed interface UrjaRoute {
     data object Intro : UrjaRoute
@@ -65,7 +69,22 @@ sealed interface UrjaRoute {
     data class PredictMatch(val matchId: String) : UrjaRoute
     data class VenueCheckIn(val matchId: String) : UrjaRoute
     data object Profile : UrjaRoute
+    data class EraDetail(val era: UrjaEra) : UrjaRoute
+    data object ProfileEdit : UrjaRoute
+
+    /** One of the bottom sheets: notifications, ticket stub or offline verification. */
+    data class Sheet(val modal: FestModal) : UrjaRoute
 }
+
+/** True for the five bottom-tab destinations, which sit at the bottom of the stack. */
+val UrjaRoute.isTabRoot: Boolean
+    get() = this == UrjaRoute.Hub || this == UrjaRoute.Schedule || this == UrjaRoute.Live ||
+        this == UrjaRoute.Rewards || this == UrjaRoute.Profile
+
+/** True for popups and sheets, which are drawn over the screen below them instead of replacing it. */
+val UrjaRoute.isOverlay: Boolean
+    get() = this is UrjaRoute.SportDetail || this is UrjaRoute.LegendDetail ||
+        this is UrjaRoute.VenueDetail || this is UrjaRoute.Sheet
 
 /**
  * Single source of truth for all scoring & verification thresholds (E4.3).

@@ -17,5 +17,5 @@ enum class FestTab(val label: String, val route: UrjaRoute) {
     }
 }
 
-/** The three overlay surfaces the file ships. */
+/** The three overlay surfaces the file ships. Opened through [UrjaRoute.Sheet]. */
 enum class FestModal { OFFLINE_VERIFICATION, NOTIFICATIONS, TICKET_STUB }
