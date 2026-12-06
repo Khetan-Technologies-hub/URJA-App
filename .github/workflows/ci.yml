@@ -65,3 +65,32 @@ jobs:
         with:
           name: urja-2027-debug-apk
           path: androidApp/build/outputs/apk/debug/*.apk
+
+  ios-build-and-test:
+    name: iOS build and test
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Run shared iOS simulator tests
+        run: ./gradlew :shared:iosSimulatorArm64Test --console=plain
+
+      - name: Build iOS app for simulator
+        run: |
+          xcodebuild \
+            -project iosApp/iosApp.xcodeproj \
+            -target iosApp \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            CODE_SIGNING_ALLOWED=NO \
+            build
