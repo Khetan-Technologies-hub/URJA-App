@@ -37,6 +37,25 @@ The app visually transforms as the user travels through the history and future o
 
 ## Running & Building
 
+### iOS CI
+GitHub Actions runs the `iOS build and test` check on `macos-15` with Xcode 26.3 (Swift 6.2), JDK 21 and the iOS Simulator SDK. It runs the shared iOS simulator tests, then builds the iOS app for the simulator. It needs no code signing, sign-in or secrets. The `main` branch requires this check.
+
+Xcode 26 or later is required: `firebase-ios-sdk` 13 (needed by the `dev.gitlive` Firebase libraries) declares Swift tools 6.2.
+
+To run the same steps locally on macOS:
+```bash
+./gradlew :shared:iosSimulatorArm64Test
+xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp -configuration Debug \
+  -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO ARCHS=arm64 build
+```
+Build through the shared `iosApp` scheme, not `-target iosApp`. A bare target build compiles each Swift package in its own folder, and Firebase's nanopb module map can't be found.
+
+The Xcode project includes `iosApp/KotlinMultiplatformLinkedPackage`, Kotlin's SwiftPM linkage package for the `dev.gitlive` Firebase modules. If you change Kotlin dependencies that bring Swift packages, regenerate it on a Mac and commit the result:
+```bash
+XCODEPROJ_PATH="$PWD/iosApp/iosApp.xcodeproj" ./gradlew :shared:integrateLinkagePackage
+```
+CI runs the same task before the Xcode build and uploads any changes as the `kmp-linkage-patch` artifact.
+
 ### Android (Android Studio or CLI)
 1. Open the project in Android Studio (JDK 17+ / Gradle wrapper included).
 2. Run the **`androidApp`** run configuration on an emulator or physical device, or build via terminal:

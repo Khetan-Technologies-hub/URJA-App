@@ -2,6 +2,7 @@ package com.khetantechnologies.urja
 
 import androidx.compose.ui.unit.dp
 import com.khetantechnologies.urja.data.DefaultPredictionGrader
+import com.khetantechnologies.urja.data.clearCachedProfile
 import com.khetantechnologies.urja.model.CheckInStatus
 import com.khetantechnologies.urja.model.MatchStatus
 import com.khetantechnologies.urja.model.NotificationCategory
@@ -230,17 +231,22 @@ class UrjaAppLogicTest {
 
     @Test
     fun sessionRestoreReturnsFalseWithoutCachedProfileAndSignOutClearsSession() = runTest {
+        // iOS tests share persistent NSUserDefaults across cases.
+        clearCachedProfile()
         val store = loadedStore()
-        // No cached profile on a fresh (in-memory) demo store.
-        assertFalse(store.restoreSession())
-        assertFalse(store.isSignedIn)
+        try {
+            assertFalse(store.restoreSession())
+            assertFalse(store.isSignedIn)
 
-        store.signInWithDemoAccount()
-        assertTrue(store.isSignedIn)
+            store.signInWithDemoAccount()
+            assertTrue(store.isSignedIn)
 
-        store.signOut()
-        assertFalse(store.isSignedIn)
-        assertEquals(UrjaRoute.Welcome, store.currentRoute)
+            store.signOut()
+            assertFalse(store.isSignedIn)
+            assertEquals(UrjaRoute.Welcome, store.currentRoute)
+        } finally {
+            clearCachedProfile()
+        }
     }
 
     @Test

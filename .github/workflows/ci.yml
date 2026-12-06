@@ -6,6 +6,11 @@ on:
   pull_request:
     branches: [ main ]
 
+# Cancel superseded runs on the same branch so stale macOS jobs don't hog runners.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
@@ -65,3 +70,71 @@ jobs:
         with:
           name: urja-2027-debug-apk
           path: androidApp/build/outputs/apk/debug/*.apk
+
+  ios-build-and-test:
+    name: iOS build and test
+    runs-on: macos-15
+    timeout-minutes: 75
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Select Xcode 26.3
+        run: sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
+
+      - name: Show Apple toolchain versions
+        run: |
+          xcodebuild -version
+          swift --version
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      # Firebase (gRPC/abseil) checkouts are large; reuse them across runs.
+      - name: Cache Swift package repositories
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/org.swift.swiftpm
+          key: swiftpm-${{ runner.os }}-${{ hashFiles('iosApp/iosApp.xcodeproj/project.pbxproj', 'gradle/libs.versions.toml') }}
+          restore-keys: swiftpm-${{ runner.os }}-
+
+      - name: Run shared iOS simulator tests
+        run: ./gradlew :shared:iosSimulatorArm64Test --console=plain
+
+      # Kotlin's SwiftPM import (dev.gitlive firebase) needs the generated linkage package wired
+      # into the Xcode project. The task uses macOS-only tooling (plutil), so it runs here; the
+      # resulting patch is uploaded so it can be committed to the repo.
+      - name: Integrate KMP SwiftPM linkage package
+        run: |
+          XCODEPROJ_PATH="$PWD/iosApp/iosApp.xcodeproj" ./gradlew -p "$PWD" :shared:integrateLinkagePackage --console=plain
+          git add -A -N iosApp
+          git status --short iosApp
+          git diff --binary -- iosApp > "$RUNNER_TEMP/linkage.patch"
+
+      - name: Upload linkage integration patch
+        uses: actions/upload-artifact@v4
+        with:
+          name: kmp-linkage-patch
+          path: ${{ runner.temp }}/linkage.patch
+          if-no-files-found: ignore
+
+      # Build through the shared scheme so every Swift package compiles into one DerivedData
+      # build directory. A bare `-target` build gives each package its own `checkouts/<pkg>/build`
+      # folder, which hides nanopb's generated module map from GoogleDataTransport.
+      - name: Build iOS app for simulator
+        run: |
+          xcodebuild \
+            -project iosApp/iosApp.xcodeproj \
+            -scheme iosApp \
+            -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            CODE_SIGNING_ALLOWED=NO \
+            ARCHS=arm64 \
+            build
