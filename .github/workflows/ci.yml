@@ -79,8 +79,8 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      - name: Select Xcode 26.3
-        run: sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
+      - name: Select Xcode 16.1
+        run: sudo xcode-select -s /Applications/Xcode_16.1.app/Contents/Developer
 
       - name: Show Apple toolchain versions
         run: |
@@ -107,10 +107,15 @@ jobs:
             -target iosApp \
             -configuration Debug \
             -sdk iphonesimulator \
+            -jobs 1 \
             -clonedSourcePackagesDirPath "$RUNNER_TEMP/urja-case-sensitive/SourcePackages" \
             CODE_SIGNING_ALLOWED=NO \
+            ARCHS=arm64 \
             build
 
       - name: Detach case-sensitive Xcode build volume
         if: always()
-        run: hdiutil detach "$RUNNER_TEMP/urja-case-sensitive"
+        run: |
+          if [ -d "$RUNNER_TEMP/urja-case-sensitive" ]; then
+            hdiutil detach "$RUNNER_TEMP/urja-case-sensitive" -force || true
+          fi
