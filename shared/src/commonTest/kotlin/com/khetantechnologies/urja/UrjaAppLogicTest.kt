@@ -5,14 +5,11 @@ import com.khetantechnologies.urja.data.DefaultPredictionGrader
 import com.khetantechnologies.urja.model.CheckInStatus
 import com.khetantechnologies.urja.model.MatchStatus
 import com.khetantechnologies.urja.model.NotificationCategory
-import com.khetantechnologies.urja.model.NotificationPrefs
 import com.khetantechnologies.urja.model.PointsConfig
 import com.khetantechnologies.urja.model.UrjaEra
 import com.khetantechnologies.urja.model.UrjaRoute
 import com.khetantechnologies.urja.model.UserPrediction
 import com.khetantechnologies.urja.model.formatPoints
-import com.khetantechnologies.urja.model.isEnabled
-import com.khetantechnologies.urja.notifications.enabledSampleNotifications
 import com.khetantechnologies.urja.state.UrjaAppStore
 import com.khetantechnologies.urja.ui.content.FestShowcase
 import com.khetantechnologies.urja.ui.theme.UrjaWindowSizeClass
@@ -30,7 +27,7 @@ class UrjaAppLogicTest {
     private suspend fun loadedStore(): UrjaAppStore = UrjaAppStore().also { it.loadInitialData() }
 
     @Test
-    fun deviceNotificationIdentifiersAreUniqueAndMatchLinksResolve() = runTest {
+    fun inAppNotificationFixturesHaveUniqueIdsAndValidMatchLinks() = runTest {
         val store = loadedStore()
         val notifications = FestShowcase.notifications
 
@@ -52,31 +49,6 @@ class UrjaAppLogicTest {
             assertEquals(route, store.currentRoute)
             assertTrue(store.popBack())
         }
-    }
-
-    @Test
-    fun notificationPreferencesControlCategoriesIndependently() {
-        val defaults = NotificationPrefs()
-        val onlyLiveDisabled = defaults.copy(liveStreams = false)
-
-        assertTrue(defaults.isEnabled(NotificationCategory.MATCH_STARTING))
-        assertTrue(defaults.isEnabled(NotificationCategory.LIVE_UPDATE))
-        assertTrue(defaults.isEnabled(NotificationCategory.RESULT_POSTED))
-        assertTrue(defaults.isEnabled(NotificationCategory.POINTS_AWARDED))
-        assertTrue(onlyLiveDisabled.isEnabled(NotificationCategory.MATCH_STARTING))
-        assertFalse(onlyLiveDisabled.isEnabled(NotificationCategory.LIVE_UPDATE))
-        assertTrue(onlyLiveDisabled.isEnabled(NotificationCategory.RESULT_POSTED))
-        assertTrue(onlyLiveDisabled.isEnabled(NotificationCategory.POINTS_AWARDED))
-        val onlyLiveEnabled = NotificationPrefs(
-            matchStarting = false,
-            resultsPosted = false,
-            liveStreams = true,
-            pointsAwarded = false,
-        )
-        assertEquals(
-            setOf(NotificationCategory.LIVE_UPDATE),
-            enabledSampleNotifications(onlyLiveEnabled).map { it.category }.toSet(),
-        )
     }
 
     @Test

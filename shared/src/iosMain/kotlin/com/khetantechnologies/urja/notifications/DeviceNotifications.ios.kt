@@ -16,15 +16,10 @@ import platform.UserNotifications.UNAuthorizationStatusAuthorized
 import platform.UserNotifications.UNAuthorizationStatusDenied
 import platform.UserNotifications.UNAuthorizationStatusNotDetermined
 import platform.UserNotifications.UNAuthorizationStatusProvisional
-import platform.UserNotifications.UNMutableNotificationContent
-import platform.UserNotifications.UNNotificationRequest
-import platform.UserNotifications.UNNotificationSound
-import platform.UserNotifications.UNTimeIntervalNotificationTrigger
 import platform.UserNotifications.UNUserNotificationCenter
 import kotlin.coroutines.resume
 
 private const val PENDING_MATCH_ID_KEY = "urja_pending_notification_match_id"
-private const val POSTED_IDS_KEY = "urja_posted_device_notification_ids"
 
 actual suspend fun getNotificationPermissionStatus(): NotificationPermissionStatus =
     suspendCancellableCoroutine { continuation ->
@@ -68,28 +63,6 @@ actual suspend fun requestNotificationPermission(): NotificationPermissionStatus
                 }
             }
     }
-
-actual fun scheduleDeviceNotification(id: String, title: String, body: String, matchId: String?) {
-    val defaults = NSUserDefaults.standardUserDefaults
-    val postedIds = defaults.stringArrayForKey(POSTED_IDS_KEY).orEmpty()
-    if (id in postedIds) return
-
-    val content = UNMutableNotificationContent().apply {
-        setTitle(title)
-        setBody(body)
-        setSound(UNNotificationSound.defaultSound)
-        if (matchId != null) setUserInfo(mapOf("matchId" to matchId))
-    }
-    val trigger = UNTimeIntervalNotificationTrigger.triggerWithTimeInterval(1.0, repeats = false)
-    val request = UNNotificationRequest.requestWithIdentifier(id, content, trigger)
-    UNUserNotificationCenter.currentNotificationCenter().addNotificationRequest(request) { error ->
-        if (error != null) {
-            NSLog("Failed to schedule device notification: %@", error.localizedDescription)
-            return@addNotificationRequest
-        }
-        defaults.setObject(postedIds + id, forKey = POSTED_IDS_KEY)
-    }
-}
 
 actual fun getPendingNotificationRoute(): UrjaRoute.MatchDetail? {
     val defaults = NSUserDefaults.standardUserDefaults

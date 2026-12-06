@@ -1,5 +1,7 @@
 package com.khetantechnologies.urja
 
+import android.app.NotificationManager
+import android.content.Context
 import android.graphics.Color
 import android.os.Bundle
 import android.util.Log
@@ -8,13 +10,14 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import com.khetantechnologies.urja.auth.GoogleSignInActivityHolder
 import com.google.firebase.analytics.FirebaseAnalytics
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
-import com.khetantechnologies.urja.notifications.AndroidRemoteNotificationRegistration
+import com.khetantechnologies.urja.auth.GoogleSignInActivityHolder
 import com.khetantechnologies.urja.notifications.AndroidNotificationBridge
+import com.khetantechnologies.urja.notifications.AndroidRemoteNotificationRegistration
+import com.khetantechnologies.urja.ui.content.FestShowcase
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 
@@ -75,6 +78,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         GoogleSignInActivityHolder.activity = this
         AndroidRemoteNotificationRegistration.ensureChannel(this)
+        clearLegacySampleNotifications()
         FirebaseAuth.getInstance().addAuthStateListener(authStateListener)
         AndroidNotificationBridge.requestPermission = { callback ->
             AndroidNotificationBridge.permissionResultCallback = callback
@@ -104,6 +108,11 @@ class MainActivity : ComponentActivity() {
         FirebaseAuth.getInstance().removeAuthStateListener(authStateListener)
         profileListener?.remove()
         super.onDestroy()
+    }
+
+    private fun clearLegacySampleNotifications() {
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        FestShowcase.notifications.forEach { manager.cancel(it.id.hashCode()) }
     }
 }
 

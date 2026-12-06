@@ -56,7 +56,6 @@ import com.khetantechnologies.urja.model.FestModal
 import com.khetantechnologies.urja.notifications.NotificationPermissionStatus
 import com.khetantechnologies.urja.notifications.getNotificationPermissionStatus
 import com.khetantechnologies.urja.notifications.openNotificationSettings
-import com.khetantechnologies.urja.notifications.scheduleSampleInboxNotifications
 import com.khetantechnologies.urja.state.UrjaAppStore
 import com.khetantechnologies.urja.ui.components.EraBadge
 import com.khetantechnologies.urja.ui.components.Hairline
@@ -305,9 +304,6 @@ private fun NotificationsSheet(store: UrjaAppStore, onClose: () -> Unit) {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         scope.launch {
             permissionStatus = getNotificationPermissionStatus()
-            if (permissionStatus == NotificationPermissionStatus.GRANTED) {
-                scheduleSampleInboxNotifications(store.notificationPrefs)
-            }
         }
     }
 

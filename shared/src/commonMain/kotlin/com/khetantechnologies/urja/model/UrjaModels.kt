@@ -366,12 +366,6 @@ enum class NotificationCategory {
     POINTS_AWARDED,
 }
 
-fun NotificationPrefs.isEnabled(category: NotificationCategory): Boolean = when (category) {
-    NotificationCategory.MATCH_STARTING -> matchStarting
-    NotificationCategory.LIVE_UPDATE -> liveStreams
-    NotificationCategory.RESULT_POSTED -> resultsPosted
-    NotificationCategory.POINTS_AWARDED -> pointsAwarded
-}
 
 fun formatPoints(value: Int): String {
     val negative = value < 0
