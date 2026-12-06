@@ -225,7 +225,7 @@ fun ProfileSetupScreen(
 
         error?.let {
             Spacer(Modifier.height(Space.sm))
-            Text(it, style = type.meta, color = Paper.live, maxLines = 3)
+            Text(it, style = type.meta, color = Paper.live)
         }
 
         Spacer(Modifier.height(Space.lg))

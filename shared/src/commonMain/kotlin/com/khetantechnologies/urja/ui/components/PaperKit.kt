@@ -234,6 +234,7 @@ fun UrjaNavBar(
                         style = type.eyebrow.copy(fontSize = 9.sp, letterSpacing = 0.8.sp),
                         color = if (active) Paper.goldInk else Paper.mutedInk,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Spacer(Modifier.height(3.dp))
                     // A rounded gold capsule, not the hard-edged square bar.
@@ -422,6 +423,7 @@ fun EraBadge(
             style = type.eyebrow.copy(fontSize = 10.sp),
             color = accent.onFill,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -895,6 +897,7 @@ fun PickOption(
             style = type.button.copy(fontSize = 12.sp),
             color = Paper.page,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

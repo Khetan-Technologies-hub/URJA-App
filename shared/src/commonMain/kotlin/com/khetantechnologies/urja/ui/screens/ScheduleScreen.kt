@@ -1,6 +1,7 @@
 package com.khetantechnologies.urja.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -212,6 +213,7 @@ private fun DayTile(dayLabel: String, dateLabel: String, selected: Boolean, modi
             style = type.monoCode,
             color = if (selected) Paper.page else Paper.ink,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -231,6 +233,7 @@ private fun TimelineRow(match: FestMatch, last: Boolean, onGetTicket: () -> Unit
                 style = type.monoCode,
                 color = Paper.ink,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 softWrap = false,
             )
             Spacer(Modifier.height(3.dp))

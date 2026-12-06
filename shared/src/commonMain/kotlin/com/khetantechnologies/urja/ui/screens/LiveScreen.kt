@@ -1,6 +1,7 @@
 package com.khetantechnologies.urja.ui.screens
 
 import androidx.compose.foundation.Image
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -180,6 +181,7 @@ private fun StreamPlate(match: FestMatch, onCheer: () -> Unit) {
                     style = type.h2,
                     color = Paper.page,
                     maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -300,6 +302,7 @@ private fun ScoreLine(short: String, name: String, score: String, leading: Boole
             style = type.title,
             color = if (leading) Paper.page else Paper.muted,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
         Text(

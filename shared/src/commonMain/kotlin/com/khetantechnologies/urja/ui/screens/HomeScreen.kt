@@ -79,6 +79,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 
 import androidx.compose.ui.unit.dp
 
@@ -438,6 +439,8 @@ fun HomeScreen(
                         textAlign = TextAlign.Center,
 
                         maxLines = 2,
+
+                        overflow = TextOverflow.Ellipsis,
 
                     )
 
@@ -1019,11 +1022,11 @@ private fun ChapterRailItem(era: UrjaEra, active: Boolean, onClick: () -> Unit) 
 
         Spacer(Modifier.weight(1f))
 
-        Text(eraTitle(era), style = type.title, color = Paper.ink, maxLines = 1)
+        Text(eraTitle(era), style = type.title, color = Paper.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
 
         Spacer(Modifier.height(2.dp))
 
-        Text(eraSummary(era), style = type.meta, color = Paper.mutedInk, maxLines = 2)
+        Text(eraSummary(era), style = type.meta, color = Paper.mutedInk, maxLines = 2, overflow = TextOverflow.Ellipsis)
 
     }
 
@@ -1084,6 +1087,8 @@ private fun TickerTeam(team: String, score: String, leading: Boolean) {
             color = if (leading) Paper.page else Paper.muted,
 
             maxLines = 1,
+
+            overflow = TextOverflow.Ellipsis,
 
         )
 
@@ -1183,11 +1188,11 @@ private fun PredictionCard(store: UrjaAppStore, matchId: String, home: String, a
 
         Row(Modifier.fillMaxWidth()) {
 
-            Text("$homePick% $home", style = type.monoCode, color = Paper.muted, maxLines = 1)
+            Text("$homePick% $home", style = type.monoCode, color = Paper.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
 
             Spacer(Modifier.weight(1f))
 
-            Text("$awayPick% ${away.substringBefore(" ")}", style = type.monoCode, color = Paper.muted, maxLines = 1)
+            Text("$awayPick% ${away.substringBefore(" ")}", style = type.monoCode, color = Paper.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
 
         }
 

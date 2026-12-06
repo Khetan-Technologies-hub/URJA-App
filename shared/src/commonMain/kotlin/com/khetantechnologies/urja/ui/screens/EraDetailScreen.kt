@@ -261,7 +261,7 @@ private fun HeritageSportCard(sport: HeritageSport, accent: com.khetantechnologi
         Spacer(Modifier.height(Space.xs))
         Text(sport.summary, style = type.bodyText, color = Paper.ink)
         Spacer(Modifier.height(Space.xs))
-        Text("How it's played: ${sport.howItIsPlayed}", style = type.meta, color = Paper.mutedInk, maxLines = 3)
+        Text("How it's played: ${sport.howItIsPlayed}", style = type.meta, color = Paper.mutedInk)
     }
 }
 
