@@ -450,7 +450,7 @@ private fun BootPlate() {
             CircularProgressIndicator(
                 modifier = Modifier.size(24.dp),
                 strokeWidth = 2.dp,
-                color = Paper.gold,
+                color = Paper.goldInk,
             )
             Spacer(Modifier.height(Space.xs))
             Text("Loading the arena…", style = type.meta, color = Paper.mutedInk)
