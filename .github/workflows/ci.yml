@@ -97,7 +97,7 @@ jobs:
       - name: Prepare case-sensitive Xcode build volume
         run: |
           mkdir -p "$RUNNER_TEMP/urja-case-sensitive"
-          hdiutil create -size 16g -type SPARSE -fs APFSX -volname UrjaCI "$RUNNER_TEMP/urja-ci.sparseimage"
+          hdiutil create -fs HFSX -layout SPUD -size 16g "$RUNNER_TEMP/urja-ci.sparseimage" -type SPARSE -volname UrjaCI
           hdiutil attach "$RUNNER_TEMP/urja-ci.sparseimage" -nobrowse -mountpoint "$RUNNER_TEMP/urja-case-sensitive"
 
       - name: Build iOS app for simulator

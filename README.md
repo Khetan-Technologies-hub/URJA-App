@@ -38,13 +38,13 @@ The app visually transforms as the user travels through the history and future o
 ## Running & Building
 
 ### iOS CI
-GitHub Actions runs the `iOS build and test` check on `macos-15` with Xcode 26.3 (Swift 6.2), JDK 21, and the iOS Simulator SDK. It runs shared iOS simulator tests and builds the iOS app for the simulator without code signing or credentials. The app build uses a temporary case-sensitive APFS volume because Firebase's `nanopb` package contains a `BUILD` file that conflicts with Xcode's lowercase build directory on the runner's default case-insensitive volume.
+GitHub Actions runs the `iOS build and test` check on `macos-15` with Xcode 26.3 (Swift 6.2), JDK 21, and the iOS Simulator SDK. It runs shared iOS simulator tests and builds the iOS app for the simulator without code signing or credentials. The app build uses a temporary case-sensitive HFS+ volume because Firebase's `nanopb` package contains a `BUILD` file that conflicts with Xcode's lowercase build directory on the runner's default case-insensitive volume.
 
 To run the shared tests locally on macOS with Xcode 26.3 or later and JDK 21:
 ```bash
 ./gradlew :shared:iosSimulatorArm64Test
 ```
-The CI app-build command additionally passes a case-sensitive APFS volume as both `-derivedDataPath` and `-clonedSourcePackagesDirPath`; a local Xcode host build needs equivalent case-sensitive paths. Require the exact `iOS build and test` check in the `main` branch protection settings.
+The CI app-build command additionally passes a case-sensitive HFS+ volume as both `-derivedDataPath` and `-clonedSourcePackagesDirPath`; a local Xcode host build needs equivalent case-sensitive paths. Require the exact `iOS build and test` check in the `main` branch protection settings.
 
 ### Android (Android Studio or CLI)
 1. Open the project in Android Studio (JDK 17+ / Gradle wrapper included).
