@@ -72,5 +72,9 @@ kotlin {
 }
 
 dependencies {
+    add("androidMainImplementation", platform("com.google.firebase:firebase-bom:35.2.0"))
+    add("androidMainImplementation", "com.google.firebase:firebase-auth")
+    add("androidMainImplementation", "com.google.firebase:firebase-firestore")
+    add("androidMainImplementation", "com.google.firebase:firebase-messaging")
     androidRuntimeClasspath(libs.compose.uiTooling)
 }

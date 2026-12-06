@@ -2,6 +2,7 @@ package com.khetantechnologies.urja.notifications
 
 import kotlinx.coroutines.suspendCancellableCoroutine
 import platform.Foundation.NSLog
+import platform.Foundation.NSUUID
 import platform.Foundation.NSURL
 import platform.Foundation.NSUserDefaults
 import platform.UIKit.UIApplication
@@ -33,7 +34,10 @@ actual suspend fun getNotificationPermissionStatus(): NotificationPermissionStat
                     continuation.resume(
                         when (settings.authorizationStatus) {
                             UNAuthorizationStatusAuthorized,
-                            UNAuthorizationStatusProvisional -> NotificationPermissionStatus.GRANTED
+                            UNAuthorizationStatusProvisional -> {
+                                UIApplication.sharedApplication.registerForRemoteNotifications()
+                                NotificationPermissionStatus.GRANTED
+                            }
                             UNAuthorizationStatusDenied -> NotificationPermissionStatus.DENIED
                             UNAuthorizationStatusNotDetermined -> NotificationPermissionStatus.UNDETERMINED
                             else -> NotificationPermissionStatus.GRANTED
@@ -58,6 +62,9 @@ actual suspend fun requestNotificationPermission(): NotificationPermissionStatus
                     continuation.resume(
                         if (granted) NotificationPermissionStatus.GRANTED else NotificationPermissionStatus.DENIED,
                     )
+                    if (granted) {
+                        UIApplication.sharedApplication.registerForRemoteNotifications()
+                    }
                 }
             }
     }
@@ -109,6 +116,14 @@ actual fun persistNotificationPrefs(prefs: NotificationPrefs) {
     defaults.setBool(prefs.resultsPosted, "urja_notification_results_posted")
     defaults.setBool(prefs.liveStreams, "urja_notification_live_updates")
     defaults.setBool(prefs.pointsAwarded, "urja_notification_points_awarded")
+    defaults.synchronize()
+}
+
+actual fun getRemoteNotificationDeviceId(): String {
+    val defaults = NSUserDefaults.standardUserDefaults
+    val key = "urja_remote_notification_device_id"
+    defaults.stringForKey(key)?.let { return it }
+    return NSUUID().UUIDString.also { defaults.setObject(it, key) }
 }
 
 actual fun openNotificationSettings() {

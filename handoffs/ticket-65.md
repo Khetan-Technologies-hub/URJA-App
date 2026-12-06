@@ -2,49 +2,68 @@
 
 ## Summary
 
-Added independent controls for match starts, live updates, results, and points notifications to the in-app Notifications sheet, and persisted those preferences using Android SharedPreferences and iOS UserDefaults. The app requests native notification permission on launch, explains denials in the sheet, and provides a shortcut to system notification settings. When permission and a category are enabled, the corresponding sample inbox alerts are posted to the device once per stable ID; device titles and the in-app section are labelled `SAMPLE`. Match-start, live-update, and result sample alerts carry valid match IDs and open the matching detail on tap.
-
-Delivery currently mirrors static local sample data, not live organiser messages. Remote FCM delivery requires the live backend, device-token registration, iOS APNs configuration, and a trusted backend sender; no Firebase Console changes are required for this local demo.
+This follow-up adds remote FCM delivery for authoritative match events while preserving the in-app inbox, existing local sample notifications, launch-time permission request, and category controls. Android and iOS register each signed-in device's FCM token and category preferences in an owner-restricted Firestore subcollection; trusted Firebase Functions send match-start reminders, live updates, and final results. Scheduled kickoff reminders use a `kickoffAt` Firestore timestamp and are sent about 15 minutes before kickoff. The Firebase Console/APNs configuration and deployment remain environment setup tasks, and points-awarded remote delivery is not implemented because no trusted points event source exists.
 
 ## Files changed
 
-- `shared/src/commonMain/kotlin/com/khetantechnologies/urja/ui/content/FestShowcase.kt` — added stable IDs, event categories, labelled sample content, and valid kickoff/live/result match IDs.
-- `shared/src/commonMain/kotlin/com/khetantechnologies/urja/model/UrjaModels.kt`, `state/UrjaAppStore.kt`, and `notifications/DeviceNotifications.kt` — defined notification categories, persisted preference state, and shared platform APIs.
-- `shared/src/commonMain/kotlin/com/khetantechnologies/urja/App.kt` — request OS permission at launch, filter sample deliveries by preference, and open a match from notification taps.
-- `shared/src/commonMain/kotlin/com/khetantechnologies/urja/ui/screens/Modals.kt` — added category switches, sample labelling, and denied-permission guidance with a system settings link.
-- `shared/src/androidMain/kotlin/com/khetantechnologies/urja/notifications/DeviceNotifications.android.kt` — Android permission status/request, notification channel, local delivery, preference persistence, settings deep link, and match tap data.
-- `androidApp/src/main/AndroidManifest.xml` — declared `POST_NOTIFICATIONS`.
-- `androidApp/src/main/kotlin/com/khetantechnologies/urja/MainActivity.kt` — registered the Android permission launcher and notification tap intent handling.
-- `shared/src/iosMain/kotlin/com/khetantechnologies/urja/notifications/DeviceNotifications.ios.kt` — iOS permission, local delivery, preference persistence, settings link, and pending match tap data.
-- `iosApp/iosApp/iOSApp.swift` — enabled native foreground presentation and persisted the match ID on notification taps.
-- `shared/src/commonTest/kotlin/com/khetantechnologies/urja/UrjaAppLogicTest.kt` — checks sample IDs/categories/match links and independent category filtering.
-- `README.md` — documented permission denial, preference behavior, local demo delivery, and future Firebase requirements.
+### Firebase Functions and data access
+
+- `functions/src/notifications.ts` — maps authoritative match changes to push categories, filters registered devices, batches FCM sends, removes invalid tokens, and sends idempotent scheduled kickoff reminders.
+- `functions/src/index.ts` — exports the Firestore match-update trigger and scheduled reminder.
+- `functions/test/notifications.test.ts` — tests category mapping, preference filtering, and reminder idempotency with a fake FCM sender.
+- `functions/test/matches.test.ts` — verifies only the authenticated token owner can register a device.
+- `functions/package.json` — runs all Functions test files.
+- `firestore.rules` — allows owners to write their own notification device token/preferences, denies client reads, and rejects cross-user writes.
+
+### Android
+
+- `androidApp/build.gradle.kts` and `shared/build.gradle.kts` — add Firebase Auth, Firestore, and Messaging SDK dependencies.
+- `androidApp/src/main/AndroidManifest.xml` — registers the FCM service and notification channel.
+- `androidApp/src/main/kotlin/com/khetantechnologies/urja/MainActivity.kt` — syncs tokens when Firebase auth changes and routes remote notification taps.
+- `androidApp/src/main/kotlin/com/khetantechnologies/urja/notifications/UrjaFirebaseMessagingService.kt` — receives refreshed tokens and foreground pushes.
+- `shared/src/androidMain/kotlin/com/khetantechnologies/urja/notifications/AndroidRemoteNotificationRegistration.kt` — stores the installation ID, synchronizes categories/tokens, and displays remote pushes.
+- `shared/src/androidMain/kotlin/com/khetantechnologies/urja/notifications/DeviceNotifications.android.kt` — refreshes registration after permission is granted and syncs preference changes.
+
+### iOS and shared session
+
+- `iosApp/iosApp.xcodeproj/project.pbxproj` — adds Firebase Messaging and APNs entitlements to Debug and Release.
+- `iosApp/iosApp/iOSApp.swift` — registers with APNs, syncs FCM tokens/preferences, presents foreground pushes, and preserves match IDs on taps.
+- `shared/src/iosMain/kotlin/com/khetantechnologies/urja/notifications/DeviceNotifications.ios.kt` — registers for remote notifications after permission and exposes the persistent installation ID.
+- `shared/src/commonMain/kotlin/com/khetantechnologies/urja/notifications/DeviceNotifications.kt` — adds the cross-platform installation-ID API.
+- `shared/src/commonMain/kotlin/com/khetantechnologies/urja/data/FirebaseUrjaRepository.kt` — removes this device's registration before Firebase sign-out.
+- `shared/src/commonMain/kotlin/com/khetantechnologies/urja/state/UrjaAppStore.kt` — retains the signed-in state and reports an error if secure sign-out cannot finish.
+
+### Documentation
+
+- `README.md` — documents token storage, match events, kickoff timestamps, APNs/Firebase setup, deployment, and the points-notification limitation.
 
 ## How to test
 
+- `npm --prefix functions test` — passed; Functions build and all 11 emulator tests passed.
 - `.\gradlew.bat :shared:testAndroidHostTest :androidApp:assembleDebug` — passed.
 - `git diff --check` — passed.
-- iOS build and device/simulator behavior — not run; this work ran on Windows.
-- PR CI — fails in the existing Firebase Functions TypeScript build with unresolved `grading.js`, `predictions.js`, `points.js`, and `rewards.js` imports. The same failure is present on `main`; this PR changes no Functions files.
+- iOS build/device test — not run; this work was performed on Windows and requires macOS/Xcode.
+- Firebase deployment and real-device push test — not run; requires Firebase project access, APNs credentials, and signed-in test devices.
 
 ## Acceptance criteria
 
-- **Met:** Match-start, live, and result categories can be enabled independently; the existing points-awarded preference is also exposed.
-- **Met in implementation:** Category preferences load from and save to Android SharedPreferences and iOS UserDefaults.
-- **Met in implementation:** Permission denial is explained in the Notifications sheet with a shortcut to system notification settings.
-- **Met for sample match alerts:** Match-start, live-update, and result notification taps open their corresponding valid match-detail IDs.
-- **Met:** Demo alerts are clearly labelled `SAMPLE` in the inbox and device notification title.
-- **Met:** README documents platform permission/settings behavior, local demo delivery, and Firebase/APNs/backend requirements for remote push.
-- **Not verified:** iOS compilation and device behavior require macOS/Xcode; Android runtime UI was not manually exercised.
-- **Not verified:** iOS compilation and device behavior require macOS/Xcode.
+- **Met in code:** Match-start reminders, live/status/score updates, and final results have independent category filtering; kickoff reminders require a Firestore `kickoffAt` timestamp.
+- **Met in code:** Category preferences remain persisted locally and are synchronized with each authenticated device registration.
+- **Met in code:** Existing permission-denial handling remains in place; denied devices are not registered for remote delivery.
+- **Met in code:** Remote match pushes include the match ID and route to the corresponding match detail on tap.
+- **Met:** Demo notifications remain labelled `SAMPLE`; remote organizer pushes are not labelled as sample.
+- **Met:** README documents Android/iOS, Firebase, APNs, deployment, and kickoff timestamp setup.
+- **Not verified:** iOS compilation and Android/iOS foreground/background behavior need macOS/Xcode and physical-device testing.
+- **Not deployed:** Firebase Functions and Firestore rules have not been deployed; APNs key, Apple Push Notifications capability, and billing-enabled Cloud Scheduler setup remain external prerequisites.
 
 ## Deviations / decisions
 
-- Current alerts are static demo fixtures, so no real-time organizer/backend event integration was added; the ticket identifies the live-score backend as a dependency for real delivery.
-- No remote FCM sender or token-registration flow was added; Firebase Console configuration alone cannot make organiser messages arrive without that backend integration.
+- Device registration uses authenticated owner-restricted Firestore writes instead of callable Functions; clients cannot read tokens or write another user's device path.
+- The scheduled reminder uses a 15-minute window and requires trusted match documents to include `kickoffAt` as a Firestore timestamp.
+- Points-awarded remote pushes remain out of scope until an authoritative backend points event exists; client-writable points state is not trusted.
 
 ## Open questions / follow-ups
 
-- Implement remote FCM delivery with organizer authorization, device-token lifecycle, and APNs credentials when the backend notification sender is in scope.
-- Resolve the existing Firebase Functions CI TypeScript errors on `main` (`grading.js`, `predictions.js`, `points.js`, `rewards.js`).
-- Validate permission persistence, foreground/background delivery, notification taps, and denial handling on Android and iOS devices.
+- Configure the APNs authentication key and Apple Push Notifications capability in the target Firebase/Apple projects, then deploy Functions and Firestore rules.
+- Populate authoritative match documents with UTC `kickoffAt` timestamps and verify a start reminder, live update, and final-result push on real Android/iOS devices.
+- Add a trusted points-awarded event before enabling remote pushes for that category.

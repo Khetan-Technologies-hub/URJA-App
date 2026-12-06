@@ -42,6 +42,7 @@ import com.khetantechnologies.urja.model.UserPrediction
 import com.khetantechnologies.urja.model.UserProfile
 import com.khetantechnologies.urja.model.VenueCheckInRecord
 import com.khetantechnologies.urja.model.VenueInfo
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -680,6 +681,7 @@ class UrjaAppStore(
 
     fun signOut() {
         val wasFirebase = authRepo is FirebaseUrjaRepository
+        val previousProfile = currentUser
         // Drop the previous athlete's data so a different account can't inherit it.
         if (wasFirebase) {
             registrations = emptyList()
@@ -694,7 +696,20 @@ class UrjaAppStore(
         activeEra = UrjaEra.AADI
         backStack = listOf(UrjaRoute.Welcome)
         feedbackMessage = "Signed out safely."
-        storeScope.launch { authRepo.signOut() }
+        storeScope.launch {
+            try {
+                authRepo.signOut()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val failureMessage = "Sign out failed: ${e.message ?: "check your connection and retry."}"
+                feedbackMessage = failureMessage
+                if (wasFirebase && previousProfile != null) {
+                    completeSignIn(previousProfile, failureMessage)
+                }
+                return@launch
+            }
+        }
     }
 
     /**
