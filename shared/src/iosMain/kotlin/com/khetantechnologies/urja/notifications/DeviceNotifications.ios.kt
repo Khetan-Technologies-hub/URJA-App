@@ -7,6 +7,7 @@ import platform.Foundation.NSURL
 import platform.Foundation.NSUserDefaults
 import platform.UIKit.UIApplication
 import platform.UIKit.UIApplicationOpenSettingsURLString
+import platform.UIKit.registerForRemoteNotifications
 import com.khetantechnologies.urja.model.NotificationPrefs
 import com.khetantechnologies.urja.model.UrjaRoute
 import platform.UserNotifications.UNAuthorizationOptionAlert
@@ -27,14 +28,15 @@ actual suspend fun getNotificationPermissionStatus(): NotificationPermissionStat
             .getNotificationSettingsWithCompletionHandler { settings ->
                 if (continuation.isActive) {
                     continuation.resume(
-                        when (settings.authorizationStatus) {
+                        when (settings?.authorizationStatus) {
                             UNAuthorizationStatusAuthorized,
                             UNAuthorizationStatusProvisional -> {
                                 UIApplication.sharedApplication.registerForRemoteNotifications()
                                 NotificationPermissionStatus.GRANTED
                             }
                             UNAuthorizationStatusDenied -> NotificationPermissionStatus.DENIED
-                            UNAuthorizationStatusNotDetermined -> NotificationPermissionStatus.UNDETERMINED
+                            UNAuthorizationStatusNotDetermined,
+                            null -> NotificationPermissionStatus.UNDETERMINED
                             else -> NotificationPermissionStatus.GRANTED
                         },
                     )

@@ -28,7 +28,7 @@ Validation run in this Windows environment:
 - `.\gradlew.bat :shared:testAndroidHostTest :androidApp:assembleDebug` — passed.
 - `python -c "import yaml; data=yaml.safe_load(open('.github/workflows/ci.yml', encoding='utf-8')); print('workflow YAML parsed; jobs:', ', '.join(data['jobs'].keys()))"` — passed; both jobs parsed.
 - `git diff --check` — passed.
-- iOS simulator tests and Xcode build — not run locally; require macOS/Xcode. GitHub macOS CI execution is pending a PR.
+- iOS simulator tests and Xcode build — not run locally; require macOS/Xcode. The first PR run failed on Xcode's SwiftPM tool-version mismatch and existing iOS Kotlin nullability/UIKit interop compile errors. The workflow now selects Xcode 26.3 and the iOS source handles nullable settings and imports the UIKit registration extension; rerun is pending.
 
 ## Acceptance criteria
 

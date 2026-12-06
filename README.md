@@ -38,9 +38,9 @@ The app visually transforms as the user travels through the history and future o
 ## Running & Building
 
 ### iOS CI
-GitHub Actions runs the `iOS build and test` check on `macos-15` with JDK 21 and the runner's installed Xcode/iOS Simulator SDK. It runs shared iOS simulator tests and builds the iOS app for the simulator without code signing or credentials.
+GitHub Actions runs the `iOS build and test` check on `macos-15` with Xcode 26.3 (Swift 6.2), JDK 21, and the iOS Simulator SDK. It runs shared iOS simulator tests and builds the iOS app for the simulator without code signing or credentials.
 
-To run the same checks locally on macOS with Xcode and JDK 21:
+To run the same checks locally on macOS with Xcode 26.3 or later and JDK 21:
 ```bash
 ./gradlew :shared:iosSimulatorArm64Test
 xcodebuild -project iosApp/iosApp.xcodeproj -target iosApp -configuration Debug -sdk iphonesimulator CODE_SIGNING_ALLOWED=NO build
