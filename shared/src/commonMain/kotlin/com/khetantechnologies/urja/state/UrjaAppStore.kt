@@ -38,6 +38,8 @@ import com.khetantechnologies.urja.model.SportEvent
 import com.khetantechnologies.urja.model.TransformationMilestone
 import com.khetantechnologies.urja.model.UrjaEra
 import com.khetantechnologies.urja.model.UrjaRoute
+import com.khetantechnologies.urja.model.FestTab
+import com.khetantechnologies.urja.model.isTabRoot
 import com.khetantechnologies.urja.model.UserPrediction
 import com.khetantechnologies.urja.model.UserProfile
 import com.khetantechnologies.urja.model.VenueCheckInRecord
@@ -486,19 +488,75 @@ class UrjaAppStore(
         backStack = backStack + UrjaRoute.Intro
     }
 
+    /** A route asked for while signed out (a notification tap), opened by the next sign-in. */
+    var pendingRoute by mutableStateOf<UrjaRoute?>(null)
+        private set
+
+    /** The bottom tab the stack is rooted on; detail screens opened on top don't change it. */
+    val selectedTab: FestTab
+        get() = FestTab.of(backStack.firstOrNull()?.takeIf { it.isTabRoot } ?: UrjaRoute.Hub)
+
+    /** False only at Home with nothing open, where system back leaves the app. */
+    val canGoBack: Boolean
+        get() = backStack.size > 1 || currentRoute != UrjaRoute.Hub
+
+    /**
+     * Pushes [route] on top of the stack. A tab route selects that tab instead. When the stack has
+     * no tab at its root (for example a route opened before Home was ever shown), Home is placed
+     * underneath so back always has somewhere to return to.
+     */
     fun navigate(route: UrjaRoute) {
         if (currentRoute == route) return
-        backStack = backStack + route
+        if (route.isTabRoot) {
+            replaceRoot(route)
+            return
+        }
+        val base = if (backStack.firstOrNull()?.isTabRoot == true) backStack else listOf(UrjaRoute.Hub)
+        backStack = base + route
     }
 
     fun replaceRoot(route: UrjaRoute) {
         backStack = listOf(route)
     }
 
+    /** Closes the top route and opens [route] in its place, e.g. Era detail → Predict. */
+    fun replaceTop(route: UrjaRoute) {
+        if (backStack.size > 1) backStack = backStack.dropLast(1)
+        navigate(route)
+    }
+
+    fun selectTab(tab: FestTab) {
+        if (backStack == listOf(tab.route)) return
+        replaceRoot(tab.route)
+    }
+
     fun popBack(): Boolean {
         if (backStack.size <= 1) return false
         backStack = backStack.dropLast(1)
         return true
+    }
+
+    /**
+     * System back: closes the most recently opened route. At a tab other than Home it returns to
+     * Home. Returns false at Home with nothing open, so the platform can leave the app.
+     */
+    fun handleBack(): Boolean {
+        if (popBack()) return true
+        if (currentRoute != UrjaRoute.Hub) {
+            replaceRoot(UrjaRoute.Hub)
+            return true
+        }
+        return false
+    }
+
+    /** Opens [route] now when signed in; otherwise holds it until the next sign-in completes. */
+    fun openWhenSignedIn(route: UrjaRoute) {
+        if (isSignedIn) {
+            pendingRoute = null
+            navigate(route)
+        } else {
+            pendingRoute = route
+        }
     }
 
     fun selectEra(era: UrjaEra) {
@@ -643,6 +701,11 @@ class UrjaAppStore(
         hasFinishedIntro = true
         currentUser = profile
         backStack = listOf(UrjaRoute.Hub)
+        // A notification tapped before sign-in opens on top of Home, after the reset above.
+        pendingRoute?.let { route ->
+            pendingRoute = null
+            navigate(route)
+        }
         feedbackMessage = toast
         celebrationTick += 1
         // Pull persisted state from the backend so it syncs across devices.
