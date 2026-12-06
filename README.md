@@ -84,6 +84,37 @@ Run the core logic, prediction grading, geofence check-in, points ledger, and te
 - Deploy the backend and security rules with `firebase deploy --only functions,firestore:rules`. Scheduled reminders require a Firebase billing plan that supports Cloud Scheduler. The Admin SDK uses the Functions runtime service account; never place service-account credentials or APNs private keys in the app or repository.
 - Points-awarded remains an in-app preference only until an authoritative backend points event exists; client-writable points state is not used to trigger remote pushes.
 
+### Deep Links
+Links with the custom `urja://` scheme open a screen on Android and iOS, from a cold start or while the app is running. They are meant for venue QR codes, shared links and notification payloads. Parsing lives in `shared/.../navigation/UrjaDeepLink.kt`.
+
+| URI | Opens |
+|-----|-------|
+| `urja://home` | Home (Arena Hub) |
+| `urja://schedule` | Schedule tab |
+| `urja://live` | Live tab |
+| `urja://rewards` | Rewards tab |
+| `urja://profile` | Profile tab |
+| `urja://match/{matchId}` | Match detail |
+| `urja://match/{matchId}/stream` | Live stream |
+| `urja://match/{matchId}/predict` | Predict the match |
+| `urja://match/{matchId}/check-in` | Venue check-in |
+| `urja://venue/{venueId}` | Venue popup |
+| `urja://sport/{sportId}` | Heritage sport popup |
+| `urja://legend/{legendId}` | Legend popup |
+
+- IDs must match `[A-Za-z0-9_-]{1,64}`. The scheme and path words ignore case, one trailing `/` is allowed, and `?query` / `#fragment` are ignored.
+- An unknown path, a bad ID, an extra path segment or another scheme opens Home. So does an unknown venue, sport or legend ID. An unknown match ID opens the match screen's "Match not found." state.
+- Signed out: the link is held, the sign-in screen shows, and the screen opens right after sign-in.
+- Back from a linked screen returns to Home after a cold start, or to where you were if the app was already open.
+- Notification taps send `data.matchId` through the same parser as `urja://match/{matchId}`.
+- Intro, Welcome, era chapters, profile editing and the bottom sheets are not linkable. Verified `https://` App Links / Universal Links are not set up.
+
+Manual checks:
+```bash
+adb shell am start -a android.intent.action.VIEW -d "urja://match/m_cric_live"
+xcrun simctl openurl booted "urja://match/m_cric_live"
+```
+
 ---
 
 ## Demo Account & Interactive Pitch Walkthrough

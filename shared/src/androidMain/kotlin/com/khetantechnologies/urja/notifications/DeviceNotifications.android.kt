@@ -9,13 +9,11 @@ import android.provider.Settings
 import android.net.Uri
 import com.khetantechnologies.urja.auth.GoogleSignInActivityHolder
 import com.khetantechnologies.urja.model.NotificationPrefs
-import com.khetantechnologies.urja.model.UrjaRoute
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 
 object AndroidNotificationBridge {
     const val MATCH_ID_EXTRA = "notification_match_id"
-    var pendingMatchId: String? = null
     var permissionResultCallback: ((Boolean) -> Unit)? = null
     var requestPermission: (((Boolean) -> Unit) -> Unit)? = null
 
@@ -69,11 +67,6 @@ actual suspend fun requestNotificationPermission(): NotificationPermissionStatus
         }
     }
 }
-
-actual fun getPendingNotificationRoute(): UrjaRoute.MatchDetail? =
-    AndroidNotificationBridge.pendingMatchId
-        .also { AndroidNotificationBridge.pendingMatchId = null }
-        ?.let { UrjaRoute.MatchDetail(it) }
 
 actual fun loadNotificationPrefs(): NotificationPrefs {
     val context = GoogleSignInActivityHolder.activity?.applicationContext

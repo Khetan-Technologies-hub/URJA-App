@@ -40,6 +40,7 @@ import com.khetantechnologies.urja.model.UrjaEra
 import com.khetantechnologies.urja.model.UrjaRoute
 import com.khetantechnologies.urja.model.FestTab
 import com.khetantechnologies.urja.model.isTabRoot
+import com.khetantechnologies.urja.navigation.UrjaDeepLink
 import com.khetantechnologies.urja.model.UserPrediction
 import com.khetantechnologies.urja.model.UserProfile
 import com.khetantechnologies.urja.model.VenueCheckInRecord
@@ -553,10 +554,33 @@ class UrjaAppStore(
     fun openWhenSignedIn(route: UrjaRoute) {
         if (isSignedIn) {
             pendingRoute = null
-            navigate(route)
+            navigate(knownOrHome(route))
         } else {
             pendingRoute = route
         }
+    }
+
+    /**
+     * Opens an `urja://` link or notification link (ticket #80). A link that doesn't parse opens
+     * Home; a valid one opens now when signed in, or right after the next sign-in.
+     */
+    fun openDeepLink(uri: String) {
+        openWhenSignedIn(UrjaDeepLink.parse(uri) ?: UrjaRoute.Hub)
+    }
+
+    /**
+     * Venue, sport and legend popups have no "not found" state, so a route to an ID the loaded
+     * data doesn't have opens Home instead of an invisible popup. Match screens keep their own
+     * "Match not found." state, so match routes pass through.
+     */
+    private fun knownOrHome(route: UrjaRoute): UrjaRoute {
+        val known = when (route) {
+            is UrjaRoute.VenueDetail -> venues.any { it.id == route.venueId }
+            is UrjaRoute.SportDetail -> (aadiSports + virasatSports).any { it.id == route.sportId }
+            is UrjaRoute.LegendDetail -> legends.any { it.id == route.legendId }
+            else -> true
+        }
+        return if (known) route else UrjaRoute.Hub
     }
 
     fun selectEra(era: UrjaEra) {
@@ -701,10 +725,10 @@ class UrjaAppStore(
         hasFinishedIntro = true
         currentUser = profile
         backStack = listOf(UrjaRoute.Hub)
-        // A notification tapped before sign-in opens on top of Home, after the reset above.
+        // A link or notification opened before sign-in opens on top of Home, after the reset above.
         pendingRoute?.let { route ->
             pendingRoute = null
-            navigate(route)
+            navigate(knownOrHome(route))
         }
         feedbackMessage = toast
         celebrationTick += 1
@@ -758,6 +782,8 @@ class UrjaAppStore(
         currentUser = null
         activeEra = UrjaEra.AADI
         backStack = listOf(UrjaRoute.Welcome)
+        // A link held for this sign-in must not open for the next account.
+        pendingRoute = null
         feedbackMessage = "Signed out safely."
         storeScope.launch {
             try {

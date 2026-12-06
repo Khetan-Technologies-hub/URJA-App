@@ -20,6 +20,16 @@
 				<string>com.googleusercontent.apps.1005422083260-q3abe9ummnkm0ai8603ubv21sb8fflnn</string>
 			</array>
 		</dict>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>CFBundleURLName</key>
+			<string>com.khetantechnologies.urja.deeplink</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>urja</string>
+			</array>
+		</dict>
 	</array>
 	<key>UIStatusBarStyle</key>
 	<string>UIStatusBarStyleDefault</string>

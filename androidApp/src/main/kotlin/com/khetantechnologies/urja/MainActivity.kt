@@ -2,6 +2,7 @@ package com.khetantechnologies.urja
 
 import android.app.NotificationManager
 import android.content.Context
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import android.util.Log
@@ -17,6 +18,8 @@ import com.google.firebase.firestore.ListenerRegistration
 import com.khetantechnologies.urja.auth.GoogleSignInActivityHolder
 import com.khetantechnologies.urja.notifications.AndroidNotificationBridge
 import com.khetantechnologies.urja.notifications.AndroidRemoteNotificationRegistration
+import com.khetantechnologies.urja.navigation.DeepLinkInbox
+import com.khetantechnologies.urja.navigation.UrjaDeepLink
 import com.khetantechnologies.urja.ui.content.FestShowcase
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
@@ -84,24 +87,28 @@ class MainActivity : ComponentActivity() {
             AndroidNotificationBridge.permissionResultCallback = callback
             notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
         }
-        val notificationMatchId =
-            intent?.getStringExtra(AndroidNotificationBridge.MATCH_ID_EXTRA)
-                ?: intent?.getStringExtra("matchId")
-        notificationMatchId?.let {
-            AndroidNotificationBridge.pendingMatchId = it
-        }
+        // A relaunch after process death replays the old intent; only a fresh launch carries a link.
+        if (savedInstanceState == null) handleLinkIntent(intent)
 
         setContent {
             App()
         }
     }
 
-    override fun onNewIntent(intent: android.content.Intent) {
+    override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        AndroidNotificationBridge.pendingMatchId =
-            intent.getStringExtra(AndroidNotificationBridge.MATCH_ID_EXTRA)
-                ?: intent.getStringExtra("matchId")
+        handleLinkIntent(intent)
+    }
+
+    /** Sends an `urja://` link, or a notification's match, to the shared app (#80). */
+    private fun handleLinkIntent(intent: Intent?) {
+        intent ?: return
+        val uri = intent.data?.takeIf { it.scheme.equals(UrjaDeepLink.SCHEME, ignoreCase = true) }
+        val link = uri?.toString()
+            ?: (intent.getStringExtra(AndroidNotificationBridge.MATCH_ID_EXTRA) ?: intent.getStringExtra("matchId"))
+                ?.let(UrjaDeepLink::forNotificationMatch)
+        link?.let(DeepLinkInbox::offer)
     }
 
     override fun onDestroy() {

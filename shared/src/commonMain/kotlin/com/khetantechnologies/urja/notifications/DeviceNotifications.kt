@@ -1,7 +1,6 @@
 package com.khetantechnologies.urja.notifications
 
 import com.khetantechnologies.urja.model.NotificationPrefs
-import com.khetantechnologies.urja.model.UrjaRoute
 
 enum class NotificationPermissionStatus {
     GRANTED,
@@ -12,8 +11,6 @@ enum class NotificationPermissionStatus {
 expect suspend fun getNotificationPermissionStatus(): NotificationPermissionStatus
 
 expect suspend fun requestNotificationPermission(): NotificationPermissionStatus
-
-expect fun getPendingNotificationRoute(): UrjaRoute.MatchDetail?
 
 expect fun loadNotificationPrefs(): NotificationPrefs
 
