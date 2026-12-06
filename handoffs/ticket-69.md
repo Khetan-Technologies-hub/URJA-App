@@ -18,17 +18,17 @@ On macOS with JDK 21 and Xcode installed:
 
 ```bash
 ./gradlew :shared:iosSimulatorArm64Test
-xcodebuild -project iosApp/iosApp.xcodeproj -target iosApp -configuration Debug -sdk iphonesimulator -derivedDataPath /Volumes/URJACI/DerivedData -clonedSourcePackagesDirPath /Volumes/URJACI/SourcePackages CODE_SIGNING_ALLOWED=NO build
+xcodebuild -project iosApp/iosApp.xcodeproj -target iosApp -configuration Debug -sdk iphonesimulator -clonedSourcePackagesDirPath /Volumes/URJACI/SourcePackages CODE_SIGNING_ALLOWED=NO build
 ```
 
-The Xcode build paths must be on a case-sensitive HFS+ volume such as `/Volumes/URJACI` because Firebase's `nanopb` package contains a `BUILD` file. Open a PR targeting `main` and confirm the `iOS build and test` check runs and passes alongside the existing Android workflow.
+The Swift package checkout path must be on a case-sensitive HFS+ volume such as `/Volumes/URJACI` because Firebase's `nanopb` package contains a `BUILD` file. Open a PR targeting `main` and confirm the `iOS build and test` check runs and passes alongside the existing Android workflow.
 
 Validation run in this Windows environment:
 
 - `.\gradlew.bat :shared:testAndroidHostTest :androidApp:assembleDebug` — passed.
 - `python -c "import yaml; data=yaml.safe_load(open('.github/workflows/ci.yml', encoding='utf-8')); print('workflow YAML parsed; jobs:', ', '.join(data['jobs'].keys()))"` — passed; both jobs parsed.
 - `git diff --check` — passed.
-- iOS simulator tests and Xcode build — not run locally; require macOS/Xcode. The first run exposed a SwiftPM tool-version mismatch, iOS Kotlin compile errors, a session test that assumed an in-memory cache, and Xcode's case-insensitive `BUILD`/`build` collision in nanopb. The workflow selects Xcode 26.3, fixes the Kotlin issues and test isolation, and runs Xcode's build paths on a temporary case-sensitive HFS+ volume; rerun is pending.
+- iOS simulator tests and Xcode build — not run locally; require macOS/Xcode. The first run exposed a SwiftPM tool-version mismatch, iOS Kotlin compile errors, a session test that assumed an in-memory cache, and Xcode's case-insensitive `BUILD`/`build` collision in nanopb. The workflow selects Xcode 26.3, fixes the Kotlin issues and test isolation, and places Swift package checkouts on a temporary case-sensitive HFS+ volume; rerun is pending.
 
 ## Acceptance criteria
 

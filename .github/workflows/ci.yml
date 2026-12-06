@@ -107,7 +107,6 @@ jobs:
             -target iosApp \
             -configuration Debug \
             -sdk iphonesimulator \
-            -derivedDataPath "$RUNNER_TEMP/urja-case-sensitive/DerivedData" \
             -clonedSourcePackagesDirPath "$RUNNER_TEMP/urja-case-sensitive/SourcePackages" \
             CODE_SIGNING_ALLOWED=NO \
             build

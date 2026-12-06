@@ -44,7 +44,7 @@ To run the shared tests locally on macOS with Xcode 26.3 or later and JDK 21:
 ```bash
 ./gradlew :shared:iosSimulatorArm64Test
 ```
-The CI app-build command additionally passes a case-sensitive HFS+ volume as both `-derivedDataPath` and `-clonedSourcePackagesDirPath`; a local Xcode host build needs equivalent case-sensitive paths. Require the exact `iOS build and test` check in the `main` branch protection settings.
+The CI app-build command places Swift package checkouts on a case-sensitive HFS+ volume with `-clonedSourcePackagesDirPath`; a local Xcode host build needs an equivalent case-sensitive checkout path. Require the exact `iOS build and test` check in the `main` branch protection settings.
 
 ### Android (Android Studio or CLI)
 1. Open the project in Android Studio (JDK 17+ / Gradle wrapper included).
