@@ -1,5 +1,5 @@
 import { initializeApp } from "firebase-admin/app";
-import { getFirestore } from "firebase-admin/firestore";
+import { getFirestore, Timestamp } from "firebase-admin/firestore";
 import { getMessaging } from "firebase-admin/messaging";
 import { onDocumentUpdated } from "firebase-functions/v2/firestore";
 import { onCall } from "firebase-functions/v2/https";
@@ -51,6 +51,7 @@ export const deliverMatchNotifications = onDocumentUpdated(
       event.params.matchId,
       event.id,
       notification,
+      Timestamp.fromDate(new Date(event.time)),
     );
   },
 );

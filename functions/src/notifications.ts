@@ -82,6 +82,7 @@ export async function sendMatchNotification(
   matchId: string,
   eventId: string,
   notification: MatchNotification,
+  occurredAt: Timestamp,
 ): Promise<void> {
   const deliveryRef = firestore.collection("notificationDeliveries").doc(eventId);
   const claimed = await firestore.runTransaction(async (transaction) => {
@@ -100,9 +101,10 @@ export async function sendMatchNotification(
   try {
     const devices = await firestore
       .collectionGroup("notificationDevices")
-      .where(`categories.${notification.category}`, "==", true)
+      .where("profileComplete", "==", true)
       .get();
     const targets = devices.docs.flatMap((document) => {
+      if (document.createTime.toMillis() > occurredAt.toMillis()) return [];
       const token = document.get("token");
       return typeof token === "string" && token.length > 0
         ? [{ token, ref: document.ref }]
@@ -120,7 +122,6 @@ export async function sendMatchNotification(
           body: notification.body,
         },
         data: {
-          category: notification.category,
           matchId,
           eventId,
         },
@@ -197,6 +198,7 @@ export async function sendUpcomingMatchReminders(
             title: "Match starts in 15 minutes",
             body: `${teamA} vs ${teamB} is about to begin.`,
           },
+          Timestamp.fromDate(now),
         ),
       ];
     }),

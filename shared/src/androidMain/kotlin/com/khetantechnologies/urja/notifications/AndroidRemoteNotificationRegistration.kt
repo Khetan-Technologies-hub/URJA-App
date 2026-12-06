@@ -26,6 +26,7 @@ object AndroidRemoteNotificationRegistration {
     private const val CHANNEL_ID = "urja_updates"
     private const val DEVICE_ID_KEY = "device_id"
     private const val TOKEN_KEY = "fcm_token"
+    private const val PROFILE_UID_KEY = "profile_complete_uid"
 
     @Suppress("DEPRECATION")
     fun refresh(context: Context) {
@@ -39,8 +40,21 @@ object AndroidRemoteNotificationRegistration {
         sync(context.applicationContext, token)
     }
 
-    fun syncAfterAuthChange(context: Context, currentUid: String?) {
-        if (currentUid != null) refresh(context)
+    fun setProfileComplete(context: Context, uid: String?, complete: Boolean) {
+        val appContext = context.applicationContext
+        val preferences = appContext.getSharedPreferences(DEVICE_PREFS, Context.MODE_PRIVATE)
+        val previousUid = preferences.getString(PROFILE_UID_KEY, null)
+        val nextUid = uid.takeIf { complete }
+        preferences.edit().apply {
+            if (nextUid == null) remove(PROFILE_UID_KEY) else putString(PROFILE_UID_KEY, nextUid)
+        }.apply()
+
+        val id = deviceId(appContext)
+        if (previousUid != null && previousUid != nextUid) remove(previousUid, id)
+        if (uid != null && !complete) remove(uid, id)
+        if (nextUid != null && FirebaseAuth.getInstance().currentUser?.uid == nextUid) {
+            refresh(appContext)
+        }
     }
 
     fun updatePreferences(context: Context, prefs: NotificationPrefs) {
@@ -51,18 +65,15 @@ object AndroidRemoteNotificationRegistration {
             .putBoolean("live_updates", prefs.liveStreams)
             .putBoolean("points_awarded", prefs.pointsAwarded)
             .apply()
-        val token = context.getSharedPreferences(DEVICE_PREFS, Context.MODE_PRIVATE)
-            .getString(TOKEN_KEY, null)
-        if (token != null) sync(context.applicationContext, token)
     }
 
     fun showRemoteNotification(context: Context, message: RemoteMessage) {
-        val category = message.data["category"] ?: return
-        if (!isCategoryEnabled(context, category) || !notificationsAllowed(context)) return
+        if (!notificationsAllowed(context)) return
 
-        val notificationId = message.data["eventId"] ?: "${category}_${message.data["matchId"]}"
-        val title = message.notification?.title ?: return
-        val body = message.notification?.body.orEmpty()
+        val notificationId = message.data["eventId"] ?: message.messageId
+            ?: "remote_${System.currentTimeMillis()}"
+        val title = message.notification?.title ?: message.data["title"] ?: return
+        val body = message.notification?.body ?: message.data["body"].orEmpty()
         val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)?.apply {
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             message.data["matchId"]?.let {
@@ -100,13 +111,14 @@ object AndroidRemoteNotificationRegistration {
             .putString(TOKEN_KEY, token)
             .apply()
         val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return
+        val preferences = context.getSharedPreferences(DEVICE_PREFS, Context.MODE_PRIVATE)
+        if (preferences.getString(PROFILE_UID_KEY, null) != uid) return
         val id = deviceId(context)
         if (!notificationsAllowed(context)) {
             remove(uid, id)
             return
         }
 
-        val settings = context.getSharedPreferences(SETTINGS_PREFS, Context.MODE_PRIVATE)
         FirebaseFirestore.getInstance()
             .collection("users")
             .document(uid)
@@ -116,12 +128,8 @@ object AndroidRemoteNotificationRegistration {
                 mapOf(
                     "token" to token,
                     "platform" to "android",
-                    "categories" to mapOf(
-                        "matchStarting" to settings.getBoolean("match_starting", true),
-                        "liveUpdates" to settings.getBoolean("live_updates", true),
-                        "resultsPosted" to settings.getBoolean("results_posted", true),
-                        "pointsAwarded" to settings.getBoolean("points_awarded", true),
-                    ),
+                    "profileComplete" to true,
+                    "categories" to FieldValue.delete(),
                     "updatedAt" to FieldValue.serverTimestamp(),
                 ),
                 SetOptions.merge(),
@@ -169,15 +177,4 @@ object AndroidRemoteNotificationRegistration {
         }
     }
 
-    private fun isCategoryEnabled(context: Context, category: String): Boolean {
-        val key = when (category) {
-            "matchStarting" -> "match_starting"
-            "liveUpdates" -> "live_updates"
-            "resultsPosted" -> "results_posted"
-            "pointsAwarded" -> "points_awarded"
-            else -> return false
-        }
-        return context.getSharedPreferences(SETTINGS_PREFS, Context.MODE_PRIVATE)
-            .getBoolean(key, true)
-    }
 }

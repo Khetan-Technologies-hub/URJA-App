@@ -1,4 +1,5 @@
 import SwiftUI
+import FirebaseAnalytics
 import FirebaseAuth
 import FirebaseCore
 import FirebaseFirestore
@@ -19,7 +20,9 @@ struct iOSApp: App {
 
 class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate, MessagingDelegate {
     private var authStateHandle: AuthStateDidChangeListenerHandle?
+    private var profileListener: ListenerRegistration?
     private var currentUid: String?
+    private var profileCompleteUid: String?
     private var fcmToken: String?
 
     func application(_ application: UIApplication,
@@ -31,17 +34,40 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         authStateHandle = Auth.auth().addStateDidChangeListener { [weak self] _, user in
             guard let self else { return }
             let nextUid = user?.uid
+            let previousUid = self.currentUid
+            self.profileListener?.remove()
+            self.profileListener = nil
             self.currentUid = nextUid
-            if nextUid != nil {
-                self.syncDeviceRegistration()
+            self.profileCompleteUid = nil
+            Analytics.setUserProperty(nil, forName: "profile_complete")
+            if let previousUid, previousUid != nextUid {
+                self.removeDeviceRegistration(for: previousUid)
             }
+            guard let uid = nextUid else { return }
+            self.profileListener = Firestore.firestore()
+                .collection("users")
+                .document(uid)
+                .addSnapshotListener { [weak self] snapshot, error in
+                    guard let self else { return }
+                    guard self.currentUid == uid else { return }
+                    if let error {
+                        NSLog("Could not check profile completion for push registration: %@", error.localizedDescription)
+                        self.profileCompleteUid = nil
+                        Analytics.setUserProperty(nil, forName: "profile_complete")
+                        self.removeDeviceRegistration(for: uid)
+                        return
+                    }
+                    guard snapshot?.get("profileComplete") as? Bool == true else {
+                        self.profileCompleteUid = nil
+                        Analytics.setUserProperty(nil, forName: "profile_complete")
+                        self.removeDeviceRegistration(for: uid)
+                        return
+                    }
+                    self.profileCompleteUid = uid
+                    Analytics.setUserProperty("true", forName: "profile_complete")
+                    self.syncDeviceRegistration()
+                }
         }
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(notificationPreferencesChanged),
-            name: UserDefaults.didChangeNotification,
-            object: nil
-        )
         return true
     }
 
@@ -71,11 +97,6 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
     func userNotificationCenter(_ center: UNUserNotificationCenter,
                                willPresent notification: UNNotification,
                                withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
-        if let category = notification.request.content.userInfo["category"] as? String,
-           !isCategoryEnabled(category) {
-            completionHandler([])
-            return
-        }
         completionHandler([.banner, .sound])
     }
 
@@ -94,14 +115,13 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         return GIDSignIn.sharedInstance.handle(url)
     }
 
-    @objc private func notificationPreferencesChanged() {
-        syncDeviceRegistration()
-    }
-
     private func syncDeviceRegistration() {
-        guard let uid = currentUid, let token = fcmToken else { return }
+        guard let uid = currentUid,
+              profileCompleteUid == uid,
+              let token = fcmToken else { return }
         UNUserNotificationCenter.current().getNotificationSettings { [weak self] settings in
             guard let self else { return }
+            guard self.currentUid == uid, self.profileCompleteUid == uid else { return }
             guard settings.authorizationStatus == .authorized ||
                     settings.authorizationStatus == .provisional else {
                 self.removeDeviceRegistration(for: uid)
@@ -115,7 +135,8 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
                 .setData([
                     "token": token,
                     "platform": "ios",
-                    "categories": self.notificationCategories,
+                    "profileComplete": true,
+                    "categories": FieldValue.delete(),
                     "updatedAt": FieldValue.serverTimestamp()
                 ], merge: true) { error in
                     if let error {
@@ -148,20 +169,4 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         return generated
     }
 
-    private var notificationCategories: [String: Bool] {
-        let defaults = UserDefaults.standard
-        func enabled(_ key: String) -> Bool {
-            defaults.object(forKey: key) == nil || defaults.bool(forKey: key)
-        }
-        return [
-            "matchStarting": enabled("urja_notification_match_starting"),
-            "liveUpdates": enabled("urja_notification_live_updates"),
-            "resultsPosted": enabled("urja_notification_results_posted"),
-            "pointsAwarded": enabled("urja_notification_points_awarded")
-        ]
-    }
-
-    private func isCategoryEnabled(_ category: String) -> Bool {
-        notificationCategories[category] ?? false
-    }
 }

@@ -5,6 +5,7 @@ import { getFirestore, Timestamp, type Firestore } from "firebase-admin/firestor
 import type { BatchResponse, MulticastMessage } from "firebase-admin/messaging";
 import {
   matchNotificationForUpdate,
+  sendMatchNotification,
   sendUpcomingMatchReminders,
   type PushSender,
 } from "../src/notifications.js";
@@ -66,31 +67,31 @@ test("match transitions select live-score and result categories", () => {
   assert.equal(matchNotificationForUpdate(live, live), null);
 });
 
-test("15-minute reminders target enabled devices once", async () => {
-  const now = new Date("2026-12-06T09:00:00Z");
-  await firestore.collection("matches").doc("match-1").set({
-    status: "UPCOMING",
-    teamA: "North",
-    teamB: "South",
-    kickoffAt: Timestamp.fromDate(new Date(now.getTime() + 14 * 60_000 + 30_000)),
-  });
-  const enabledDevice = firestore
+test("15-minute reminders target completed profiles once", async () => {
+  const completedDevice = firestore
     .collection("users")
     .doc("athlete-1")
     .collection("notificationDevices")
     .doc("enabled");
-  const disabledDevice = firestore
+  const incompleteDevice = firestore
     .collection("users")
     .doc("athlete-2")
     .collection("notificationDevices")
     .doc("disabled");
-  await enabledDevice.set({
+  await completedDevice.set({
     token: "enabled-token",
-    categories: { matchStarting: true },
+    profileComplete: true,
   });
-  await disabledDevice.set({
-    token: "disabled-token",
-    categories: { matchStarting: false },
+  await incompleteDevice.set({
+    token: "incomplete-token",
+    profileComplete: false,
+  });
+  const reminderTime = new Date(Date.now() + 60_000);
+  await firestore.collection("matches").doc("match-1").set({
+    status: "UPCOMING",
+    teamA: "North",
+    teamB: "South",
+    kickoffAt: Timestamp.fromDate(new Date(reminderTime.getTime() + 14 * 60_000 + 30_000)),
   });
 
   const sent: string[] = [];
@@ -100,8 +101,8 @@ test("15-minute reminders target enabled devices once", async () => {
       return sender.sendEachForMulticast(message);
     },
   };
-  await sendUpcomingMatchReminders(firestore, testSender, now);
-  await sendUpcomingMatchReminders(firestore, testSender, now);
+  await sendUpcomingMatchReminders(firestore, testSender, reminderTime);
+  await sendUpcomingMatchReminders(firestore, testSender, reminderTime);
 
   assert.deepEqual(sent, ["enabled-token"]);
   const delivery = await firestore.collection("notificationDeliveries")
@@ -109,4 +110,35 @@ test("15-minute reminders target enabled devices once", async () => {
     .get();
   assert.equal(delivery.get("status"), "sent");
   assert.equal(delivery.get("delivered"), 1);
+});
+
+test("match events that predate a device registration are not delivered", async () => {
+  const device = firestore
+    .collection("users")
+    .doc("athlete-1")
+    .collection("notificationDevices")
+    .doc("device-1");
+  await device.set({ token: "new-device-token", profileComplete: true });
+
+  const sent: string[] = [];
+  const testSender: PushSender = {
+    async sendEachForMulticast(message: MulticastMessage) {
+      sent.push(...message.tokens);
+      return sender.sendEachForMulticast(message);
+    },
+  };
+  await sendMatchNotification(
+    firestore,
+    testSender,
+    "match-1",
+    "old-match-event",
+    {
+      category: "liveUpdates",
+      title: "Match is live",
+      body: "North vs South has started.",
+    },
+    Timestamp.fromDate(new Date(0)),
+  );
+
+  assert.deepEqual(sent, []);
 });
