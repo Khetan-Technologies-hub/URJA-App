@@ -93,6 +93,13 @@ jobs:
       - name: Run shared iOS simulator tests
         run: ./gradlew :shared:iosSimulatorArm64Test --console=plain
 
+      # Firebase's nanopb checkout has a BUILD file that conflicts with Xcode's build directory on case-insensitive volumes.
+      - name: Prepare case-sensitive Xcode build volume
+        run: |
+          mkdir -p "$RUNNER_TEMP/urja-case-sensitive"
+          hdiutil create -size 16g -type SPARSE -fs APFSX -volname UrjaCI "$RUNNER_TEMP/urja-ci.sparseimage"
+          hdiutil attach "$RUNNER_TEMP/urja-ci.sparseimage" -nobrowse -mountpoint "$RUNNER_TEMP/urja-case-sensitive"
+
       - name: Build iOS app for simulator
         run: |
           xcodebuild \
@@ -100,5 +107,11 @@ jobs:
             -target iosApp \
             -configuration Debug \
             -sdk iphonesimulator \
+            -derivedDataPath "$RUNNER_TEMP/urja-case-sensitive/DerivedData" \
+            -clonedSourcePackagesDirPath "$RUNNER_TEMP/urja-case-sensitive/SourcePackages" \
             CODE_SIGNING_ALLOWED=NO \
             build
+
+      - name: Detach case-sensitive Xcode build volume
+        if: always()
+        run: hdiutil detach "$RUNNER_TEMP/urja-case-sensitive"

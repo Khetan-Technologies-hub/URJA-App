@@ -18,17 +18,17 @@ On macOS with JDK 21 and Xcode installed:
 
 ```bash
 ./gradlew :shared:iosSimulatorArm64Test
-xcodebuild -project iosApp/iosApp.xcodeproj -target iosApp -configuration Debug -sdk iphonesimulator CODE_SIGNING_ALLOWED=NO build
+xcodebuild -project iosApp/iosApp.xcodeproj -target iosApp -configuration Debug -sdk iphonesimulator -derivedDataPath /Volumes/URJACI/DerivedData -clonedSourcePackagesDirPath /Volumes/URJACI/SourcePackages CODE_SIGNING_ALLOWED=NO build
 ```
 
-Open a PR targeting `main` and confirm the `iOS build and test` check runs and passes alongside the existing Android workflow.
+The Xcode build paths must be on a case-sensitive APFS volume such as `/Volumes/URJACI` because Firebase's `nanopb` package contains a `BUILD` file. Open a PR targeting `main` and confirm the `iOS build and test` check runs and passes alongside the existing Android workflow.
 
 Validation run in this Windows environment:
 
 - `.\gradlew.bat :shared:testAndroidHostTest :androidApp:assembleDebug` — passed.
 - `python -c "import yaml; data=yaml.safe_load(open('.github/workflows/ci.yml', encoding='utf-8')); print('workflow YAML parsed; jobs:', ', '.join(data['jobs'].keys()))"` — passed; both jobs parsed.
 - `git diff --check` — passed.
-- iOS simulator tests and Xcode build — not run locally; require macOS/Xcode. The initial CI run exposed a SwiftPM tool-version mismatch, iOS Kotlin compile errors, and a session test that assumed an in-memory cache. The workflow now selects Xcode 26.3, the iOS source handles nullable settings and imports the UIKit registration extension, and the test clears its persistent profile cache before/after running; rerun is pending.
+- iOS simulator tests and Xcode build — not run locally; require macOS/Xcode. The first run exposed a SwiftPM tool-version mismatch, iOS Kotlin compile errors, a session test that assumed an in-memory cache, and Xcode's case-insensitive `BUILD`/`build` collision in nanopb. The workflow selects Xcode 26.3, fixes the Kotlin issues and test isolation, and runs Xcode's build paths on a temporary case-sensitive APFS volume; rerun is pending.
 
 ## Acceptance criteria
 
@@ -46,4 +46,4 @@ Validation run in this Windows environment:
 
 ## Open questions / follow-ups
 
-- Confirm macOS CI passes both the shared simulator tests and Xcode app build after the test-isolation fix. If the hosted Xcode version or simulator runtime requires adjustment, update the workflow and README.
+- Confirm macOS CI passes both the shared simulator tests and Xcode app build after the case-sensitive-volume fix. If the hosted Xcode version or simulator runtime requires adjustment, update the workflow and README.
