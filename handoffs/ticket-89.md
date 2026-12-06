@@ -29,9 +29,10 @@ This fixes the layout bugs found by a full-app survey on a real phone at normal 
 
 - `docs/screenshots/ticket-89/*.jpg` — 7 before/after pairs, with `main` on the left and this branch on the right:
   - The live cricket match detail (AADI)
-  - Match details for Day 1, 2 and 3 (VIRASAT, UDAAN)
+  - Match details for the first card on Day 1 (AADI), Day 2 (VIRASAT) and Day 3 (UDAAN)
   - AADI heritage cards (two scroll positions)
   - Rewards
+- `docs/screenshots/ticket-89/remaining_matches_after.jpg` — after-only shots of the other four match details (kabaddi live, kho-kho, and the finished hockey and football matches), added after manager review.
 
 ## How to test
 
@@ -50,7 +51,7 @@ Verified here:
 
 ## Acceptance criteria
 
-- **Met:** on match detail, no team code or name breaks or is cut off, and the era badge is fully visible. Checked on 4 of the 6 demo matches: the live cricket match and the first match on each of Days 1–3. `TeamScoreColumn` handles every match the same way, but the other two weren't opened.
+- **Met:** on match detail, no team code or name breaks or is cut off, and the era badge is fully visible. Checked on all 8 demo matches: the 4 in the before/after pairs, plus kabaddi (live), kho-kho (upcoming), and hockey and football (final) in `remaining_matches_after.jpg`. The finished hockey match's long status line wraps to four lines beside the badge, which is expected now that it wraps freely.
 - **Met:** heritage sport descriptions show their full text. Checked on AADI. The same composable renders every era.
 - **Met:** the Rewards header buttons fit on one line, with "Scan QR".
 - **Met:** every `Text` with `maxLines` in `commonMain` sets `overflow = TextOverflow.Ellipsis` (24 of 24).
@@ -65,6 +66,8 @@ Verified here:
 - **The profile-setup error message is no longer limited to 3 lines.** An error the user needs to act on shouldn't be cut off.
 
 ## Open questions / follow-ups
+
+- **Seen during the check, outside this ticket:** finished matches (hockey, football) still show a "Predict Winner" button, and going back from match detail resets Schedule to Day 2. This PR changes neither (the Predict button and Schedule navigation are untouched in the diff).
 
 - **iOS visual check** when Mac access is available. It can be done alongside the iOS check for #82 (PR #88).
 - **Interaction with #82 / PR #88:** both branches touch different lines. `Paper.muted` on the scoreboard codes stays AA under #82's colours (`muted` on `dark` is 5.6:1). Expect no merge conflict, but re-run CI after whichever merges second.
