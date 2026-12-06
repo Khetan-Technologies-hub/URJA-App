@@ -1,6 +1,7 @@
 package com.khetantechnologies.urja.ui.screens
 
 import androidx.compose.foundation.Image
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -115,7 +116,7 @@ fun RewardsScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onPredictOp
             Spacer(Modifier.height(Space.md))
             Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
                 SecondaryButton(
-                    text = "Scan Ground QR",
+                    text = "Scan QR",
                     onClick = { onModal(FestModal.OFFLINE_VERIFICATION) },
                     modifier = Modifier.weight(1f),
                     icon = Icons.Outlined.QrCode2,
@@ -235,6 +236,7 @@ private fun ProductCard(item: GoodieItem, coins: Int, modifier: Modifier, onRede
                 color = Paper.ink,
                 minLines = 2,
                 maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(6.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -286,7 +288,7 @@ private fun WideRewardRow(item: GoodieItem, coins: Int, onRedeem: () -> Unit) {
                     Text("${item.stock} LEFT", style = type.eyebrow, color = Paper.mutedInk)
                 }
                 Spacer(Modifier.height(6.dp))
-                Text(item.name, style = type.title, color = Paper.ink, maxLines = 2)
+                Text(item.name, style = type.title, color = Paper.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(Space.sm))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("${formatPoints(item.pointsCost)} 🪙", style = type.monoValue, color = Paper.goldInk)

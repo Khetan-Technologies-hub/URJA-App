@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.khetantechnologies.urja.model.FestMatch
@@ -98,28 +99,25 @@ fun MatchDetailScreen(
 
         // Hero plate: teams + score.
         Scoreboard {
+            // Status pill and era badge keep their natural width; the clock text takes what is left
+            // and wraps there, so it can never squeeze the badge (#89).
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 if (match.status == MatchStatus.LIVE) LivePill() else Pill(match.status.label.uppercase(), Paper.card, Paper.ink)
-                Spacer(Modifier.weight(1f))
-                Text(match.clockOrDetail.uppercase(), style = type.monoCode, color = Paper.muted)
-                Spacer(Modifier.width(Space.xs))
+                Text(
+                    match.clockOrDetail.uppercase(),
+                    style = type.monoCode,
+                    color = Paper.muted,
+                    modifier = Modifier.weight(1f).padding(horizontal = Space.xs),
+                )
                 EraBadge(era)
             }
             Spacer(Modifier.height(Space.md))
+            // One column per team (code, score, full name) so codes and scores never share a row
+            // and break mid-word on narrow phones (#89).
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(match.teamAShort, style = type.score, color = Paper.page)
-                    Spacer(Modifier.height(4.dp))
-                    Text(match.teamA, style = type.title, color = Paper.page, textAlign = TextAlign.Center, maxLines = 2)
-                }
-                Text(match.scoreA, style = type.score, color = Paper.page)
-                Text(" - ", style = type.h2, color = Paper.muted)
-                Text(match.scoreB, style = type.score, color = Paper.page)
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(match.teamBShort, style = type.score, color = Paper.page)
-                    Spacer(Modifier.height(4.dp))
-                    Text(match.teamB, style = type.title, color = Paper.page, textAlign = TextAlign.Center, maxLines = 2)
-                }
+                TeamScoreColumn(match.teamAShort, match.scoreA, match.teamA, Modifier.weight(1f))
+                Text("vs", style = type.h2, color = Paper.muted, modifier = Modifier.padding(horizontal = Space.xs))
+                TeamScoreColumn(match.teamBShort, match.scoreB, match.teamB, Modifier.weight(1f))
             }
         }
 
@@ -164,6 +162,17 @@ fun MatchDetailScreen(
             dark = true,
         )
         Spacer(Modifier.height(Space.lg))
+    }
+}
+
+@Composable
+private fun TeamScoreColumn(code: String, score: String, name: String, modifier: Modifier = Modifier) {
+    val type = LocalPaperType.current
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(code, style = type.monoBig, color = Paper.muted, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+        Text(score, style = type.score, color = Paper.page, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(4.dp))
+        Text(name, style = type.title, color = Paper.page, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 

@@ -96,7 +96,7 @@ fun ProfileScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onEditProfi
                 Column(Modifier.weight(1f)) {
                     Text("HOST CONTINGENT", style = type.eyebrow, color = Paper.mutedInk)
                     Spacer(Modifier.height(3.dp))
-                    Text(name, style = type.h2, color = Paper.ink, maxLines = 1)
+                    Text(name, style = type.h2, color = Paper.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.height(4.dp))
                     Text(college, style = type.meta, color = Paper.mutedInk)
                     if (branch.isNotBlank()) {
@@ -287,9 +287,9 @@ private fun TicketStubCard(stub: FestShowcase.TicketStub, onClick: () -> Unit) {
                 Column(Modifier.weight(1f)) {
                     Text(stub.code, style = type.monoCode, color = stubInk)
                     Spacer(Modifier.height(4.dp))
-                    Text(stub.title, style = type.h2, color = Paper.ink, maxLines = 2)
+                    Text(stub.title, style = type.h2, color = Paper.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.height(4.dp))
-                    Text(stub.where, style = type.meta, color = Paper.mutedInk, maxLines = 2)
+                    Text(stub.where, style = type.meta, color = Paper.mutedInk, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.height(6.dp))
                     Pill(
                         if (stub.active) "ACTIVE" else stub.statusLabel.uppercase(),
