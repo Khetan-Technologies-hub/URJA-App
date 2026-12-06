@@ -15,20 +15,19 @@ import kotlin.test.fail
  * The catalogue below is the source of truth: add a row whenever a new token pair reaches the
  * screen. Thresholds follow SC 1.4.3 / 1.4.11:
  * - [Use.Text] — normal text (under 24 sp regular / 18.66 sp bold): 4.5:1
- * - [Use.LargeText] — large text: 3:1
- * - [Use.NonText] — icons that carry meaning, input and checkbox borders: 3:1
+ * - [Use.NonText] — icons that carry meaning, input and checkbox borders: 3:1 (large text
+ *   would also use 3:1; add a LargeText use if a pair ever needs it)
  * - [Use.Exempt] — disabled text or purely decorative marks; kept for the record, never asserted.
  */
 class ThemeContrastTest {
 
     private enum class Use(val minRatio: Double) {
         Text(4.5),
-        LargeText(3.0),
         NonText(3.0),
         Exempt(1.0),
     }
 
-    private data class Pair(
+    private data class ContrastPair(
         val name: String,
         val foreground: Color,
         val background: Color,
@@ -43,9 +42,9 @@ class ThemeContrastTest {
     )
 
     private fun onPaper(name: String, fg: Color, use: Use) =
-        paperBackgrounds.map { (bgName, bg) -> Pair("$name on $bgName", fg, bg, use) }
+        paperBackgrounds.map { (bgName, bg) -> ContrastPair("$name on $bgName", fg, bg, use) }
 
-    private val pairs: List<Pair> = buildList {
+    private val pairs: List<ContrastPair> = buildList {
         // Text tokens on paper.
         addAll(onPaper("ink", Paper.ink, Use.Text))
         addAll(onPaper("body", Paper.body, Use.Text))
@@ -57,20 +56,23 @@ class ThemeContrastTest {
         addAll(onPaper("live", Paper.live, Use.Text))
         // "FEST IS LIVE" (Home countdown) sits on liveTint over the page gradient; check both
         // ends of the gradient (page at the top, nav-coloured at the bottom).
-        add(Pair("live on liveTint over page", Paper.live, Paper.liveTint.compositeOver(Paper.page), Use.Text))
-        add(Pair("live on liveTint over nav", Paper.live, Paper.liveTint.compositeOver(Paper.nav), Use.Text))
+        add(ContrastPair("live on liveTint over page", Paper.live, Paper.liveTint.compositeOver(Paper.page), Use.Text))
+        add(ContrastPair("live on liveTint over nav", Paper.live, Paper.liveTint.compositeOver(Paper.nav), Use.Text))
 
         // Labels on filled plates and badges.
-        add(Pair("white on live (LIVE badge)", Paper.white, Paper.live, Use.Text))
-        add(Pair("white on success (pills)", Paper.white, Paper.success, Use.Text))
-        add(Pair("page on dark (hero plates)", Paper.page, Paper.dark, Use.Text))
-        add(Pair("muted on dark (hero meta)", Paper.muted, Paper.dark, Use.Text))
-        add(Pair("muted on darkRaised (trailing team, ticker)", Paper.muted, Paper.darkRaised, Use.Text))
-        add(Pair("page on darkRaised", Paper.page, Paper.darkRaised, Use.Text))
-        add(Pair("ink on gold (leading team chip)", Paper.ink, Paper.gold, Use.Text))
+        add(ContrastPair("white on live (LIVE badge)", Paper.white, Paper.live, Use.Text))
+        add(ContrastPair("white on success (pills)", Paper.white, Paper.success, Use.Text))
+        add(ContrastPair("page on dark (hero plates)", Paper.page, Paper.dark, Use.Text))
+        add(ContrastPair("muted on dark (hero meta)", Paper.muted, Paper.dark, Use.Text))
+        add(ContrastPair("muted on darkRaised (trailing team, ticker)", Paper.muted, Paper.darkRaised, Use.Text))
+        add(ContrastPair("page on darkRaised", Paper.page, Paper.darkRaised, Use.Text))
+        add(ContrastPair("ink on gold (leading team chip)", Paper.ink, Paper.gold, Use.Text))
 
         // Non-text UI that identifies a control or state.
-        add(Pair("ruleStrong on white (input border)", Paper.ruleStrong, Paper.white, Use.NonText))
+        add(ContrastPair("ruleStrong on white (input border)", Paper.ruleStrong, Paper.white, Use.NonText))
+        // Text fields: typed value and placeholder hint sit on a white fill (profile setup).
+        add(ContrastPair("ink on white (input value)", Paper.ink, Paper.white, Use.Text))
+        add(ContrastPair("mutedInk on white (input hint)", Paper.mutedInk, Paper.white, Use.Text))
         addAll(onPaper("ruleStrong (checkbox, outline control border)", Paper.ruleStrong, Use.NonText))
         addAll(onPaper("goldInk (loading spinner)", Paper.goldInk, Use.NonText))
 
@@ -78,13 +80,13 @@ class ThemeContrastTest {
         addAll(onPaper("disabledText (WCAG exempts inactive UI)", Paper.disabledText, Use.Exempt))
         addAll(onPaper("gold (decorative hairlines, corner brackets)", Paper.gold, Use.Exempt))
         addAll(onPaper("border (decorative divider)", Paper.border, Use.Exempt))
-        add(Pair("gold on dark (decorative trophy, no description)", Paper.gold, Paper.dark, Use.Exempt))
+        add(ContrastPair("gold on dark (decorative trophy, no description)", Paper.gold, Paper.dark, Use.Exempt))
 
         // Every era: accent ink on paper, label on its own fill, fill as a badge on paper.
         UrjaEra.entries.forEach { era ->
             val accent = accentFor(era)
             addAll(onPaper("${era.name} ink", accent.ink, Use.Text))
-            add(Pair("${era.name} onFill on fill", accent.onFill, accent.fill, Use.Text))
+            add(ContrastPair("${era.name} onFill on fill", accent.onFill, accent.fill, Use.Text))
             addAll(onPaper("${era.name} fill (badge shape)", accent.fill, Use.NonText))
         }
     }

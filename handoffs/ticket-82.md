@@ -31,7 +31,7 @@ This adds `ThemeContrastTest`, a shared unit test that lists every foreground-on
 
 ### Evidence
 
-- `docs/screenshots/ticket-82/*.jpg` — 13 before/after pairs, with `main` on the left and this branch on the right. They cover:
+- `docs/screenshots/ticket-82/*.jpg` — 13 before/after pairs, with `main` on the left and this branch on the right, plus `zoom_comparison.jpg`, which crops the changed areas side by side (added after the Product Owner asked how visible the change is). The pairs cover:
   - Home (top and scrolled), Schedule, Live, Rewards and Profile
   - The era screen for each of AADI, VIRASAT, UDAAN and VIJAY
   - A match detail for each of AADI, VIRASAT and UDAAN
@@ -73,7 +73,7 @@ Verified here:
   It also found that `ruleStrong` (input and checkbox borders) failed the 3:1 non-text check the ticket's scope asks for. All of these are inside the ticket's scope ("every text colour on background pair the theme defines").
 - **`gold` lightened slightly rather than darkened.** `ink` on `gold` needed more contrast, and lightening `gold` was the smallest change that also kept its hue. Decorative gold on paper gets slightly fainter, which is allowed because it's exempt. Gold is never used as text on paper.
 - **The FEST IS LIVE fix is at the call site, not a darker `live`.** Lightening that one strip's tint from 12% to 8% passed the check and avoided pushing `live` towards maroon everywhere.
-- **The test catalogue is hand-maintained.** It names the pairs used on screen rather than every token on every background. Its KDoc asks contributors to add a row when a new pair reaches the screen.
+- **The test catalogue is hand-maintained.** It names the pairs used on screen rather than every token on every background. Its KDoc asks contributors to add a row when a new pair reaches the screen. After manager review it also covers text on the white input fill (typed value and placeholder hint).
 - **Screenshots are committed to the repo** (2 MB of JPEG). Nothing in PROCESS.md says where PR screenshots go, and this way the PR body can link them.
 - **The new hex values are suggestions.** The ticket says "darken rather than replace", and no design file was attached.
 
