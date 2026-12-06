@@ -665,7 +665,7 @@ private fun FestCountdown(accent: com.khetantechnologies.urja.ui.theme.EraAccent
 
             .clip(shape)
 
-            .background(if (live) Paper.live.copy(alpha = 0.12f) else Paper.card)
+            .background(if (live) Paper.liveTint else Paper.card)
 
             .border(1.dp, if (live) Paper.live else Paper.goldInk, shape)
 

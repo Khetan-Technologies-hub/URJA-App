@@ -61,8 +61,12 @@ object Paper {
     /** Long-play meta on a dark (brick) plate — light warm. */
     val muted = Color(0xFFF0DED2)
 
-    /** Hairline / accent — saffron, from the logo's flame. */
-    val gold = Color(0xFFD48838)
+    /**
+     * Hairline / accent — saffron, from the logo's flame. Fill and decoration only: never text on
+     * paper (2.4:1) — use [goldInk]. [ink] on gold is AA (4.5:1), so a label may sit on a gold fill.
+     * Lifted from `#D48838` for that (#82).
+     */
+    val gold = Color(0xFFD79044)
 
     /** Accent text on paper — brick red (text-safe). */
     val goldInk = Color(0xFF9A4520)
@@ -70,17 +74,24 @@ object Paper {
     /** Hero, stream and rank plates — brick red. */
     val dark = Color(0xFF7A4A35)
 
-    /** Chips sitting on a dark (brick) plate. */
-    val darkRaised = Color(0xFF8A5A45)
+    /** Chips sitting on a dark (brick) plate. Darkened from `#8A5A45` so [muted] on it is AA (#82). */
+    val darkRaised = Color(0xFF845540)
 
     /** Warm divider on paper. */
     val border = Color(0xFFE3D8C6)
 
-    /** Text-safe secondary ink on paper. */
-    val mutedInk = Color(0xFF887C6C)
+    /**
+     * Text-safe secondary ink on paper: ≥ 4.5:1 on [page], [nav] and [card] (WCAG AA).
+     * Darkened from `#887C6C`, which failed on every paper background (#82).
+     */
+    val mutedInk = Color(0xFF6E6457)
 
-    /** Heavier rule — table rules, active underline, outline-button border. Non-text. */
-    val ruleStrong = Color(0xFFA0927C)
+    /**
+     * Heavier rule — table rules, active underline, input, checkbox and outline-button borders.
+     * Non-text, but it identifies controls, so it keeps ≥ 3:1 on paper and white (WCAG 1.4.11).
+     * Darkened from `#A0927C` (#82).
+     */
+    val ruleStrong = Color(0xFF8E7F66)
 
     /** Divider inside a [dark] (brick) plate. */
     val scoreboardRule = Color(0xFF6A3A28)
@@ -88,11 +99,20 @@ object Paper {
     /** Pressed-state wash over any surface. */
     val press = ink.copy(alpha = 0.08f)
 
-    /** Disabled label. */
+    /**
+     * Disabled label. Deliberately below 4.5:1 (about 3.1–3.6:1 on paper): WCAG 1.4.3 exempts text
+     * in inactive controls, and the low contrast is what signals "disabled". Never use for live text.
+     */
     val disabledText = Color(0xFF8C7E6E)
 
-    /** Live dot and live plates. */
-    val live = Color(0xFFDC4040)
+    /**
+     * Live dot, live plates, error messages. AA as text on paper (also on [liveTint]) and
+     * under white labels. Darkened from `#DC4040`, which failed all of those (#82).
+     */
+    val live = Color(0xFFBE1E1E)
+
+    /** Wash behind [live] text (the Home "FEST IS LIVE" strip). Light enough to keep that text AA. */
+    val liveTint = live.copy(alpha = 0.08f)
     val success = Color(0xFF15803D)
     val successInk = Color(0xFF166534)
     val disabled = Color(0xFFEFEAE2)
@@ -131,8 +151,9 @@ val UdaanAccent = EraAccent(UrjaEra.UDAAN, Color(0xFF0F4C81), Paper.white, Color
 
 /**
  * VIJAY is the final chapter ("The Future"): the coolest, most modern accent of the four so the
- * era rail reads traditional -> modern left to right. Steel blue `#4A6FA5` (white on it = 4.9:1)
- * keeps AA on the fill; `ink` is the darker text variant for paper.
+ * era rail reads traditional -> modern left to right. Steel blue `#4A6FA5` (white on it = 5.1:1)
+ * keeps AA on the fill; `ink` is the darker text variant for paper. Don't use `fill` as text on
+ * [Paper.card] (4.0:1) — use `ink`.
  */
 val VijayAccent = EraAccent(UrjaEra.VIJAY, Color(0xFF4A6FA5), Paper.white, Color(0xFF2E4A6B))
 
