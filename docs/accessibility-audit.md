@@ -110,7 +110,7 @@ These need the Product Owner's sign-off.
 
 | # | What | Why it's accepted | Sign-off |
 |---|---|---|---|
-| E1 | **Phone landscape** (everything except the live stream) is out of scope. At 200% the nav rail's last item runs off the bottom. | Product Owner decision, 7 Dec 2026: phones are used in portrait. Only the live stream is watched in landscape, full screen. Tracked in the phone-orientation ticket (number added once filed). | PO, 7 Dec 2026 (in chat) |
+| E1 | **Phone landscape** (everything except the live stream) is out of scope. At 200% the nav rail's last item runs off the bottom. | Product Owner decision, 7 Dec 2026: phones are used in portrait. Only the live stream is watched in landscape, full screen. Tracked in #121. | PO, 7 Dec 2026 (in chat) |
 | E2 | **Bottom nav labels** stop growing at 1.5×. Holding a tab shows its name at full size. | Five tabs don't fit at 2× on a 360 dp phone. Agreed on #84 (option A). | Agreed on #84 |
 | E3 | Under reduce motion, the **text cursor** keeps blinking. | Platform convention: system cursors keep blinking too. Decided on #81 / PR #117. | Decided on #81 |
 | E4 | **Profile setup at 200%**: a long email address wraps mid-address ("…@gm / ail.com"). | An address has no spaces to break at, so wrapping is the only way to show it all. Nothing is cut off. | **Needs PO sign-off** |
@@ -119,8 +119,8 @@ These need the Product Owner's sign-off.
 
 | Ticket | What | Why it isn't in this PR |
 |---|---|---|
-| Tablet layout (number added once filed) | Bottom nav bar in tablet portrait and side rail in landscape. The rail's items spread over its full height. The app fills the whole screen: today it's capped at 1080 dp wide and centred, which leaves empty bands in tablet landscape. | Layout change requested by the PO during the audit, not an accessibility fix. |
-| Phone orientation (number added once filed) | Phones stay in portrait. A full-screen button on the live stream opens it in landscape. | New behaviour. The stream screen is still a placeholder. |
+| #120: tablet layout | Bottom nav bar in tablet portrait and side rail in landscape. The rail's items spread over its full height. The app fills the whole screen: today it's capped at 1080 dp wide and centred, which leaves empty bands in tablet landscape. | Layout change requested by the PO during the audit, not an accessibility fix. |
+| #121: phone orientation | Phones stay in portrait. A full-screen button on the live stream opens it in landscape. | New behaviour. The stream screen is still a placeholder. |
 | iOS VoiceOver focus return | `AccessibilityFocusReturn.ios.kt` is a no-op, so VoiceOver focus doesn't return to the trigger when a sheet closes. From #83's handoff. | Needs a Mac to build and verify. Confirm during the iOS pass. |
 
 ## TalkBack pass (manual)
