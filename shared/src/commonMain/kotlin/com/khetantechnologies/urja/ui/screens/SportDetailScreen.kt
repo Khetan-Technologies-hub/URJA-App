@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.sp
 import com.khetantechnologies.urja.model.HeritageSport
 import com.khetantechnologies.urja.model.UrjaEra
 import com.khetantechnologies.urja.state.UrjaAppStore
+import com.khetantechnologies.urja.ui.components.BackButton
 import com.khetantechnologies.urja.ui.components.EraBadge
 import com.khetantechnologies.urja.ui.components.Hairline
 import com.khetantechnologies.urja.ui.components.PageMargin
@@ -66,10 +67,7 @@ fun SportDetailScreen(
     ) {
         Spacer(Modifier.height(Space.sm))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(36.dp).clip(RoundedCornerShape(Radius.control)).clickable(onClick = onBack),
-                contentAlignment = Alignment.Center,
-            ) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = Paper.ink) }
+            BackButton(onClick = onBack)
             Spacer(Modifier.width(Space.sm))
             Text("SPORT DETAIL", style = type.eyebrow, color = Paper.goldInk)
         }

@@ -48,6 +48,16 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -130,17 +140,19 @@ fun UrjaHeader(
             Spacer(Modifier.weight(1f))
             CoinsPill(coins = coins, onClick = onCoins)
             Spacer(Modifier.width(8.dp))
-            Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
+            // The bell draws at 36dp; the touch target is reserved at 48dp around it.
+            Box(Modifier.minimumInteractiveComponentSize().size(36.dp), contentAlignment = Alignment.Center) {
                 // Clip before clickable so the press ripple stays a circle around the bell
                 // instead of a square filling the header cell.
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .clip(CircleShape)
-                        .clickable(onClick = onBell),
+                        .clickable(role = Role.Button, onClick = onBell)
+                        .semantics { if (unread) stateDescription = "New notifications" },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Outlined.Notifications, contentDescription = "Notifications", modifier = Modifier.size(24.dp), tint = Paper.goldInk)
+                    Icon(Icons.Outlined.Notifications, contentDescription = "Open notifications", modifier = Modifier.size(24.dp), tint = Paper.goldInk)
                 }
                 // A plain dot marks unread. No count, so no digits to clip and nothing to
                 // cover on the bell; it sits on the glyph's top-right corner, outside the
@@ -166,15 +178,21 @@ private fun CoinsPill(coins: Int, onClick: () -> Unit) {
     val type = LocalPaperType.current
     Row(
         modifier = Modifier
+            .minimumInteractiveComponentSize()
             .height(26.dp)
             .clip(RoundedCornerShape(9999.dp))
             .background(Paper.card)
             .border(1.dp, Paper.goldInk, RoundedCornerShape(9999.dp))
-            .clickable(onClick = onClick)
+            .clickable(role = Role.Button, onClickLabel = "Open rewards", onClick = onClick)
             .padding(horizontal = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(formatPoints(coins), style = type.monoValue.copy(fontSize = 13.sp), color = Paper.goldInk)
+        Text(
+            formatPoints(coins),
+            style = type.monoValue.copy(fontSize = 13.sp),
+            color = Paper.goldInk,
+            modifier = Modifier.semantics { contentDescription = coinsLabel(coins) },
+        )
         Spacer(Modifier.width(4.dp))
         Icon(Icons.Outlined.MonetizationOn, contentDescription = null, modifier = Modifier.size(15.dp), tint = Paper.goldInk)
     }
@@ -190,7 +208,7 @@ fun UrjaNavBar(
     Column(Modifier.fillMaxWidth().background(Paper.nav).navigationBarsPadding()) {
         Hairline(color = Paper.goldInk)
         Row(
-            Modifier.fillMaxWidth().height(57.dp).padding(horizontal = 8.dp),
+            Modifier.fillMaxWidth().height(57.dp).padding(horizontal = 8.dp).selectableGroup(),
             verticalAlignment = Alignment.Top,
         ) {
             val tickMillis = ReducedMotion.duration(Motion.state, LocalReducedMotion.current)
@@ -218,14 +236,16 @@ fun UrjaNavBar(
                         // rather than a full square tab.
                         .padding(horizontal = 6.dp, vertical = 3.dp)
                         .clip(RoundedCornerShape(Radius.control))
-                        .clickable { onSelect(tab) }
+                        // A tab with a selected state, so readers say "Live, tab, selected".
+                        .selectable(selected = active, role = Role.Tab, onClick = { onSelect(tab) })
                         .padding(top = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = tabIcon(tab),
-                            contentDescription = tab.label,
+                            // The label below names the tab; naming the icon too reads it twice.
+                            contentDescription = null,
                             // 21dp keeps each glyph at the 15–19dp the file draws it at.
                             modifier = Modifier.size(21.dp),
                             // gold on paper is 2.82:1 — the icon shares the label's ink.
@@ -281,7 +301,7 @@ fun UrjaNavigationRail(
                 icon = {
                     Icon(
                         imageVector = tabIcon(tab),
-                        contentDescription = tab.label,
+                        contentDescription = null,
                         modifier = Modifier.size(21.dp),
                     )
                 },
@@ -336,7 +356,7 @@ fun SectionTitle(
             text,
             style = type.h2,
             color = Paper.ink,
-            modifier = Modifier.weight(1f, fill = false),
+            modifier = Modifier.weight(1f, fill = false).semantics { heading() },
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -345,7 +365,14 @@ fun SectionTitle(
             // width with the headline and truncate both.
             Spacer(Modifier.width(8.dp))
             Row(
-                modifier = Modifier.clip(RoundedCornerShape(9999.dp)).clickable(enabled = onHint != null) { onHint?.invoke() },
+                modifier = if (onHint != null) {
+                    Modifier
+                        .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(9999.dp))
+                        .clickable(role = Role.Button, onClick = onHint)
+                } else {
+                    Modifier
+                },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(hint, style = type.label, color = Paper.goldInk)
@@ -360,7 +387,7 @@ fun ScreenTitle(title: String, subtitle: String, trailing: @Composable (() -> Un
     val type = LocalPaperType.current
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
         Column(Modifier.weight(1f)) {
-            Text(title, style = type.h1, color = Paper.ink)
+            Text(title, style = type.h1, color = Paper.ink, modifier = Modifier.semantics { heading() })
             Spacer(Modifier.height(4.dp))
             Text(subtitle, style = type.meta, color = Paper.mutedInk)
         }
@@ -519,17 +546,23 @@ fun CoinChip(coins: Int, onClick: (() -> Unit)? = null) {
     val type = LocalPaperType.current
     Row(
         modifier = Modifier
+            .then(if (onClick != null) Modifier.minimumInteractiveComponentSize() else Modifier)
             .clip(RoundedCornerShape(Radius.control))
             .background(Paper.white)
             .border(1.dp, Paper.goldInk, RoundedCornerShape(Radius.control))
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
             .height(28.dp)
             .padding(horizontal = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.Outlined.MonetizationOn, contentDescription = null, modifier = Modifier.size(14.dp), tint = Paper.goldInk)
         Spacer(Modifier.width(5.dp))
-        Text(formatPoints(coins), style = type.monoValue.copy(fontSize = 13.sp), color = Paper.ink)
+        Text(
+            formatPoints(coins),
+            style = type.monoValue.copy(fontSize = 13.sp),
+            color = Paper.ink,
+            modifier = Modifier.semantics { contentDescription = coinsLabel(coins) },
+        )
     }
 }
 
@@ -564,9 +597,11 @@ fun PaperCard(
             }
             .then(
                 if (onClick != null) {
+                    // clickable merges the card's texts into one stop; the role says it acts.
                     Modifier.clickable(
                         interactionSource = interaction,
                         indication = null,
+                        role = Role.Button,
                         onClick = onClick,
                     )
                 } else {
@@ -642,6 +677,7 @@ fun PrimaryButton(
     }
     Row(
         modifier = modifier
+            .minimumInteractiveComponentSize()
             .height(44.dp)
             .offset(y = pressSink(pressed && active))
             .clip(RoundedCornerShape(Radius.control))
@@ -651,8 +687,16 @@ fun PrimaryButton(
                 enabled = active,
                 interactionSource = interaction,
                 indication = null,
+                role = Role.Button,
                 onClick = onClick,
             )
+            // While loading the label is swapped for a spinner, so the name is kept here.
+            .semantics {
+                if (loading) {
+                    contentDescription = text
+                    stateDescription = "Loading"
+                }
+            }
             .padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
@@ -691,10 +735,11 @@ fun CoinButton(
     val type = LocalPaperType.current
     Row(
         modifier = modifier
+            .minimumInteractiveComponentSize()
             .height(44.dp)
             .clip(RoundedCornerShape(Radius.control))
             .background(if (enabled) Paper.gold else Paper.disabled)
-            .clickable(enabled = enabled, onClick = onClick),
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -731,6 +776,7 @@ fun SecondaryButton(
     }
     Row(
         modifier = modifier
+            .minimumInteractiveComponentSize()
             .height(44.dp)
             .offset(y = pressSink(pressed && enabled))
             .clip(RoundedCornerShape(Radius.control))
@@ -740,6 +786,7 @@ fun SecondaryButton(
                 enabled = enabled,
                 interactionSource = interaction,
                 indication = null,
+                role = Role.Button,
                 onClick = onClick,
             )
             .padding(horizontal = 16.dp),
@@ -836,8 +883,9 @@ fun FilterChips(
 ) {
     val type = LocalPaperType.current
     Row(
-        modifier = modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        modifier = modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         options.forEach { option ->
             val active = option == selected
@@ -846,6 +894,8 @@ fun FilterChips(
             val count = counts?.get(option)
             Box(
                 modifier = Modifier
+                    // Draws at 32dp; 48dp is reserved for the touch target.
+                    .minimumInteractiveComponentSize()
                     .height(32.dp)
                     .clip(RoundedCornerShape(Radius.control))
                     .background(if (active) Paper.ink else Color.Transparent)
@@ -855,9 +905,12 @@ fun FilterChips(
                         if (active) Paper.ink else Paper.ruleStrong,
                         RoundedCornerShape(Radius.control),
                     )
-                    .clickable(
+                    // One filter at a time, so each chip is a radio button with a selected state.
+                    .selectable(
+                        selected = active,
                         interactionSource = interaction,
                         indication = null,
+                        role = Role.RadioButton,
                         onClick = { onSelect(option) },
                     )
                     .padding(horizontal = 12.dp),
@@ -915,15 +968,19 @@ fun PickOption(
     val shape = RoundedCornerShape(Radius.control)
     Box(
         modifier = modifier
+            .minimumInteractiveComponentSize()
             .height(36.dp)
             .offset(y = pressSink(pressed))
             .clip(shape)
             .background(if (selected) Paper.ink else Paper.darkRaised)
             .background(if (pressed) Paper.press else Color.Transparent)
             .border(1.dp, if (selected) Paper.ink else Paper.scoreboardRule, shape)
-            .clickable(
+            // One side of a pick: a radio button that says whether it is chosen.
+            .selectable(
+                selected = selected,
                 interactionSource = interaction,
                 indication = null,
+                role = Role.RadioButton,
                 onClick = onClick,
             ),
         contentAlignment = Alignment.Center,
@@ -960,9 +1017,14 @@ fun LabelValue(label: String, value: String, modifier: Modifier = Modifier, valu
 
 /** Full-height overlay used by the three modal frames. */
 @Composable
-fun PaperSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+fun PaperSheet(
+    onDismiss: () -> Unit,
+    title: String = "URJA'27",
+    content: @Composable ColumnScope.() -> Unit,
+) {
     val type = LocalPaperType.current
-    Box(Modifier.fillMaxSize().background(Paper.pageGradient)) {
+    // paneTitle makes readers announce the sheet as it opens.
+    Box(Modifier.fillMaxSize().background(Paper.pageGradient).semantics { paneTitle = title }) {
         Column(Modifier.fillMaxSize()) {
             Box(
                 modifier = Modifier
@@ -981,24 +1043,92 @@ fun PaperSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Uni
                 modifier = Modifier.fillMaxWidth().height(57.dp).padding(horizontal = PageMargin),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(
-                    modifier = Modifier.size(32.dp)                        .clip(CircleShape)
-                        .border(1.dp, Paper.goldInk, CircleShape)
-                        .clickable(onClick = onDismiss),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Outlined.Close, contentDescription = "Close", modifier = Modifier.size(16.dp), tint = Paper.ink)
-                }
+                CloseButton(onClick = onDismiss)
                 Spacer(Modifier.weight(1f))
-                Text("URJA'27", style = type.h2.copy(fontSize = 14.sp), color = Paper.ink)
+                Text(title, style = type.h2.copy(fontSize = 14.sp), color = Paper.ink, modifier = Modifier.semantics { heading() })
                 Spacer(Modifier.weight(1f))
-                Spacer(Modifier.size(32.dp))
+                Spacer(Modifier.size(48.dp))
             }
             Hairline(color = Paper.goldInk)
             content()
         }
     }
 }
+
+/** How a coin balance is read aloud: "1,250 coins" rather than a bare number. */
+fun coinsLabel(coins: Int): String = "${formatPoints(coins)} coins"
+
+/**
+ * An icon-only control. It draws at [visualSize] but always reserves a 48 x 48dp touch target,
+ * and it is announced as a button named [label] ("Back", "Close", "Open notifications").
+ */
+@Composable
+fun IconControl(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    visualSize: Dp = 36.dp,
+    iconSize: Dp = 18.dp,
+    shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(Radius.control),
+    background: Color = Color.Transparent,
+    borderColor: Color? = Paper.border,
+    tint: Color = Paper.ink,
+) {
+    Box(
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .size(visualSize)
+            .clip(shape)
+            .background(background)
+            .then(if (borderColor != null) Modifier.border(1.dp, borderColor, shape) else Modifier)
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = label, modifier = Modifier.size(iconSize), tint = tint)
+    }
+}
+
+/** The back control used at the top of every detail screen. */
+@Composable
+fun BackButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    background: Color = Color.Transparent,
+    borderColor: Color? = null,
+    tint: Color = Paper.ink,
+) = IconControl(
+    icon = Icons.AutoMirrored.Outlined.ArrowBack,
+    label = "Back",
+    onClick = onClick,
+    modifier = modifier,
+    iconSize = 24.dp,
+    background = background,
+    borderColor = borderColor,
+    tint = tint,
+)
+
+/** The round close control on sheets and popups. */
+@Composable
+fun CloseButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    visualSize: Dp = 32.dp,
+    background: Color = Color.Transparent,
+    borderColor: Color? = Paper.goldInk,
+    tint: Color = Paper.ink,
+) = IconControl(
+    icon = Icons.Outlined.Close,
+    label = "Close",
+    onClick = onClick,
+    modifier = modifier,
+    visualSize = visualSize,
+    iconSize = 16.dp,
+    shape = CircleShape,
+    background = background,
+    borderColor = borderColor,
+    tint = tint,
+)
 
 @Composable
 fun CenteredEmpty(text: String, modifier: Modifier = Modifier) {

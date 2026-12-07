@@ -28,6 +28,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.khetantechnologies.urja.state.UrjaAppStore
+import com.khetantechnologies.urja.ui.components.BackButton
 import com.khetantechnologies.urja.ui.components.PageMargin
 import com.khetantechnologies.urja.ui.components.PrimaryButton
 import com.khetantechnologies.urja.ui.components.SectionGap
@@ -57,10 +58,7 @@ fun VenueCheckInScreen(
     ) {
         Spacer(Modifier.height(Space.sm))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(36.dp).clip(RoundedCornerShape(Radius.control)).clickable(onClick = onBack),
-                contentAlignment = Alignment.Center,
-            ) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = Paper.ink) }
+            BackButton(onClick = onBack)
             Spacer(Modifier.width(Space.sm))
             Text("VENUE CHECK-IN", style = type.eyebrow, color = Paper.goldInk)
         }

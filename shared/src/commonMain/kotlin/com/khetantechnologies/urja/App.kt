@@ -1,5 +1,8 @@
 package com.khetantechnologies.urja
 
+import kotlinx.coroutines.delay
+import com.khetantechnologies.urja.ui.components.rememberAccessibilityFocusReturn
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
@@ -163,6 +166,19 @@ fun App() {
         if (store.currentRoute == route) store.replaceTop(next)
     }
 
+    // Screen-reader focus goes back to the control that opened a sheet or popup (#83). The
+    // capture runs during composition, before the screen under the overlay leaves the tree.
+    val overlayOpen = overlayRoute != null
+    val focusReturn = rememberAccessibilityFocusReturn()
+    remember(overlayOpen) { if (overlayOpen) focusReturn.capture() }
+    LaunchedEffect(overlayOpen) {
+        if (!overlayOpen) {
+            // Wait out the exit animation and the delegate's tree refresh first.
+            delay(Motion.exit + 300L)
+            focusReturn.restore()
+        }
+    }
+
     SystemBackHandler(enabled = inApp && store.canGoBack) {
         store.handleBack()
     }
@@ -179,7 +195,10 @@ fun App() {
                     Modifier
                         .widthIn(max = contentMaxWidth)
                         .fillMaxHeight()
-                        .statusBarsPadding(),
+                        .statusBarsPadding()
+                        // While a sheet or popup is open, the screen under it is hidden from
+                        // TalkBack/VoiceOver so focus stays inside the overlay until it closes.
+                        .then(if (overlayRoute != null) Modifier.clearAndSetSemantics {} else Modifier),
                 ) {
                     AnimatedContent(
                         targetState = screenKey,

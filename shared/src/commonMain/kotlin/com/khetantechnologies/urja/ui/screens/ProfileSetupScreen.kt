@@ -1,5 +1,6 @@
 package com.khetantechnologies.urja.ui.screens
 
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -136,7 +137,7 @@ fun ProfileSetupScreen(
                     Modifier
                         .size(48.dp)
                         .clip(RoundedCornerShape(Radius.control))
-                        .clickable(onClick = onClose),
+                        .clickable(role = Role.Button, onClick = onClose),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(Icons.Outlined.Close, contentDescription = "Close", modifier = Modifier.size(20.dp), tint = Paper.ink)

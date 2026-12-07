@@ -1,5 +1,8 @@
 package com.khetantechnologies.urja.ui.screens
 
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -34,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import com.khetantechnologies.urja.model.FestMatch
 import com.khetantechnologies.urja.model.MatchStatus
 import com.khetantechnologies.urja.state.UrjaAppStore
+import com.khetantechnologies.urja.ui.components.BackButton
 import com.khetantechnologies.urja.ui.components.EraBadge
 import com.khetantechnologies.urja.ui.components.Hairline
 import com.khetantechnologies.urja.ui.components.LivePill
@@ -74,15 +78,7 @@ fun MatchDetailScreen(
 
         // Top bar.
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(Radius.control))
-                    .clickable(onClick = onBack),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = Paper.ink)
-            }
+            BackButton(onClick = onBack)
             Spacer(Modifier.width(Space.sm))
             Text("MATCH DETAIL", style = type.eyebrow, color = Paper.goldInk)
         }
@@ -170,7 +166,7 @@ private fun TeamScoreColumn(code: String, score: String, name: String, modifier:
     val type = LocalPaperType.current
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(code, style = type.monoBig, color = Paper.muted, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-        Text(score, style = type.score, color = Paper.page, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+        Text(score, style = type.score, color = Paper.page, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         Spacer(Modifier.height(4.dp))
         Text(name, style = type.title, color = Paper.page, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
