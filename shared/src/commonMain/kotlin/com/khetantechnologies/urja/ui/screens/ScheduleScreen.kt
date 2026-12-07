@@ -1,5 +1,9 @@
 package com.khetantechnologies.urja.ui.screens
 
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.background
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.border
@@ -93,7 +97,7 @@ fun ScheduleScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onMatchOpe
         Text("Fest Timeline", style = type.h1, color = Paper.ink)
 
         Spacer(Modifier.height(Space.md))
-        Row(horizontalArrangement = Arrangement.spacedBy(Space.xs), modifier = Modifier.fillMaxWidth()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(Space.xs), modifier = Modifier.fillMaxWidth().selectableGroup()) {
             days.forEach { (number, dateLabel) ->
                 DayTile(
                     dayLabel = number.toString().padStart(2, '0'),
@@ -164,16 +168,18 @@ private fun ViewToggle(selected: Int, onSelect: (Int) -> Unit) {
             .clip(RoundedCornerShape(Radius.control))
             .background(Paper.card)
             .border(1.dp, Paper.ruleStrong, RoundedCornerShape(Radius.control))
-            .padding(3.dp),
+            .padding(3.dp)
+            .selectableGroup(),
     ) {
         listOf("Timeline", "Map").forEachIndexed { index, label ->
             Box(
                 Modifier
+                    .minimumInteractiveComponentSize()
                     .height(32.dp)
                     .width(74.dp)
                     .clip(RoundedCornerShape(6.dp))
                     .background(if (selected == index) Paper.ink else Paper.card)
-                    .clickable { onSelect(index) },
+                    .selectable(selected = selected == index, role = Role.Tab, onClick = { onSelect(index) }),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -199,7 +205,8 @@ private fun DayTile(dayLabel: String, dateLabel: String, selected: Boolean, modi
                 if (selected) Paper.ink else Paper.goldInk,
                 RoundedCornerShape(Radius.plate),
             )
-            .clickable(onClick = onClick),
+            // Days are tabs over one timeline: "Day 2, 14 Feb, tab, selected".
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -267,7 +274,9 @@ private fun TimelineRow(match: FestMatch, last: Boolean, onGetTicket: () -> Unit
                         "GET FREE TICKET",
                         Paper.ink,
                         Paper.page,
-                        Modifier.clickable(onClick = onGetTicket),
+                        Modifier
+                            .minimumInteractiveComponentSize()
+                            .clickable(role = Role.Button, onClick = onGetTicket),
                     )
                 }
                 Spacer(Modifier.weight(1f))

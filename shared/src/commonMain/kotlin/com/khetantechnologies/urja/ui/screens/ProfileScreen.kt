@@ -247,7 +247,8 @@ private fun StampTile(stamp: FestShowcase.PassportStamp, modifier: Modifier) {
                 Spacer(Modifier.weight(1f))
                 Icon(
                     if (stamp.verified) Icons.Outlined.CheckCircle else Icons.Outlined.Lock,
-                    contentDescription = null,
+                    // The icon is the only sign of the stamp's state, so it is named.
+                    contentDescription = if (stamp.verified) "Verified" else "Locked",
                     modifier = Modifier.size(14.dp),
                     tint = if (stamp.verified) Paper.successInk else Paper.mutedInk,
                 )

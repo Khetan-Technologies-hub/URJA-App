@@ -1,5 +1,10 @@
 package com.khetantechnologies.urja.ui.screens
 
+import com.khetantechnologies.urja.ui.components.CloseButton
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.dismiss
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInVertically
@@ -92,6 +97,8 @@ fun AnimatedVisibilityScope.FestModalSheet(modal: FestModal, store: UrjaAppStore
             Modifier
                 .fillMaxSize()
                 .background(Color(0x66130F0A))
+                // Tap-outside-to-close is for touch; readers close via the sheet's dismiss action.
+                .clearAndSetSemantics {}
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -119,6 +126,14 @@ fun AnimatedVisibilityScope.FestModalSheet(modal: FestModal, store: UrjaAppStore
                 .clip(RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet))
                 .background(Paper.pageGradient)
                 .border(1.dp, Paper.goldInk, RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet))
+                .semantics {
+                    paneTitle = when (modal) {
+                        FestModal.OFFLINE_VERIFICATION -> "Check-in"
+                        FestModal.NOTIFICATIONS -> "Notifications"
+                        FestModal.TICKET_STUB -> "Ticket"
+                    }
+                    dismiss(label = "Close") { onClose(); true }
+                }
                 // Keeps the sheet's actions clear of the system gesture bar.
                 .navigationBarsPadding(),
         ) {
@@ -159,22 +174,12 @@ private fun SheetHeading(eyebrow: String, title: String, subtitle: String, onClo
         Column(Modifier.weight(1f)) {
             Text(eyebrow, style = type.eyebrow, color = Paper.goldInk)
             Spacer(Modifier.height(4.dp))
-            Text(title, style = type.h1, color = Paper.ink)
+            Text(title, style = type.h1, color = Paper.ink, modifier = Modifier.semantics { heading() })
             Spacer(Modifier.height(6.dp))
             Text(subtitle, style = type.meta, color = Paper.mutedInk)
         }
         Spacer(Modifier.width(Space.sm))
-        Box(
-            Modifier
-                .size(32.dp)
-                .clip(CircleShape)
-                .background(Paper.card)
-                .border(1.dp, Paper.ruleStrong, CircleShape)
-                .clickable(onClick = onClose),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(Icons.Outlined.Close, contentDescription = "Close", modifier = Modifier.size(15.dp), tint = Paper.ink)
-        }
+        CloseButton(onClick = onClose, background = Paper.card, borderColor = Paper.ruleStrong)
     }
 }
 

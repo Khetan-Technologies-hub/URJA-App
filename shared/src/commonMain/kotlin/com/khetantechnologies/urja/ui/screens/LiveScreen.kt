@@ -1,5 +1,10 @@
 package com.khetantechnologies.urja.ui.screens
 
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.Image
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.background
@@ -160,13 +165,14 @@ private fun StreamPlate(match: FestMatch, onCheer: () -> Unit) {
                         .size(32.dp)
                         .clip(RoundedCornerShape(Radius.control))
                         .background(Paper.dark.copy(alpha = 0.85f))
-                        .border(1.dp, Paper.gold, RoundedCornerShape(Radius.control))
-                        .clickable { },
+                        .border(1.dp, Paper.gold, RoundedCornerShape(Radius.control)),
                     contentAlignment = Alignment.Center,
                 ) {
+                    // Fullscreen isn't built yet: the glyph is decoration, not a control, so
+                    // readers skip it rather than announce a button that does nothing.
                     Icon(
                         Icons.Outlined.NorthEast,
-                        contentDescription = "Fullscreen",
+                        contentDescription = null,
                         modifier = Modifier.size(14.dp),
                         tint = Paper.page,
                     )
@@ -210,9 +216,10 @@ private fun StreamPlate(match: FestMatch, onCheer: () -> Unit) {
             Spacer(Modifier.width(Space.sm))
             Row(
                 modifier = Modifier
+                    .minimumInteractiveComponentSize()
                     .clip(RoundedCornerShape(Radius.control))
                     .background(Paper.gold)
-                    .clickable(onClick = onCheer)
+                    .clickable(role = Role.Button, onClick = onCheer)
                     .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -308,6 +315,8 @@ private fun ScoreLine(short: String, name: String, score: String, leading: Boole
         )
         Text(
             score,
+            // Score changes are announced when the reader is idle, without moving focus.
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             style = if (leading) type.score else type.monoValue.copy(fontSize = 22.sp),
             color = if (leading) Paper.page else Paper.muted,
         )

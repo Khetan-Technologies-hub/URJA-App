@@ -1,5 +1,7 @@
 package com.khetantechnologies.urja.ui.screens
 
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -33,6 +35,7 @@ import com.khetantechnologies.urja.model.HeritageSport
 import com.khetantechnologies.urja.model.LegendProfile
 import com.khetantechnologies.urja.model.UrjaEra
 import com.khetantechnologies.urja.state.UrjaAppStore
+import com.khetantechnologies.urja.ui.components.BackButton
 import com.khetantechnologies.urja.ui.components.PageMargin
 import com.khetantechnologies.urja.ui.components.Pill
 import com.khetantechnologies.urja.ui.components.PrimaryButton
@@ -78,15 +81,7 @@ fun EraDetailScreen(
 
         // Top bar with back affordance.
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(Radius.control))
-                    .clickable(onClick = onBack),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = Paper.ink)
-            }
+            BackButton(onClick = onBack)
             Spacer(Modifier.width(Space.sm))
             Pill(eraBadge(era), accent.fill, accent.onFill)
             Spacer(Modifier.weight(1f))
@@ -247,7 +242,7 @@ private fun HeritageSportCard(sport: HeritageSport, accent: com.khetantechnologi
             .clip(shape)
             .background(Paper.card)
             .border(if (traditional) 1.5.dp else 1.dp, if (traditional) accent.ink else Paper.goldInk, shape)
-            .clickable(onClick = onClick)
+            .clickable(role = Role.Button, onClick = onClick)
             .padding(Space.md),
     ) {
         if (traditional) {
@@ -275,7 +270,7 @@ private fun LegendCard(legend: LegendProfile, accent: com.khetantechnologies.urj
             .clip(shape)
             .background(Paper.card)
             .border(1.dp, if (traditional) accent.ink else Paper.goldInk, shape)
-            .clickable(onClick = onClick)
+            .clickable(role = Role.Button, onClick = onClick)
             .padding(Space.md),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -319,9 +314,10 @@ private fun VenueRow(v: com.khetantechnologies.urja.model.VenueInfo, accent: com
     Row(
         Modifier
             .fillMaxWidth()
+            .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(Radius.control))
             .background(Paper.card)
-            .clickable(onClick = onClick)
+            .clickable(role = Role.Button, onClick = onClick)
             .padding(Space.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {

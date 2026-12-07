@@ -2,6 +2,13 @@ package com.khetantechnologies.urja.ui.screens
 
 
 
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.Image
 
 import androidx.compose.foundation.background
@@ -300,19 +307,26 @@ fun HomeScreen(
 
             Spacer(Modifier.width(Space.xs))
 
-            Text("Live Now", style = type.h2, color = Paper.ink)
+            Text("Live Now", style = type.h2, color = Paper.ink, modifier = Modifier.semantics { heading() })
 
             Spacer(Modifier.weight(1f))
 
             Row(
 
-                modifier = Modifier.clickable { onTab(FestTab.LIVE) },
+                modifier = Modifier.minimumInteractiveComponentSize().clickable(role = Role.Button) { onTab(FestTab.LIVE) },
 
                 verticalAlignment = Alignment.CenterVertically,
 
             ) {
 
-                Text("All ${liveMatches.size} Live →", style = type.button, color = Paper.goldInk)
+                // The arrow glyph would be read aloud; name the action instead.
+
+                Text(
+                    "All ${liveMatches.size} Live →",
+                    style = type.button,
+                    color = Paper.goldInk,
+                    modifier = Modifier.semantics { contentDescription = "All ${liveMatches.size} live matches" },
+                )
 
             }
 
@@ -587,7 +601,7 @@ private fun FestHeroBanner(accent: com.khetantechnologies.urja.ui.theme.EraAccen
 
         Column {
 
-            Image(painterResource(Res.drawable.urja_logo_2027), contentDescription = null)
+            Image(painterResource(Res.drawable.urja_logo_2027), contentDescription = "URJA'27")
 
 //            Text("URJA'27", style = type.display.copy(fontSize = 34.sp, letterSpacing = 2.sp), color = Paper.page)
 
@@ -985,7 +999,7 @@ private fun ChapterRailItem(era: UrjaEra, active: Boolean, onClick: () -> Unit) 
 
             .border(borderWidth, borderColor, shape)
 
-            .clickable(onClick = onClick)
+            .clickable(role = Role.Button, onClick = onClick)
 
             .padding(Space.sm),
 
@@ -1104,6 +1118,8 @@ private fun TickerTeam(team: String, score: String, leading: Boolean) {
         Text(
 
             score,
+
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
 
             style = if (leading) type.monoBig.copy(fontSize = 18.sp) else type.monoValue,
 

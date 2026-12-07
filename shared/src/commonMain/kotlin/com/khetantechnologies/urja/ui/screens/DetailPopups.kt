@@ -1,5 +1,11 @@
 package com.khetantechnologies.urja.ui.screens
 
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.dismiss
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -88,7 +94,7 @@ fun SportDetailPopup(sport: HeritageSport, onClose: () -> Unit) {
         ImageHeader(painterResource(Res.drawable.sport_photo), sport.name)
         Spacer(Modifier.height(Space.sm))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(sport.name, style = type.h1, color = Paper.ink)
+            Text(sport.name, style = type.h1, color = Paper.ink, modifier = Modifier.semantics { heading() })
             Spacer(Modifier.weight(1f))
             Pill(sport.traditionalTitle, Paper.gold, Paper.ink)
         }
@@ -117,7 +123,7 @@ fun LegendDetailPopup(legend: LegendProfile, onClose: () -> Unit) {
     DetailSheet(onClose = onClose) {
         ImageHeader(painterResource(Res.drawable.legend_photo), legend.name)
         Spacer(Modifier.height(Space.sm))
-        Text(legend.name, style = type.h1, color = Paper.ink)
+        Text(legend.name, style = type.h1, color = Paper.ink, modifier = Modifier.semantics { heading() })
         Text(legend.sport, style = type.h2, color = Paper.goldInk)
         Text(legend.eraYears, style = type.monoCode, color = Paper.mutedInk)
         Spacer(Modifier.height(2.dp))
@@ -147,7 +153,7 @@ fun VenueDetailPopup(venue: VenueInfo, onClose: () -> Unit) {
     DetailSheet(onClose = onClose) {
         ImageHeader(painterResource(Res.drawable.venue_photo), venue.name)
         Spacer(Modifier.height(Space.sm))
-        Text(venue.name, style = type.h1, color = Paper.ink)
+        Text(venue.name, style = type.h1, color = Paper.ink, modifier = Modifier.semantics { heading() })
         Text(venue.campusZone, style = type.h2, color = Paper.goldInk)
         Text(venue.coordinatesLabel, style = type.monoCode, color = Paper.mutedInk)
         Spacer(Modifier.height(Space.sm))
@@ -234,6 +240,8 @@ private fun DetailSheet(onClose: () -> Unit, content: @Composable () -> Unit) {
             Modifier
                 .fillMaxSize()
                 .background(Color(0x66130F0A))
+                // Tap-outside-to-close is for touch; readers close via the sheet's dismiss action.
+                .clearAndSetSemantics {}
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -250,6 +258,11 @@ private fun DetailSheet(onClose: () -> Unit, content: @Composable () -> Unit) {
                 .clip(RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet))
                 .background(Paper.pageGradient)
                 .border(1.dp, Paper.goldInk, RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet))
+                // Announced as it opens; TalkBack's actions menu and VoiceOver's escape scrub close it.
+                .semantics {
+                    paneTitle = "Details"
+                    dismiss(label = "Close") { onClose(); true }
+                }
                 .nestedScroll(nestedScrollConnection)
                 .navigationBarsPadding(),
         ) {

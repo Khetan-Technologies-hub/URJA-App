@@ -60,7 +60,7 @@ fun AuthSheet(store: UrjaAppStore) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            Image(painter = painterResource(Res.drawable.urja_logo_2027), contentDescription = null)
+            Image(painter = painterResource(Res.drawable.urja_logo_2027), contentDescription = "URJA'27")
             Text(
                 "THE EVOLUTION OF INDIAN SPORTS",
                 style = type.label,
