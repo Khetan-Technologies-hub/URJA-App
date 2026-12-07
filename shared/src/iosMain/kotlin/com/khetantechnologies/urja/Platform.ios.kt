@@ -1,6 +1,7 @@
 package com.khetantechnologies.urja
 
 import androidx.compose.runtime.Composable
+import platform.UIKit.UIAccessibilityIsReduceMotionEnabled
 import platform.UIKit.UIDevice
 
 class IOSPlatform : Platform {
@@ -14,3 +15,5 @@ actual fun getPlatform(): Platform = IOSPlatform()
 actual fun SystemBackHandler(enabled: Boolean, onBack: () -> Unit) {
     // iOS uses in-app back navigation bars / edge swipe; no hardware back button.
 }
+
+actual fun isSystemReduceMotionEnabled(): Boolean = UIAccessibilityIsReduceMotionEnabled()

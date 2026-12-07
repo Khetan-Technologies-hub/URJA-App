@@ -33,6 +33,11 @@ import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.EnterTransition
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -69,6 +74,7 @@ import com.khetantechnologies.urja.ui.components.SecondaryButton
 import com.khetantechnologies.urja.ui.components.SlotMeter
 import com.khetantechnologies.urja.ui.content.FestShowcase
 import com.khetantechnologies.urja.ui.theme.LocalPaperType
+import com.khetantechnologies.urja.ui.theme.LocalReducedMotion
 import com.khetantechnologies.urja.ui.theme.Motion
 import com.khetantechnologies.urja.ui.theme.Paper
 import com.khetantechnologies.urja.ui.theme.Radius
@@ -92,15 +98,17 @@ fun AnimatedVisibilityScope.FestModalSheet(modal: FestModal, store: UrjaAppStore
                     onClick = onClose,
                 ),
         )
+        // Under reduced motion the plate doesn't slide; it fades with the container.
+        val reducedMotion = LocalReducedMotion.current
         Column(
             Modifier
                 .align(Alignment.BottomCenter)
                 .animateEnterExit(
-                    enter = slideInVertically(
+                    enter = if (reducedMotion) EnterTransition.None else slideInVertically(
                         animationSpec = tween(Motion.enter, easing = Motion.standard),
                         initialOffsetY = { it },
                     ),
-                    exit = slideOutVertically(
+                    exit = if (reducedMotion) ExitTransition.None else slideOutVertically(
                         animationSpec = tween(Motion.exit, easing = Motion.leaving),
                         targetOffsetY = { it },
                     ),
@@ -431,20 +439,51 @@ private fun NotificationPreferenceRow(
             Text(title, style = type.label, color = Paper.ink)
             Text(description, style = type.meta, color = Paper.mutedInk)
         }
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            modifier = Modifier.semantics {
-                contentDescription = "$title. $description"
-                stateDescription = if (checked) "On" else "Off"
-            },
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Paper.page,
-                checkedTrackColor = Paper.goldInk,
-                uncheckedThumbColor = Paper.mutedInk,
-                uncheckedTrackColor = Paper.card,
-                uncheckedBorderColor = Paper.ruleStrong,
-            ),
+        val switchSemantics = Modifier.semantics {
+            contentDescription = "$title. $description"
+            stateDescription = if (checked) "On" else "Off"
+        }
+        if (LocalReducedMotion.current) {
+            StillSwitch(checked = checked, onCheckedChange = onCheckedChange, modifier = switchSemantics)
+        } else {
+            Switch(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                modifier = switchSemantics,
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = Paper.page,
+                    checkedTrackColor = Paper.goldInk,
+                    uncheckedThumbColor = Paper.mutedInk,
+                    uncheckedTrackColor = Paper.card,
+                    uncheckedBorderColor = Paper.ruleStrong,
+                ),
+            )
+        }
+    }
+}
+
+/**
+ * The notification switch under reduced motion: the same size and colours as the Material
+ * switch above, but the thumb changes side instantly instead of sliding.
+ */
+@Composable
+private fun StillSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Modifier) {
+    Box(
+        modifier
+            .minimumInteractiveComponentSize()
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
+            .size(width = 52.dp, height = 32.dp)
+            .clip(CircleShape)
+            .background(if (checked) Paper.goldInk else Paper.card)
+            .then(if (checked) Modifier else Modifier.border(2.dp, Paper.ruleStrong, CircleShape))
+            .padding(horizontal = if (checked) 4.dp else 8.dp),
+        contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart,
+    ) {
+        Box(
+            Modifier
+                .size(if (checked) 24.dp else 16.dp)
+                .clip(CircleShape)
+                .background(if (checked) Paper.page else Paper.mutedInk),
         )
     }
 }

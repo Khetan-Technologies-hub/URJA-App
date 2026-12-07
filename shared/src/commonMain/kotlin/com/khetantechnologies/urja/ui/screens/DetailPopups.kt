@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.animation.core.Animatable
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -69,6 +70,7 @@ import com.khetantechnologies.urja.ui.components.LabelValue
 import com.khetantechnologies.urja.ui.components.PageMargin
 import com.khetantechnologies.urja.ui.components.Pill
 import com.khetantechnologies.urja.ui.theme.LocalPaperType
+import com.khetantechnologies.urja.ui.theme.LocalReducedMotion
 import com.khetantechnologies.urja.ui.theme.Motion
 import com.khetantechnologies.urja.ui.theme.Paper
 import com.khetantechnologies.urja.ui.theme.Radius
@@ -186,6 +188,20 @@ private fun DetailSheet(onClose: () -> Unit, content: @Composable () -> Unit) {
     val dragOffset = remember { mutableStateOf(0f) }
     // Scroll state for the content area.
     val scrollState = rememberScrollState()
+    // Read inside the drag callbacks, which are set up once.
+    val reducedMotion by rememberUpdatedState(LocalReducedMotion.current)
+
+    /** A drag too short to close puts the sheet back: animated, or at once under reduced motion. */
+    fun settleBack() {
+        if (reducedMotion) {
+            dragOffset.value = 0f
+            return
+        }
+        scope.launch {
+            val anim = Animatable(dragOffset.value)
+            anim.animateTo(0f) { dragOffset.value = value }
+        }
+    }
 
     // Nested scroll connection: when content is scrolled to top and user drags down,
     // intercept the scroll and move the sheet instead.
@@ -256,20 +272,10 @@ private fun DetailSheet(onClose: () -> Unit, content: @Composable () -> Unit) {
                                 if (dragOffset.value > 120f) {
                                     onClose()
                                 } else {
-                                    scope.launch {
-                                        val start = dragOffset.value
-                                        val anim = Animatable(start)
-                                        anim.animateTo(0f) { dragOffset.value = value }
-                                    }
+                                    settleBack()
                                 }
                             },
-                            onDragCancel = {
-                                scope.launch {
-                                    val start = dragOffset.value
-                                    val anim = Animatable(start)
-                                    anim.animateTo(0f) { dragOffset.value = value }
-                                }
-                            },
+                            onDragCancel = { settleBack() },
                         )
                     },
                 contentAlignment = Alignment.Center,

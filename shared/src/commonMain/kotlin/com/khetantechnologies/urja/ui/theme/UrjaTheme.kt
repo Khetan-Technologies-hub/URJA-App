@@ -1,6 +1,9 @@
 package com.khetantechnologies.urja.ui.theme
 
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.lightColorScheme
@@ -320,8 +323,10 @@ val LocalEraAccent = staticCompositionLocalOf { AadiAccent }
 val LocalEra = staticCompositionLocalOf { UrjaEra.AADI }
 
 @Composable
+@OptIn(ExperimentalMaterial3Api::class)
 fun UrjaTheme(
     era: UrjaEra,
+    reducedMotion: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val type = rememberPaperType()
@@ -345,6 +350,7 @@ fun UrjaTheme(
         LocalPaperType provides type,
         LocalEraAccent provides accent,
         LocalEra provides era,
+        LocalReducedMotion provides reducedMotion,
     ) {
         MaterialTheme(
             colorScheme = scheme,
@@ -364,7 +370,17 @@ fun UrjaTheme(
                 large = RoundedCornerShape(Radius.sheet),
                 extraLarge = RoundedCornerShape(Radius.plate),
             ),
-            content = content,
-        )
+        ) {
+            if (reducedMotion) {
+                // The ripple grows outward from the finger; under reduced motion a tint fades in.
+                CompositionLocalProvider(
+                    LocalIndication provides FadeTintIndication,
+                    LocalRippleConfiguration provides null,
+                    content = content,
+                )
+            } else {
+                content()
+            }
+        }
     }
 }

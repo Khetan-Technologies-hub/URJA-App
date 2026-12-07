@@ -30,6 +30,9 @@ kotlin {
        }
        withHostTest {
            isIncludeAndroidResources = true
+           // Compose runtime calls android.os.Trace / android.util.Log; let the host-test
+           // stubs return defaults so shared tests can run a composition (#81).
+           isReturnDefaultValues = true
        }
        withDeviceTestBuilder {
            sourceSetTreeName = "test"

@@ -122,6 +122,7 @@ import com.khetantechnologies.urja.ui.content.FestShowcase
 import com.khetantechnologies.urja.ui.theme.LocalEra
 
 import com.khetantechnologies.urja.ui.theme.LocalPaperType
+import com.khetantechnologies.urja.ui.theme.LocalReducedMotion
 
 import com.khetantechnologies.urja.ui.theme.Paper
 
@@ -746,7 +747,13 @@ private fun LiveTicker(matches: List<com.khetantechnologies.urja.model.FestMatch
 
     val scrollState = rememberScrollState()
 
-    LaunchedEffect(matches) {
+    val reducedMotion = LocalReducedMotion.current
+
+    // The strip scrolls itself in a loop; under reduced motion it stays still and can be
+    // scrolled by hand.
+    LaunchedEffect(matches, reducedMotion) {
+
+        if (reducedMotion) return@LaunchedEffect
 
         while (true) {
 

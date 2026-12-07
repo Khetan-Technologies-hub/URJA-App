@@ -72,6 +72,8 @@ import com.khetantechnologies.urja.model.UrjaEra
 import com.khetantechnologies.urja.model.formatPoints
 import com.khetantechnologies.urja.ui.theme.LocalEraAccent
 import com.khetantechnologies.urja.ui.theme.LocalPaperType
+import com.khetantechnologies.urja.ui.theme.LocalReducedMotion
+import com.khetantechnologies.urja.ui.theme.ReducedMotion
 import com.khetantechnologies.urja.ui.theme.LocalUrjaLayoutInfo
 import com.khetantechnologies.urja.ui.theme.Motion
 import com.khetantechnologies.urja.ui.theme.Paper
@@ -191,17 +193,19 @@ fun UrjaNavBar(
             Modifier.fillMaxWidth().height(57.dp).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.Top,
         ) {
+            val tickMillis = ReducedMotion.duration(Motion.state, LocalReducedMotion.current)
             FestTab.entries.forEach { tab ->
                 val active = tab == selected
-                // The tick slides open from the centre instead of snapping between tabs.
+                // The tick slides open from the centre instead of snapping between tabs; under
+                // reduced motion it appears at full width at once.
                 val tickWidth by animateDpAsState(
                     targetValue = if (active) 18.dp else 0.dp,
-                    animationSpec = tween(Motion.state, easing = Motion.standard),
+                    animationSpec = tween(tickMillis, easing = Motion.standard),
                     label = "nav-tick-width",
                 )
                 val tickAlpha by animateFloatAsState(
                     targetValue = if (active) 1f else 0f,
-                    animationSpec = tween(Motion.state, easing = Motion.standard),
+                    animationSpec = tween(tickMillis, easing = Motion.standard),
                     label = "nav-tick-alpha",
                 )
                 Column(
@@ -368,15 +372,41 @@ fun ScreenTitle(title: String, subtitle: String, trailing: @Composable (() -> Un
 
 /**
  * Press is a 1dp sink, animated over [Motion.press]. An instant jump reads as a repaint; 90ms
- * reads as the surface taking the tap.
+ * reads as the surface taking the tap. Under reduced motion nothing moves: the pressed tint each
+ * control already draws is the feedback.
  */
 @Composable
-private fun pressSink(active: Boolean): Dp =
-    animateDpAsState(
-        targetValue = if (active) 1.dp else 0.dp,
-        animationSpec = tween(Motion.press),
+private fun pressSink(active: Boolean): Dp {
+    val reduced = LocalReducedMotion.current
+    return animateDpAsState(
+        targetValue = if (active && !reduced) 1.dp else 0.dp,
+        animationSpec = tween(ReducedMotion.duration(Motion.press, reduced)),
         label = "press-sink",
     ).value
+}
+
+/**
+ * The loading indicator. It spins normally; under reduced motion it is a still three-quarter
+ * ring, so nothing rotates.
+ */
+@Composable
+fun LoadingRing(size: Dp, strokeWidth: Dp, color: Color) {
+    if (LocalReducedMotion.current) {
+        CircularProgressIndicator(
+            progress = { 0.75f },
+            modifier = Modifier.size(size),
+            strokeWidth = strokeWidth,
+            color = color,
+            trackColor = Color.Transparent,
+        )
+    } else {
+        CircularProgressIndicator(
+            modifier = Modifier.size(size),
+            strokeWidth = strokeWidth,
+            color = color,
+        )
+    }
+}
 
 @Composable
 fun Hairline(color: Color = Paper.border, modifier: Modifier = Modifier) {
@@ -455,17 +485,22 @@ fun Pill(
 @Composable
 fun LivePill(label: String = "LIVE") {
     val type = LocalPaperType.current
-    // Only the dot pulses — a breathing card reads as a bug, not as a live feed.
-    val pulse = rememberInfiniteTransition(label = "live-pulse")
-    val dotAlpha by pulse.animateFloat(
-        initialValue = 1f,
-        targetValue = 0.35f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1200, easing = Motion.standard),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "live-dot",
-    )
+    // Only the dot pulses — a breathing card reads as a bug, not as a live feed. Under reduced
+    // motion the dot stays solid; the red LIVE pill already says it's live.
+    val dotAlpha = if (LocalReducedMotion.current) {
+        1f
+    } else {
+        val pulse = rememberInfiniteTransition(label = "live-pulse")
+        pulse.animateFloat(
+            initialValue = 1f,
+            targetValue = 0.35f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1200, easing = Motion.standard),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "live-dot",
+        ).value
+    }
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(4.dp))
@@ -623,11 +658,12 @@ fun PrimaryButton(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (loading) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(16.dp),
-                strokeWidth = 2.dp,
-                color = label,
-            )
+            LoadingRing(size = 16.dp, strokeWidth = 2.dp, color = label)
+            if (LocalReducedMotion.current) {
+                // A still ring alone could read as stuck; the ellipsis says work is under way.
+                Spacer(Modifier.width(6.dp))
+                Text("…", style = type.button, color = label)
+            }
         } else {
             if (icon != null) {
                 Icon(
