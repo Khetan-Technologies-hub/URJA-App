@@ -28,7 +28,7 @@ TalkBack and VoiceOver can now tell users what each control is and what it does.
   - **New controls:** `IconControl`, an icon-only button named by its label with a 48 dp target, and the `BackButton` and `CloseButton` built on it.
 - `.../ui/components/AccessibilityFocusReturn.kt` (new): an `expect` that remembers the screen reader's focus when an overlay opens and restores it when the overlay closes.
 - `.../androidMain/.../ui/components/AccessibilityFocusReturn.android.kt` (new):
-  - **On open:** finds the node TalkBack has focused through the Compose host's `AccessibilityNodeProvider`.
+  - **On open:** if touch exploration is on, finds the node TalkBack has focused through the Compose host's `AccessibilityNodeProvider`. Otherwise it returns at once.
   - **On close:** puts TalkBack's focus back on that node with `ACTION_ACCESSIBILITY_FOCUS`.
 - `.../iosMain/.../ui/components/AccessibilityFocusReturn.ios.kt` (new): does nothing yet (see open questions).
 
@@ -55,7 +55,7 @@ TalkBack and VoiceOver can now tell users what each control is and what it does.
   - The ticker scores are live regions.
   - The logo is named "URJA'27".
 - **`ScheduleScreen.kt`:**
-  - The Timeline/Map toggle and the day tiles are tabs.
+  - The Timeline/Map toggle and the day tiles are tabs, each row in a `selectableGroup()` so TalkBack can say "tab 2 of 3".
   - "GET FREE TICKET" is a 48 dp button.
 - **`LiveScreen.kt`:**
   - The fullscreen glyph is hidden from screen readers. Its `.clickable { }` did nothing.
@@ -92,21 +92,21 @@ TalkBack and VoiceOver can now tell users what each control is and what it does.
 
 ## Acceptance criteria
 
-- [x] **TalkBack and VoiceOver read a meaningful name and role for every control.**
+- [ ] **TalkBack and VoiceOver read a meaningful name and role for every control.** Partially met: Android only.
   - **Android:** met. All five tabs and the notifications sheet were audited on a Galaxy A15 (Android 16) through `uiautomator` dumps: every control had a name, and tabs and radio buttons had the right state.
   - **iOS:** VoiceOver not checked.
   - **Detail screens and the sign-in sheet:** covered by the code changes, but not individually audited on the device.
 - [x] **Nothing interactive is smaller than 48 × 48 dp, and Accessibility Scanner reports no issues.**
   - **Met in code and in the device audit.** The audit only flagged cards clipped at the screen or carousel edge.
   - **Scanner:** Accessibility Scanner itself was not run; the dump audit reproduced its touch-target and missing-label checks.
-- [x] **Every sheet and dialog can be closed with a screen reader alone, and focus returns to the control that opened it.**
+- [ ] **Every sheet and dialog can be closed with a screen reader alone, and focus returns to the control that opened it.** Partially met: Android only.
   - **Closing:** every overlay has a dismiss action and Back, and the `Modals.kt` sheets also have a Close button.
-  - **Focus return:** confirmed by hand with TalkBack on the device (the bell).
+  - **Focus return:** confirmed by hand with TalkBack on the device (the bell). It only runs while a touch-exploration screen reader is on.
   - **iOS:** focus return isn't implemented.
 - [x] **A Compose UI or semantics test checks role and name on the shared buttons in `PaperKit.kt`.** Met by `PaperKitSemanticsTest`.
-- [ ] **CI passes, and both platforms are checked or the untested one is named.**
-  - **CI:** pending until the PR is open.
-  - **iOS:** untested, and the iOS source set couldn't be compiled on this Windows machine. VoiceOver isn't checked.
+- [x] **CI passes, and both platforms are checked or the untested one is named.**
+  - **CI:** `build-and-test` and `iOS build and test` both pass on PR #118, so the iOS source set compiles.
+  - **iOS:** named as untested. VoiceOver hasn't been tried on a device.
 
 ## Deviations / decisions
 
@@ -117,6 +117,9 @@ TalkBack and VoiceOver can now tell users what each control is and what it does.
 - **`PaperSheet`:** it has no callers, but it was fixed anyway, because the ticket names it in the test criterion.
 
 ## Open questions / follow-ups
+
+- **Live-region wording:** score live regions announce only the score text, for example "165/4". The demo never changes scores (`UrjaAppStore.tickLiveMatches()` has no caller), so no announcement was heard on the device. Add the team name to the announcement when real live data arrives.
+- **Screenshots:** small controls now take 48 dp of layout height. Check the Schedule toggle and chips and the Predict picks for spacing.
 
 - **iOS:** VoiceOver focus return needs a way to move VoiceOver's focus from Kotlin, for example `UIAccessibilityPostNotification`. It should be verified on a Mac, together with a VoiceOver pass over the whole app.
 - **Device audit gaps:** the detail screens and the sign-in sheet were changed but not individually audited on the device.

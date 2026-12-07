@@ -1,6 +1,8 @@
 package com.khetantechnologies.urja.ui.components
 
+import android.content.Context
 import android.view.View
+import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeProvider
 import androidx.compose.runtime.Composable
@@ -18,7 +20,8 @@ actual fun rememberAccessibilityFocusReturn(): AccessibilityFocusReturn {
 /**
  * Compose gives each semantics node a virtual view id on the Compose host view. On open we ask
  * the host's node provider which node holds accessibility focus; on close we ask it to put
- * accessibility focus back on that id. Both are no-ops when no screen reader is running.
+ * accessibility focus back on that id. Both return at once unless a touch-exploration screen
+ * reader (TalkBack) is running, so other users never pay for the tree walk.
  */
 private class TalkBackFocusReturn(private val view: View) : AccessibilityFocusReturn {
     private var openerId: Int? = null
@@ -26,7 +29,13 @@ private class TalkBackFocusReturn(private val view: View) : AccessibilityFocusRe
     private val provider: AccessibilityNodeProvider?
         get() = view.accessibilityNodeProvider
 
+    private val screenReaderOn: Boolean
+        get() = (view.context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager)
+            ?.isTouchExplorationEnabled == true
+
     override fun capture() {
+        openerId = null
+        if (!screenReaderOn) return
         val provider = provider ?: return
         val root = (view as? RootForTest)?.semanticsOwner?.unmergedRootSemanticsNode ?: return
         openerId = findFocused(root, provider)

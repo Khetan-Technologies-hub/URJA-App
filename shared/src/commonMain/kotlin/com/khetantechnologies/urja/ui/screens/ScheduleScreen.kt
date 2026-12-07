@@ -97,7 +97,7 @@ fun ScheduleScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onMatchOpe
         Text("Fest Timeline", style = type.h1, color = Paper.ink)
 
         Spacer(Modifier.height(Space.md))
-        Row(horizontalArrangement = Arrangement.spacedBy(Space.xs), modifier = Modifier.fillMaxWidth()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(Space.xs), modifier = Modifier.fillMaxWidth().selectableGroup()) {
             days.forEach { (number, dateLabel) ->
                 DayTile(
                     dayLabel = number.toString().padStart(2, '0'),
