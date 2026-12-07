@@ -860,7 +860,8 @@ class UrjaAppStore(
 
     // --- Settings & Preferences (E1.2, E1.7) ---
 
-    fun toggleReducedMotion(enabled: Boolean) {
+    /** Mirrors the phone's reduce-motion setting (#81); set by `App` at launch and on resume. */
+    fun setReducedMotion(enabled: Boolean) {
         reducedMotionEnabled = enabled
     }
 

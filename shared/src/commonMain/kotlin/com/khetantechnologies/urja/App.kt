@@ -29,7 +29,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -56,6 +57,7 @@ import com.khetantechnologies.urja.navigation.DeepLinkInbox
 import com.khetantechnologies.urja.notifications.requestNotificationPermission
 import com.khetantechnologies.urja.state.UrjaAppStore
 import com.khetantechnologies.urja.ui.components.Hairline
+import com.khetantechnologies.urja.ui.components.LoadingRing
 import com.khetantechnologies.urja.ui.components.PageMargin
 import com.khetantechnologies.urja.ui.components.UrjaHeader
 import com.khetantechnologies.urja.ui.components.UrjaNavBar
@@ -77,6 +79,8 @@ import com.khetantechnologies.urja.ui.screens.SportDetailPopup
 import com.khetantechnologies.urja.ui.screens.VenueCheckInScreen
 import com.khetantechnologies.urja.ui.screens.VenueDetailPopup
 import com.khetantechnologies.urja.ui.theme.LocalPaperType
+import com.khetantechnologies.urja.ui.theme.LocalReducedMotion
+import com.khetantechnologies.urja.ui.theme.ReducedMotion
 import com.khetantechnologies.urja.ui.theme.LocalUrjaLayoutInfo
 import com.khetantechnologies.urja.ui.theme.Motion
 import com.khetantechnologies.urja.ui.theme.Paper
@@ -101,8 +105,19 @@ private const val TAB_SHELL = "main"
  */
 @Composable
 fun App() {
-    val store = remember { UrjaAppStore(authRepo = FirebaseUrjaRepository()) }
+    // Read reduce-motion before the first frame, so the boot plate never starts animating.
+    val store = remember {
+        UrjaAppStore(authRepo = FirebaseUrjaRepository()).also {
+            it.setReducedMotion(isSystemReduceMotionEnabled())
+        }
+    }
     var ready by remember { mutableStateOf(false) }
+
+    // The setting can change while the app is in the background; pick it up on return.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        store.setReducedMotion(isSystemReduceMotionEnabled())
+    }
+    val reducedMotion = store.reducedMotionEnabled
     // Keeps each tab's remembered state (scroll position) while a detail screen covers it.
     val tabStates = rememberSaveableStateHolder()
 
@@ -152,7 +167,7 @@ fun App() {
         store.handleBack()
     }
 
-    UrjaTheme(era = store.activeEra) {
+    UrjaTheme(era = store.activeEra, reducedMotion = reducedMotion) {
         ProvideUrjaLayoutInfo {
             val layout = LocalUrjaLayoutInfo.current
             val contentMaxWidth = if (layout.contentMaxWidth == Dp.Unspecified) 430.dp else layout.contentMaxWidth
@@ -169,6 +184,7 @@ fun App() {
                     AnimatedContent(
                         targetState = screenKey,
                         transitionSpec = {
+                            if (reducedMotion) return@AnimatedContent ReducedMotion.crossFade()
                             (fadeIn(tween(Motion.state, easing = Motion.standard)) +
                                 slideInHorizontally(tween(Motion.state, easing = Motion.standard)) { it / 8 }) togetherWith
                                 (fadeOut(tween(Motion.exit, easing = Motion.leaving)) +
@@ -226,7 +242,9 @@ fun App() {
                 // Popups and sheets on top of the current screen.
                 AnimatedContent(
                     targetState = overlayRoute,
-                    transitionSpec = { overlayTransition() },
+                    transitionSpec = {
+                        if (reducedMotion) ReducedMotion.crossFade() else overlayTransition()
+                    },
                     contentAlignment = Alignment.TopCenter,
                     label = "overlay",
                     modifier = Modifier.fillMaxSize(),
@@ -315,9 +333,11 @@ private fun TabShell(store: UrjaAppStore, tabStates: SaveableStateHolder) {
 private fun TabContent(store: UrjaAppStore, tabStates: SaveableStateHolder, modifier: Modifier) {
     val openSheet: (FestModal) -> Unit = { store.navigate(UrjaRoute.Sheet(it)) }
     val openMatch: (String) -> Unit = { store.navigate(UrjaRoute.MatchDetail(it)) }
+    val reducedMotion = LocalReducedMotion.current
     AnimatedContent(
         targetState = store.selectedTab,
         transitionSpec = {
+            if (reducedMotion) return@AnimatedContent ReducedMotion.crossFade()
             val forward = targetState.ordinal > initialState.ordinal
             val direction = if (forward) 1 else -1
             (
@@ -403,11 +423,7 @@ private fun BootPlate() {
             Spacer(Modifier.height(Space.sm))
             Hairline(color = Paper.goldInk)
             Spacer(Modifier.height(Space.lg))
-            CircularProgressIndicator(
-                modifier = Modifier.size(24.dp),
-                strokeWidth = 2.dp,
-                color = Paper.goldInk,
-            )
+            LoadingRing(size = 24.dp, strokeWidth = 2.dp, color = Paper.goldInk)
             Spacer(Modifier.height(Space.xs))
             Text("Loading the arena…", style = type.meta, color = Paper.mutedInk)
         }
