@@ -44,8 +44,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import com.khetantechnologies.urja.data.FirebaseUrjaRepository
 import com.khetantechnologies.urja.model.FestModal
 import com.khetantechnologies.urja.model.FestTab
@@ -54,7 +52,7 @@ import com.khetantechnologies.urja.model.isOverlay
 import com.khetantechnologies.urja.model.isTabRoot
 import com.khetantechnologies.urja.notifications.NotificationPermissionStatus
 import com.khetantechnologies.urja.notifications.getNotificationPermissionStatus
-import com.khetantechnologies.urja.notifications.getPendingNotificationRoute
+import com.khetantechnologies.urja.navigation.DeepLinkInbox
 import com.khetantechnologies.urja.notifications.requestNotificationPermission
 import com.khetantechnologies.urja.state.UrjaAppStore
 import com.khetantechnologies.urja.ui.components.Hairline
@@ -108,19 +106,20 @@ fun App() {
     // Keeps each tab's remembered state (scroll position) while a detail screen covers it.
     val tabStates = rememberSaveableStateHolder()
 
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        getPendingNotificationRoute()?.let(store::openWhenSignedIn)
+    // urja:// links and notification taps from the platform hosts, cold start or running.
+    // While signed out the store holds the route and opens it once sign-in completes.
+    LaunchedEffect(store) {
+        DeepLinkInbox.links.collect(store::openDeepLink)
     }
 
     LaunchedEffect(store) {
         if (getNotificationPermissionStatus() != NotificationPermissionStatus.GRANTED) {
             requestNotificationPermission()
         }
-        getPendingNotificationRoute()?.let(store::openWhenSignedIn)
 
         store.loadInitialData()
         // Resume an existing Firebase session; without one the sign-in gate below is shown.
-        // Signing in opens any notification route held above.
+        // Signing in opens any link held by the store.
         if (!store.isSignedIn) {
             store.restoreSession()
         }

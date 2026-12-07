@@ -16,7 +16,13 @@ struct ContentView: View {
         ComposeView()
             .ignoresSafeArea()
             .onOpenURL { url in
-                _ = GIDSignIn.sharedInstance.handle(url)
+                // urja:// links go to the shared app (#80); every other URL, including the
+                // Google sign-in redirect, still goes to Google Sign-In.
+                if url.scheme?.lowercased() == UrjaDeepLink.shared.SCHEME {
+                    DeepLinkInbox.shared.offer(uri: url.absoluteString)
+                } else {
+                    _ = GIDSignIn.sharedInstance.handle(url)
+                }
             }
     }
 }

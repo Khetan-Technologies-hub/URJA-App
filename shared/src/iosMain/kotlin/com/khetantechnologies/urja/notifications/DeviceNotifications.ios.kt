@@ -9,7 +9,6 @@ import platform.UIKit.UIApplication
 import platform.UIKit.UIApplicationOpenSettingsURLString
 import platform.UIKit.registerForRemoteNotifications
 import com.khetantechnologies.urja.model.NotificationPrefs
-import com.khetantechnologies.urja.model.UrjaRoute
 import platform.UserNotifications.UNAuthorizationOptionAlert
 import platform.UserNotifications.UNAuthorizationOptionBadge
 import platform.UserNotifications.UNAuthorizationOptionSound
@@ -19,8 +18,6 @@ import platform.UserNotifications.UNAuthorizationStatusNotDetermined
 import platform.UserNotifications.UNAuthorizationStatusProvisional
 import platform.UserNotifications.UNUserNotificationCenter
 import kotlin.coroutines.resume
-
-private const val PENDING_MATCH_ID_KEY = "urja_pending_notification_match_id"
 
 actual suspend fun getNotificationPermissionStatus(): NotificationPermissionStatus =
     suspendCancellableCoroutine { continuation ->
@@ -65,13 +62,6 @@ actual suspend fun requestNotificationPermission(): NotificationPermissionStatus
                 }
             }
     }
-
-actual fun getPendingNotificationRoute(): UrjaRoute.MatchDetail? {
-    val defaults = NSUserDefaults.standardUserDefaults
-    val matchId = defaults.stringForKey(PENDING_MATCH_ID_KEY)
-    defaults.removeObjectForKey(PENDING_MATCH_ID_KEY)
-    return matchId?.let { UrjaRoute.MatchDetail(it) }
-}
 
 actual fun loadNotificationPrefs(): NotificationPrefs {
     val defaults = NSUserDefaults.standardUserDefaults

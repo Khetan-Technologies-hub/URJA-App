@@ -5,6 +5,7 @@ import FirebaseCore
 import FirebaseFirestore
 import FirebaseMessaging
 import GoogleSignIn
+import Shared
 import UserNotifications
 
 @main
@@ -105,7 +106,8 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
                                didReceive response: UNNotificationResponse,
                                withCompletionHandler completionHandler: @escaping () -> Void) {
         if let matchId = response.notification.request.content.userInfo["matchId"] as? String {
-            UserDefaults.standard.set(matchId, forKey: "urja_pending_notification_match_id")
+            // Opened through the same urja:// parser as any other link (#80).
+            DeepLinkInbox.shared.offer(uri: UrjaDeepLink.shared.forNotificationMatch(matchId: matchId))
         }
         completionHandler()
     }
@@ -113,6 +115,10 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
     func application(_ app: UIApplication,
                      open url: URL,
                      options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
+        if url.scheme?.lowercased() == UrjaDeepLink.shared.SCHEME {
+            DeepLinkInbox.shared.offer(uri: url.absoluteString)
+            return true
+        }
         return GIDSignIn.sharedInstance.handle(url)
     }
 
