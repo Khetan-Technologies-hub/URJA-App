@@ -1,5 +1,9 @@
 package com.khetantechnologies.urja.ui.screens
 
+import com.khetantechnologies.urja.ui.components.StackAtLargeText
+import com.khetantechnologies.urja.ui.components.SpreadRow
+import androidx.compose.foundation.layout.FlowRow
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -13,6 +17,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
@@ -78,7 +85,10 @@ fun ProfileScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onEditProfi
         Spacer(Modifier.height(Space.sm))
 
         PaperCard(padding = Space.md) {
-            Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+            // Avatar beside the name at normal text; above it at large text, so a long name
+            // gets the full width instead of breaking mid-word.
+            StackAtLargeText(
+                leading = {
                 Box(
                     Modifier
                         .size(68.dp)
@@ -93,10 +103,12 @@ fun ProfileScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onEditProfi
                         color = Paper.goldInk,
                     )
                 }
-                Column(Modifier.weight(1f)) {
+                },
+                details = { m ->
+                Column(m) {
                     Text("HOST CONTINGENT", style = type.eyebrow, color = Paper.mutedInk)
                     Spacer(Modifier.height(3.dp))
-                    Text(name, style = type.h2, color = Paper.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(name, style = type.h2, color = Paper.ink)
                     Spacer(Modifier.height(4.dp))
                     Text(college, style = type.meta, color = Paper.mutedInk)
                     if (branch.isNotBlank()) {
@@ -104,17 +116,22 @@ fun ProfileScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onEditProfi
                         Text(branch, style = type.meta, color = Paper.mutedInk)
                     }
                     Spacer(Modifier.height(Space.sm))
-                    Row(horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalAlignment = Alignment.CenterVertically) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(Space.xs),
+                        verticalArrangement = Arrangement.spacedBy(Space.xxs),
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Pill("${formatPoints(store.pointsBalance)} 🪙", Paper.dark, Paper.page)
                         Pill(FestShowcase.RANK_NAME, Paper.page, Paper.goldInk, borderColor = Paper.goldInk)
                     }
                 }
-            }
+                },
+            )
             Spacer(Modifier.height(Space.sm))
             Hairline()
             Spacer(Modifier.height(Space.sm))
-            Row(Modifier.fillMaxWidth()) {
-                Column(Modifier.weight(1f)) {
+            SpreadRow {
+                Column {
                     Text("ROLL NUMBER", style = type.eyebrow, color = Paper.mutedInk)
                     Spacer(Modifier.height(3.dp))
                     Text(roll, style = type.monoCode, color = Paper.ink)
@@ -145,12 +162,12 @@ fun ProfileScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onEditProfi
         Spacer(Modifier.height(Space.sm))
         val stampColumns = LocalUrjaLayoutInfo.current.catalogColumns.coerceAtLeast(2)
         FestShowcase.stamps.chunked(stampColumns).forEach { row ->
-            // Fixed height: the locked stamp carries a two-line hint, the verified ones one venue.
+            // Tiles in a row share one height: 140dp, or the tallest tile's content at large text.
             Row(
                 horizontalArrangement = Arrangement.spacedBy(Space.xs),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
             ) {
-                row.forEach { stamp -> StampTile(stamp, Modifier.weight(1f)) }
+                row.forEach { stamp -> StampTile(stamp, Modifier.weight(1f).fillMaxHeight()) }
                 repeat(stampColumns - row.size) { Spacer(Modifier.weight(1f)) }
             }
             Spacer(Modifier.height(Space.xs))
@@ -188,16 +205,12 @@ fun ProfileScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onEditProfi
                             tx.title,
                             style = type.title,
                             color = Paper.ink,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
                         )
                         Spacer(Modifier.height(2.dp))
                         Text(
                             "${tx.timestampLabel} • ${tx.detail}",
                             style = type.meta,
                             color = Paper.mutedInk,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                     Spacer(Modifier.width(Space.sm))
@@ -227,7 +240,7 @@ private fun StampTile(stamp: FestShowcase.PassportStamp, modifier: Modifier) {
     } else Paper.ruleStrong
     Box(modifier) {
         PaperCard(
-            modifier = Modifier.height(140.dp),
+            modifier = Modifier.heightIn(min = 140.dp).fillMaxHeight(),
             padding = Space.sm,
             selected = stamp.verified,
             borderColor = stampBorder,

@@ -1,0 +1,428 @@
+package com.khetantechnologies.urja.ui
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.khetantechnologies.urja.model.FestTab
+import com.khetantechnologies.urja.model.UrjaEra
+import com.khetantechnologies.urja.state.UrjaAppStore
+import com.khetantechnologies.urja.ui.components.CoinButton
+import com.khetantechnologies.urja.ui.components.LARGE_TAB_LABEL_TAG
+import com.khetantechnologies.urja.ui.components.FilterChips
+import com.khetantechnologies.urja.ui.components.PaperSheet
+import com.khetantechnologies.urja.ui.components.PickOption
+import com.khetantechnologies.urja.ui.components.PrimaryButton
+import com.khetantechnologies.urja.ui.components.SecondaryButton
+import com.khetantechnologies.urja.ui.components.UrjaHeader
+import com.khetantechnologies.urja.ui.components.UrjaNavBar
+import com.khetantechnologies.urja.ui.components.UrjaNavigationRail
+import com.khetantechnologies.urja.ui.screens.AuthSheet
+import com.khetantechnologies.urja.ui.screens.EraDetailScreen
+import com.khetantechnologies.urja.ui.screens.HomeScreen
+import com.khetantechnologies.urja.ui.screens.LegendDetailScreen
+import com.khetantechnologies.urja.ui.screens.LiveScreen
+import com.khetantechnologies.urja.ui.screens.LiveStreamScreen
+import com.khetantechnologies.urja.ui.screens.MatchDetailScreen
+import com.khetantechnologies.urja.ui.screens.PredictMatchScreen
+import com.khetantechnologies.urja.ui.screens.ProfileScreen
+import com.khetantechnologies.urja.ui.screens.ProfileSetupScreen
+import com.khetantechnologies.urja.ui.screens.RewardsScreen
+import com.khetantechnologies.urja.ui.screens.ScheduleScreen
+import com.khetantechnologies.urja.ui.screens.SportDetailScreen
+import com.khetantechnologies.urja.ui.screens.VenueCheckInScreen
+import com.khetantechnologies.urja.ui.screens.VenueDetailScreen
+import com.khetantechnologies.urja.ui.theme.CapFontScale
+import com.khetantechnologies.urja.ui.theme.ProvideUrjaLayoutInfo
+import com.khetantechnologies.urja.ui.theme.UrjaTheme
+import com.khetantechnologies.urja.ui.theme.forText
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * Ticket #84: every screen stays usable at 200% text size (Android's largest font size) on a
+ * 360dp-wide phone, in landscape and on a tablet. A text is "clipped" when its laid-out text
+ * doesn't fit the space it was given (cut off, or squeezed into a fixed-height box).
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = "w1280dp-h1280dp")
+class LargeTextLayoutTest {
+
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val store = UrjaAppStore().also {
+        runBlocking {
+            it.loadInitialData()
+            it.signInWithDemoAccount()
+        }
+    }
+
+    private val matchId get() = store.matches.first().id
+
+    private companion object {
+        /** Past Android's 400 ms default long-press timeout. */
+        const val LONG_PRESS_MS = 800L
+    }
+
+    /**
+     * Texts allowed to truncate with an ellipsis: team names and codes in a score row, where
+     * the score must stay on one line. Readers still get the full name from the semantics.
+     */
+    private val allowedTruncations: Set<String> by lazy {
+        store.matches.flatMap { listOf(it.teamA, it.teamB) }.toSet()
+    }
+
+    private fun show(
+        width: Dp = 360.dp,
+        height: Dp = 780.dp,
+        fontScale: Float = 2f,
+        content: @Composable () -> Unit,
+    ) = compose.setContent {
+        val density = LocalDensity.current
+        CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
+            // Reduced motion stills the pulses and spinners, so the test clock can go idle.
+            UrjaTheme(era = UrjaEra.AADI, reducedMotion = true) {
+                Box(Modifier.size(width, height)) {
+                    ProvideUrjaLayoutInfo { content() }
+                }
+            }
+        }
+    }
+
+    private fun clippedTexts(): List<String> {
+        val texts = compose.onAllNodes(
+            SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult),
+            useUnmergedTree = true,
+        ).fetchSemanticsNodes()
+        return texts.mapNotNull { node ->
+            val results = mutableListOf<TextLayoutResult>()
+            node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+            val layout = results.firstOrNull() ?: return@mapNotNull null
+            val text = layout.layoutInput.text.text
+            val widest = (0 until layout.lineCount).maxOfOrNull { layout.getLineRight(it) - layout.getLineLeft(it) } ?: 0f
+            val detail = "'$text' box=${layout.size} line=${widest.toInt()}x${layout.getLineBottom(layout.lineCount - 1).toInt()}"
+            detail.takeIf { layout.isClipped() && text !in allowedTruncations }
+        }
+    }
+
+    /**
+     * Cut off or squeezed: a line is wider than the text's box, the lines are taller than it,
+     * lines were dropped for an ellipsis, or a word was split across two lines because its box
+     * was squeezed narrower than the word. Paragraph width alone isn't used: centred or
+     * unbounded text reports the full constraint width even when every line fits.
+     */
+    private fun TextLayoutResult.isClipped(): Boolean {
+        val slack = 1f
+        val widest = (0 until lineCount).maxOfOrNull { getLineRight(it) - getLineLeft(it) } ?: 0f
+        val tallest = if (lineCount == 0) 0f else getLineBottom(lineCount - 1)
+        val text = layoutInput.text.text
+        val splitWord = (0 until lineCount - 1).any { line ->
+            val end = getLineEnd(line)
+            end in 1 until text.length && text[end - 1].isLetterOrDigit() && text[end].isLetterOrDigit()
+        }
+        return splitWord ||
+            multiParagraph.didExceedMaxLines ||
+            widest > size.width + slack ||
+            tallest > size.height + slack
+    }
+
+    private fun assertNothingClipped(screen: String) {
+        compose.waitForIdle()
+        val clipped = clippedTexts()
+        assertTrue("$screen clips text at 200%: $clipped", clipped.isEmpty())
+    }
+
+    // ------------------------------------------------------------ chrome and controls
+
+    @Test
+    fun navBarLabelsFitAt200PercentOn360dp() {
+        show { UrjaNavBar(selected = FestTab.SCHEDULE, onSelect = {}) }
+
+        assertNothingClipped("Bottom nav")
+        FestTab.entries.forEach { compose.onNodeWithText(it.label).assertExists() }
+        compose.onNodeWithText("Schedule")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+            .assertIsSelected()
+    }
+
+    @Test
+    fun holdingATabShowsItsNameLargeUntilRelease() {
+        var selected = FestTab.HOME
+        show(fontScale = 2f) { UrjaNavBar(selected = FestTab.HOME, onSelect = { selected = it }) }
+
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithText("Rewards").performTouchInput { down(center) }
+        compose.mainClock.advanceTimeBy(LONG_PRESS_MS)
+        compose.onNodeWithTag(LARGE_TAB_LABEL_TAG).assertExists()
+
+        compose.onNodeWithText("Rewards").performTouchInput { up() }
+        compose.mainClock.advanceTimeByFrame()
+        compose.onNodeWithTag(LARGE_TAB_LABEL_TAG).assertDoesNotExist()
+        // Lifting the finger selects the tab, as on iOS.
+        assertEquals(FestTab.REWARDS, selected)
+    }
+
+    @Test
+    fun aShortTapNeverShowsTheLargeLabel() {
+        show(fontScale = 2f) { UrjaNavBar(selected = FestTab.HOME, onSelect = {}) }
+
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithText("Rewards").performTouchInput { down(center) }
+        compose.mainClock.advanceTimeBy(100)
+        compose.onNodeWithText("Rewards").performTouchInput { up() }
+        compose.mainClock.advanceTimeBy(LONG_PRESS_MS)
+        compose.onNodeWithTag(LARGE_TAB_LABEL_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun theLargeLabelIsNeverAScreenReaderAction() {
+        // Readers already hear the label. An action they could run without a press would show
+        // the popup with no release to hide it (review of #119).
+        val longPress = SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick)
+        show(fontScale = 2f) { UrjaNavBar(selected = FestTab.HOME, onSelect = {}) }
+
+        FestTab.entries.forEach { compose.onNodeWithText(it.label).assert(!longPress) }
+    }
+
+    @Test
+    fun holdingATabAtNormalTextShowsNothing() {
+        show(fontScale = 1f) { UrjaNavBar(selected = FestTab.HOME, onSelect = {}) }
+
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithText("Rewards").performTouchInput { down(center) }
+        compose.mainClock.advanceTimeBy(LONG_PRESS_MS)
+        compose.onNodeWithTag(LARGE_TAB_LABEL_TAG).assertDoesNotExist()
+        compose.onNodeWithText("Rewards").performTouchInput { up() }
+    }
+
+    @Test
+    fun navRailLabelsFitAt200Percent() {
+        show(width = 800.dp, height = 1280.dp) {
+            UrjaNavigationRail(selected = FestTab.LIVE, onSelect = {})
+        }
+        assertNothingClipped("Navigation rail")
+    }
+
+    @Test
+    fun headerAndSheetTitleFitAt200Percent() {
+        show {
+            Column {
+                UrjaHeader(era = UrjaEra.VIJAY, coins = 12_450, unread = true, onCoins = {}, onBell = {})
+                PaperSheet(onDismiss = {}, title = "Offline verification") {}
+            }
+        }
+        assertNothingClipped("Header and sheet")
+    }
+
+    @Test
+    fun buttonsGrowAndWrapAt200Percent() {
+        show {
+            Column {
+                PrimaryButton(text = "Simulate Final Result & Auto-Grade", onClick = {}, modifier = Modifier.width(320.dp))
+                SecondaryButton(text = "Watch the live stream", onClick = {}, modifier = Modifier.width(320.dp))
+                CoinButton(text = "Claim 150 coins at the venue", onClick = {}, modifier = Modifier.width(320.dp))
+                PickOption(label = "Punjab Warriors", selected = true, modifier = Modifier.width(150.dp), onClick = {})
+                FilterChips(options = listOf("All", "Cricket", "Kabaddi"), selected = "All", onSelect = {})
+            }
+        }
+        assertNothingClipped("Buttons and chips")
+
+        val button = compose.onNodeWithText("Simulate Final Result & Auto-Grade").getUnclippedBoundsInRoot()
+        assertTrue("The primary button should grow past 44dp", button.height > 44.dp)
+    }
+
+    @Test
+    fun forTextScalesWithTheTextSizeAndRespectsItsLimit() {
+        var normal = 0.dp
+        var large = 0.dp
+        var capped = 0.dp
+        var cappedScale = 0f
+        show(fontScale = 2f) {
+            large = 100.dp.forText()
+            capped = 100.dp.forText(maxScale = 1.5f)
+            CapFontScale(1.5f) { cappedScale = LocalDensity.current.fontScale }
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1f)) {
+                normal = 100.dp.forText()
+            }
+        }
+        compose.waitForIdle()
+        assertEquals(100.dp, normal)
+        assertEquals(200.dp, large)
+        assertEquals(150.dp, capped)
+        assertEquals(1.5f, cappedScale)
+    }
+
+    // ------------------------------------------------------------ tab screens
+
+    @Test
+    fun homeAt200Percent() {
+        show { HomeScreen(store = store, onTab = {}, onModal = {}) }
+        assertNothingClipped("Home")
+    }
+
+    @Test
+    fun scheduleAt200Percent() {
+        show { ScheduleScreen(store = store, onModal = {}) }
+        assertNothingClipped("Schedule")
+    }
+
+    @Test
+    fun liveAt200Percent() {
+        show { LiveScreen(store = store, onModal = {}) }
+        assertNothingClipped("Live")
+    }
+
+    @Test
+    fun rewardsAt200Percent() {
+        show { RewardsScreen(store = store, onModal = {}) }
+        assertNothingClipped("Rewards")
+    }
+
+    @Test
+    fun profileAt200Percent() {
+        show { ProfileScreen(store = store, onModal = {}) }
+        assertNothingClipped("Profile")
+    }
+
+    @Test
+    fun signInSheetAt200Percent() {
+        val signedOut = UrjaAppStore().also { runBlocking { it.loadInitialData() } }
+        show { AuthSheet(store = signedOut) }
+        assertNothingClipped("Sign-in sheet")
+    }
+
+    @Test
+    fun profileSetupAt200Percent() {
+        show { ProfileSetupScreen(store = store, required = false) }
+        assertNothingClipped("Profile setup")
+    }
+
+    // ------------------------------------------------------------ detail screens
+
+    @Test
+    fun matchDetailAt200Percent() {
+        show { MatchDetailScreen(matchId = matchId, store = store, onBack = {}) }
+        assertNothingClipped("Match detail")
+    }
+
+    @Test
+    fun predictMatchAt200Percent() {
+        show { PredictMatchScreen(matchId = matchId, store = store, onBack = {}) }
+        assertNothingClipped("Predict match")
+    }
+
+    @Test
+    fun venueCheckInAt200Percent() {
+        show { VenueCheckInScreen(matchId = matchId, store = store, onBack = {}) }
+        assertNothingClipped("Venue check-in")
+    }
+
+    @Test
+    fun liveStreamAt200Percent() {
+        show { LiveStreamScreen(matchId = matchId, store = store, onBack = {}) }
+        assertNothingClipped("Live stream")
+    }
+
+    @Test
+    fun eraDetailsAt200Percent() {
+        var era by mutableStateOf(UrjaEra.AADI)
+        show { EraDetailScreen(era = era, store = store, onBack = {}) }
+        UrjaEra.entries.forEach {
+            era = it
+            assertNothingClipped("Era detail ${it.name}")
+        }
+    }
+
+    @Test
+    fun sportDetailAt200Percent() {
+        show { SportDetailScreen(sportId = store.aadiSports.first().id, store = store, onBack = {}) }
+        assertNothingClipped("Sport detail")
+    }
+
+    @Test
+    fun legendDetailAt200Percent() {
+        show { LegendDetailScreen(legendId = store.legends.first().id, store = store, onBack = {}) }
+        assertNothingClipped("Legend detail")
+    }
+
+    @Test
+    fun venueDetailAt200Percent() {
+        show { VenueDetailScreen(venueId = store.venues.first().id, store = store, onBack = {}) }
+        assertNothingClipped("Venue detail")
+    }
+
+    // ------------------------------------------------------------ other window sizes
+
+    @Test
+    fun landscapePhoneAt200Percent() {
+        var tab by mutableStateOf(FestTab.HOME)
+        show(width = 780.dp, height = 360.dp) { tabScreen(tab) }
+        FestTab.entries.forEach {
+            tab = it
+            assertNothingClipped("Landscape ${it.label}")
+        }
+    }
+
+    @Test
+    fun portraitTabletAt200Percent() {
+        var tab by mutableStateOf(FestTab.HOME)
+        show(width = 800.dp, height = 1280.dp) { tabScreen(tab) }
+        FestTab.entries.forEach {
+            tab = it
+            assertNothingClipped("Tablet ${it.label}")
+        }
+    }
+
+    @Test
+    fun normalTextClipsNothingEither() {
+        var tab by mutableStateOf(FestTab.HOME)
+        show(fontScale = 1f) { tabScreen(tab) }
+        FestTab.entries.forEach {
+            tab = it
+            compose.waitForIdle()
+            assertFalse("${it.label} clips at 100%: ${clippedTexts()}", clippedTexts().isNotEmpty())
+        }
+    }
+
+    @Composable
+    private fun tabScreen(tab: FestTab) = when (tab) {
+        FestTab.HOME -> HomeScreen(store = store, onTab = {}, onModal = {})
+        FestTab.SCHEDULE -> ScheduleScreen(store = store, onModal = {})
+        FestTab.LIVE -> LiveScreen(store = store, onModal = {})
+        FestTab.REWARDS -> RewardsScreen(store = store, onModal = {})
+        FestTab.PROFILE -> ProfileScreen(store = store, onModal = {})
+    }
+}

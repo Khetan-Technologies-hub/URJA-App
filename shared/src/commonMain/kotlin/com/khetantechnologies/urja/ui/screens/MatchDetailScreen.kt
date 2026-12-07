@@ -1,5 +1,9 @@
 package com.khetantechnologies.urja.ui.screens
 
+import androidx.compose.ui.platform.LocalDensity
+import com.khetantechnologies.urja.ui.theme.isLargeText
+import com.khetantechnologies.urja.ui.components.SpreadRow
+
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -15,6 +19,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -29,7 +35,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.khetantechnologies.urja.model.FestMatch
@@ -95,15 +100,28 @@ fun MatchDetailScreen(
         Scoreboard {
             // Status pill and era badge keep their natural width; the clock text takes what is left
             // and wraps there, so it can never squeeze the badge (#89).
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            val status = @Composable {
                 if (match.status == MatchStatus.LIVE) LivePill() else Pill(match.status.label.uppercase(), Paper.card, Paper.ink)
-                Text(
-                    match.clockOrDetail.uppercase(),
-                    style = type.monoCode,
-                    color = Paper.muted,
-                    modifier = Modifier.weight(1f).padding(horizontal = Space.xs),
-                )
-                EraBadge(era)
+            }
+            if (LocalDensity.current.isLargeText) {
+                // At large text the clock gets its own full-width line under the pill and badge.
+                SpreadRow {
+                    status()
+                    EraBadge(era)
+                }
+                Spacer(Modifier.height(Space.xs))
+                Text(match.clockOrDetail.uppercase(), style = type.monoCode, color = Paper.muted)
+            } else {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    status()
+                    Text(
+                        match.clockOrDetail.uppercase(),
+                        style = type.monoCode,
+                        color = Paper.muted,
+                        modifier = Modifier.weight(1f).padding(horizontal = Space.xs),
+                    )
+                    EraBadge(era)
+                }
             }
             Spacer(Modifier.height(Space.md))
             // One column per team (code, score, full name) so codes and scores never share a row
@@ -163,16 +181,41 @@ fun MatchDetailScreen(
 private fun TeamScoreColumn(code: String, score: String, name: String, modifier: Modifier = Modifier) {
     val type = LocalPaperType.current
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(code, style = type.monoBig, color = Paper.muted, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-        Text(score, style = type.score, color = Paper.page, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        // Code and score grow with the text size, then step down to fit the column rather than
+        // cut a digit off.
+        BasicText(
+            code,
+            style = type.monoBig,
+            color = { Paper.muted },
+            maxLines = 1,
+            softWrap = false,
+            autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = type.monoBig.fontSize),
+        )
+        BasicText(
+            score,
+            style = type.score,
+            color = { Paper.page },
+            maxLines = 1,
+            softWrap = false,
+            autoSize = TextAutoSize.StepBased(minFontSize = 16.sp, maxFontSize = type.score.fontSize),
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
         Spacer(Modifier.height(4.dp))
-        Text(name, style = type.title, color = Paper.page, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(name, style = type.title, color = Paper.page, textAlign = TextAlign.Center)
     }
 }
 
 @Composable
 private fun DetailRow(label: String, value: String) {
     val type = LocalPaperType.current
+    if (LocalDensity.current.isLargeText) {
+        // At large text the label sits above its value, so the value gets the full width.
+        Column(Modifier.fillMaxWidth().padding(vertical = Space.xs)) {
+            Text(label.uppercase(), style = type.eyebrow, color = Paper.mutedInk)
+            Text(value, style = type.bodyText, color = Paper.ink)
+        }
+        return
+    }
     Row(
         Modifier.fillMaxWidth().padding(vertical = Space.xs),
         verticalAlignment = Alignment.CenterVertically,
