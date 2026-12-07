@@ -20,7 +20,9 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -29,6 +31,7 @@ import com.khetantechnologies.urja.model.FestTab
 import com.khetantechnologies.urja.model.UrjaEra
 import com.khetantechnologies.urja.state.UrjaAppStore
 import com.khetantechnologies.urja.ui.components.CoinButton
+import com.khetantechnologies.urja.ui.components.LARGE_TAB_LABEL_TAG
 import com.khetantechnologies.urja.ui.components.FilterChips
 import com.khetantechnologies.urja.ui.components.PaperSheet
 import com.khetantechnologies.urja.ui.components.PickOption
@@ -88,6 +91,11 @@ class LargeTextLayoutTest {
     }
 
     private val matchId get() = store.matches.first().id
+
+    private companion object {
+        /** Past Android's 400 ms default long-press timeout. */
+        const val LONG_PRESS_MS = 800L
+    }
 
     /**
      * Texts allowed to truncate with an ellipsis: team names and codes in a score row, where
@@ -171,19 +179,53 @@ class LargeTextLayoutTest {
     }
 
     @Test
-    fun navBarOffersTheLargeLabelOnlyAtLargeText() {
-        val longPress = SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick)
+    fun holdingATabShowsItsNameLargeUntilRelease() {
+        var selected = FestTab.HOME
+        show(fontScale = 2f) { UrjaNavBar(selected = FestTab.HOME, onSelect = { selected = it }) }
 
-        show(fontScale = 2f) { UrjaNavBar(selected = FestTab.HOME, onSelect = {}) }
-        compose.onNodeWithText("Rewards").assert(longPress)
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithText("Rewards").performTouchInput { down(center) }
+        compose.mainClock.advanceTimeBy(LONG_PRESS_MS)
+        compose.onNodeWithTag(LARGE_TAB_LABEL_TAG).assertExists()
+
+        compose.onNodeWithText("Rewards").performTouchInput { up() }
+        compose.mainClock.advanceTimeByFrame()
+        compose.onNodeWithTag(LARGE_TAB_LABEL_TAG).assertDoesNotExist()
+        // Lifting the finger selects the tab, as on iOS.
+        assertEquals(FestTab.REWARDS, selected)
     }
 
     @Test
-    fun navBarHasNoLongPressAtNormalText() {
-        val longPress = SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick)
+    fun aShortTapNeverShowsTheLargeLabel() {
+        show(fontScale = 2f) { UrjaNavBar(selected = FestTab.HOME, onSelect = {}) }
 
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithText("Rewards").performTouchInput { down(center) }
+        compose.mainClock.advanceTimeBy(100)
+        compose.onNodeWithText("Rewards").performTouchInput { up() }
+        compose.mainClock.advanceTimeBy(LONG_PRESS_MS)
+        compose.onNodeWithTag(LARGE_TAB_LABEL_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun theLargeLabelIsNeverAScreenReaderAction() {
+        // Readers already hear the label. An action they could run without a press would show
+        // the popup with no release to hide it (review of #119).
+        val longPress = SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick)
+        show(fontScale = 2f) { UrjaNavBar(selected = FestTab.HOME, onSelect = {}) }
+
+        FestTab.entries.forEach { compose.onNodeWithText(it.label).assert(!longPress) }
+    }
+
+    @Test
+    fun holdingATabAtNormalTextShowsNothing() {
         show(fontScale = 1f) { UrjaNavBar(selected = FestTab.HOME, onSelect = {}) }
-        compose.onNodeWithText("Rewards").assert(!longPress)
+
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithText("Rewards").performTouchInput { down(center) }
+        compose.mainClock.advanceTimeBy(LONG_PRESS_MS)
+        compose.onNodeWithTag(LARGE_TAB_LABEL_TAG).assertDoesNotExist()
+        compose.onNodeWithText("Rewards").performTouchInput { up() }
     }
 
     @Test

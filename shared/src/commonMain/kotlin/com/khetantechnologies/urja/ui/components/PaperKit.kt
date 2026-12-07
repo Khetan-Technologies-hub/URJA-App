@@ -11,9 +11,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.horizontalScroll
@@ -23,7 +21,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.Row
@@ -63,13 +60,11 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -77,6 +72,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -267,10 +267,6 @@ fun UrjaNavBar(
                     animationSpec = tween(tickMillis, easing = Motion.standard),
                     label = "nav-tick-alpha",
                 )
-                val interaction = remember { MutableInteractionSource() }
-                val pressed by interaction.collectIsPressedAsState()
-                // The large label shows only while the finger stays down.
-                LaunchedEffect(pressed) { if (!pressed && heldTab == tab) heldTab = null }
                 val ink = if (active) Paper.goldInk else Paper.mutedInk
                 Column(
                     // Full-height tap target; padding rather than a 40dp box so neither the
@@ -282,16 +278,14 @@ fun UrjaNavBar(
                         // rather than a full square tab.
                         .padding(horizontal = if (large) 2.dp else 6.dp, vertical = 3.dp)
                         .clip(RoundedCornerShape(Radius.control))
+                        // Touch only, and outside the semantics: screen readers already read the
+                        // label, and an action they could trigger without a press would never
+                        // see the release that hides it.
+                        .holdToShowLargeLabel(enabled = large) { holding ->
+                            if (holding) heldTab = tab else if (heldTab == tab) heldTab = null
+                        }
                         // A tab with a selected state, so readers say "Live, tab, selected".
-                        .semantics { this.selected = active }
-                        .combinedClickable(
-                            interactionSource = interaction,
-                            indication = LocalIndication.current,
-                            role = Role.Tab,
-                            onLongClickLabel = if (large) "Show tab name large" else null,
-                            onLongClick = if (large) ({ heldTab = tab }) else null,
-                            onClick = { onSelect(tab) },
-                        )
+                        .selectable(selected = active, role = Role.Tab, onClick = { onSelect(tab) })
                         .padding(top = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
@@ -325,6 +319,38 @@ fun UrjaNavBar(
 }
 
 /**
+ * Calls [onHold] with true once a touch has stayed down for the long-press timeout, and with
+ * false when it lifts, is cancelled or the gesture is torn down. It only watches the pointer and
+ * never consumes it, so the tab's own click still runs on release: like iOS's Large Content
+ * Viewer, lifting the finger selects the tab.
+ */
+private fun Modifier.holdToShowLargeLabel(enabled: Boolean, onHold: (Boolean) -> Unit): Modifier =
+    if (!enabled) {
+        this
+    } else {
+        pointerInput(Unit) {
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false)
+                val liftedEarly = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                    waitForUpOrCancellation()
+                    true
+                }
+                if (liftedEarly == null) {
+                    try {
+                        onHold(true)
+                        waitForUpOrCancellation()
+                    } finally {
+                        onHold(false)
+                    }
+                }
+            }
+        }
+    }
+
+/** Test tag on the held-up tab label, which has no other semantics. */
+internal const val LARGE_TAB_LABEL_TAG = "large-tab-label"
+
+/**
  * A nav label grows with the user's text size up to [LargeText.NAV_LABEL_MAX_SCALE], then
  * shrinks a step at a time if the word still doesn't fit its tab. It never ellipsizes at the
  * sizes we test; the ellipsis is only a last resort.
@@ -356,6 +382,8 @@ private fun LargeTabLabel(tab: FestTab) {
     val type = LocalPaperType.current
     val margin = with(LocalDensity.current) { 12.dp.roundToPx() }
     Popup(popupPositionProvider = remember(margin) { AboveAnchor(margin) }) {
+        // The tag sits on a wrapper so the label itself can stay hidden from screen readers.
+        Box(Modifier.testTag(LARGE_TAB_LABEL_TAG)) {
         Column(
             modifier = Modifier
                 .clearAndSetSemantics {}
@@ -367,6 +395,7 @@ private fun LargeTabLabel(tab: FestTab) {
             Icon(tabIcon(tab), contentDescription = null, modifier = Modifier.size(40.dp), tint = Paper.page)
             Spacer(Modifier.height(6.dp))
             Text(tab.label, style = type.h2, color = Paper.page, textAlign = TextAlign.Center)
+        }
         }
     }
 }

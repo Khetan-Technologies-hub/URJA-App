@@ -28,7 +28,8 @@ Every screen now stays usable when the system text size is at its largest. That'
   - **Bottom nav and rail:**
     - The nav bar and each tab use `heightIn`, and the gutters shrink at large text.
     - Labels are a `NavLabel` that is capped at 1.5× and uses `TextAutoSize.StepBased`.
-    - At large text a tab gets a long-press action. It shows a `LargeTabLabel` popup while held, placed by `AboveAnchor`. The tab keeps `Role.Tab` and its selected state, now through `combinedClickable` plus `semantics { selected }`.
+    - At large text, holding a tab for the long-press timeout shows a `LargeTabLabel` popup, placed by `AboveAnchor`. The hold is detected by `holdToShowLargeLabel`, a pointer listener that only watches the touch. It hides the label on release, cancel or teardown, and lifting the finger still selects the tab, as on iOS.
+    - The tab keeps its `selectable(role = Role.Tab)` from #83, so screen readers see exactly what they saw before: the label is touch-only and is never a screen-reader action.
     - The rail uses the same `NavLabel`.
   - **Header:** the row uses `heightIn`. The logo sits in a weighted box, capped at the old 61 dp, so the coins pill and the bell keep their width.
   - **Buttons:** `PrimaryButton`, `SecondaryButton` and `CoinButton` use `heightIn(min = 44.dp)` with 4 dp vertical padding and centred labels that wrap.
@@ -69,12 +70,12 @@ Every screen now stays usable when the system text size is at its largest. That'
 - `.../ui/screens/EraDetailScreen.kt`: the top bar, the legend card header, the champion card header and venue rows use `SpreadRow`.
 
 ### Tests and evidence
-- `shared/src/androidHostTest/.../ui/LargeTextLayoutTest.kt` (new, 25 tests):
+- `shared/src/androidHostTest/.../ui/LargeTextLayoutTest.kt` (new, 27 tests):
   - **Graphics mode:** runs with `@GraphicsMode(NATIVE)`, because legacy mode fakes text measurement.
   - **What counts as clipped:** a line wider than its box, lines taller than the box, lines dropped for an ellipsis, or a word split across lines.
   - **Allowed truncation:** only team names, which may truncate in score rows.
   - **Coverage:**
-    - The nav bar and rail.
+    - The nav bar and rail, including the hold label: it shows after a long hold and hides on release, a short tap never shows it, it never shows at normal text, and no tab exposes it as a screen-reader action.
     - The header and sheet, and the buttons and chips.
     - All five tabs and the sign-in sheet.
     - Profile setup and every detail screen, including all four era details.
@@ -87,13 +88,14 @@ Every screen now stays usable when the system text size is at its largest. That'
 
 ## How to test
 
-1. Run `./gradlew :shared:testAndroidHostTest`. All suites should pass, including `LargeTextLayoutTest` (25 tests) and `PaperKitSemanticsTest`.
+1. Run `./gradlew :shared:testAndroidHostTest`. All suites should pass, including `LargeTextLayoutTest` (27 tests) and `PaperKitSemanticsTest`.
 2. Run `./gradlew :androidApp:assembleDebug` and install the build on a phone.
 3. In Settings → Display, set **Font size** to the maximum.
 4. Optionally, to match the ticket's 360 dp phone, run `adb shell wm density <px-width × 160 / 360>`. Undo it afterwards with `adb shell wm density reset`.
 5. Visit Home, Schedule, Live, Rewards and Profile, then open a match, a venue, a sport and a legend, and the predict, check-in and stream screens. No text should be cut off or broken mid-word. Screens scroll.
-6. Long-press a bottom-nav tab. The tab's name should show full size above the bar until you let go.
-7. Set the font size back to default. The screens should look as they did before this change; compare them with the `android-100-*` screenshots.
+6. Hold a bottom-nav tab. The tab's name should show full size above the bar, disappear when you let go, and the tab should be selected.
+7. With TalkBack on, the tabs' actions menu should have no long-press action.
+8. Set the font size back to default. The screens should look as they did before this change; compare them with the `android-100-*` screenshots.
 
 ## Acceptance criteria
 
@@ -124,7 +126,11 @@ Every screen now stays usable when the system text size is at its largest. That'
 - **Button padding is 4 dp.** It was going to be 8 dp. `PaperKitSemanticsTest` runs in Robolectric's legacy graphics mode, which measures a text line about 35 dp tall, so 8 dp made the test see a 51 dp button. Real buttons are 44 dp either way.
 - **Fixed during device testing:** at 100%, the header logo had grown to its full size once the row became `heightIn`. It is now capped at the old 61 dp.
 
+- **Review fix (PR #119):** the first version used `combinedClickable` with a long-click action. Screen readers could run that action with no press, and the label then never closed. The hold is now detected outside the semantics, as described under Files changed.
+
 ## Open questions / follow-ups
+
+- **On-device check of the review fix:** the hold-and-release behaviour is covered by host tests. The phone was disconnected before it could be checked on the device; the screenshot `android-200-nav-longpress.jpg` is from the first version.
 
 - **iOS:** a pass on a Mac is needed.
   - Take screenshots at XXXL and at AX5.

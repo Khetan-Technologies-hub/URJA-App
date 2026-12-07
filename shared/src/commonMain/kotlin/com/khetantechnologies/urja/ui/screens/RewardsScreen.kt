@@ -8,7 +8,6 @@ import com.khetantechnologies.urja.ui.components.StackAtLargeText
 import androidx.compose.foundation.layout.widthIn
 
 import androidx.compose.foundation.Image
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
