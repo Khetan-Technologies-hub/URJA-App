@@ -82,9 +82,9 @@ Every screen now stays usable when the system text size is at its largest. That'
     - Landscape and tablet.
     - A 100% check of every tab.
     - The `forText`/`CapFontScale` helpers.
-- `docs/screenshots/ticket-84/` (new): 25 Android screenshots from a Galaxy A15 (Android 16) set to 360 dp wide.
+- `docs/screenshots/ticket-84/` (new): 26 Android screenshots from a Galaxy A15 (Android 16) set to 360 dp wide.
   - **Both scales:** each screen at 100% and at 200%.
-  - **Long press:** one shot of the long-press tab label.
+  - **Hold label:** `android-200-nav-longpress.jpg` (held) and `android-200-nav-released.jpg` (after release: the label is gone and Rewards is selected). Both are from the review-fix build, at the phone's default 384 dp width.
 
 ## How to test
 
@@ -126,11 +126,10 @@ Every screen now stays usable when the system text size is at its largest. That'
 - **Button padding is 4 dp.** It was going to be 8 dp. `PaperKitSemanticsTest` runs in Robolectric's legacy graphics mode, which measures a text line about 35 dp tall, so 8 dp made the test see a 51 dp button. Real buttons are 44 dp either way.
 - **Fixed during device testing:** at 100%, the header logo had grown to its full size once the row became `heightIn`. It is now capped at the old 61 dp.
 
-- **Review fix (PR #119):** the first version used `combinedClickable` with a long-click action. Screen readers could run that action with no press, and the label then never closed. The hold is now detected outside the semantics, as described under Files changed.
+- **Review fix (PR #119):** the first version used `combinedClickable` with a long-click action. Screen readers could run that action with no press, and the label then never closed. The hold is now detected outside the semantics, as described under Files changed. Checked on the Galaxy A15 at 200%: the label shows while held, disappears on release, and the tab is selected.
 
 ## Open questions / follow-ups
 
-- **On-device check of the review fix:** the hold-and-release behaviour is covered by host tests. The phone was disconnected before it could be checked on the device; the screenshot `android-200-nav-longpress.jpg` is from the first version.
 
 - **iOS:** a pass on a Mac is needed.
   - Take screenshots at XXXL and at AX5.
