@@ -1,5 +1,9 @@
 package com.khetantechnologies.urja.ui.screens
 
+import androidx.compose.ui.platform.LocalDensity
+import com.khetantechnologies.urja.ui.components.ButtonPair
+
+import com.khetantechnologies.urja.ui.components.SpreadRow
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -20,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -128,7 +133,10 @@ fun LiveScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onMatchOpen: (
 private fun StreamPlate(match: FestMatch, onCheer: () -> Unit) {
     val type = LocalPaperType.current
     Column(Modifier.fillMaxWidth().background(Paper.dark)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
+        // Taller at large text so the pills on top and the caption below don't meet; the
+        // picture crops to fill, so it still never letterboxes.
+        val tallness = LocalDensity.current.fontScale.coerceIn(1f, 2f)
+        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f / tallness)) {
             Image(
                 painterResource(Res.drawable.stream_cricket),
                 contentDescription = null,
@@ -152,30 +160,28 @@ private fun StreamPlate(match: FestMatch, onCheer: () -> Unit) {
                     ),
                 ),
             )
-            Row(
-                Modifier.fillMaxWidth().padding(Space.sm),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            SpreadRow(Modifier.padding(Space.sm)) {
                 LivePill("LIVE • ${FestShowcase.STREAM_VIEWERS} WATCHING")
-                Spacer(Modifier.weight(1f))
-                Pill("CAM 1: PITCH", Paper.dark.copy(alpha = 0.85f), Paper.page)
-                Spacer(Modifier.width(6.dp))
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(RoundedCornerShape(Radius.control))
-                        .background(Paper.dark.copy(alpha = 0.85f))
-                        .border(1.dp, Paper.gold, RoundedCornerShape(Radius.control)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    // Fullscreen isn't built yet: the glyph is decoration, not a control, so
-                    // readers skip it rather than announce a button that does nothing.
-                    Icon(
-                        Icons.Outlined.NorthEast,
-                        contentDescription = null,
-                        modifier = Modifier.size(14.dp),
-                        tint = Paper.page,
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Pill("CAM 1: PITCH", Paper.dark.copy(alpha = 0.85f), Paper.page)
+                    Spacer(Modifier.width(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(RoundedCornerShape(Radius.control))
+                            .background(Paper.dark.copy(alpha = 0.85f))
+                            .border(1.dp, Paper.gold, RoundedCornerShape(Radius.control)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        // Fullscreen isn't built yet: the glyph is decoration, not a control, so
+                        // readers skip it rather than announce a button that does nothing.
+                        Icon(
+                            Icons.Outlined.NorthEast,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp),
+                            tint = Paper.page,
+                        )
+                    }
                 }
             }
             Column(
@@ -195,15 +201,14 @@ private fun StreamPlate(match: FestMatch, onCheer: () -> Unit) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .height(56.dp)
+                .heightIn(min = 56.dp)
                 .background(Paper.darkRaised)
-                .padding(horizontal = PageMargin),
+                .padding(horizontal = PageMargin, vertical = Space.xs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                SpreadRow {
                     Text("LIVE CROWD HYPE", style = type.eyebrow, color = Paper.page)
-                    Spacer(Modifier.weight(1f))
                     Text("${FestShowcase.HYPE_PERCENT}%", style = type.monoCode, color = Paper.page)
                 }
                 Spacer(Modifier.height(6.dp))
@@ -245,9 +250,8 @@ private fun ScoreboardCard(match: FestMatch, store: UrjaAppStore, onModal: (Fest
     val type = LocalPaperType.current
     val prediction = store.predictions[match.id]
     Scoreboard(live = true, onClick = { onMatchOpen(match.id) }) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        SpreadRow {
             LivePill("LIVE • ${match.sport.uppercase()} ${match.stage.uppercase()}")
-            Spacer(Modifier.weight(1f))
             Text(
                 match.clockOrDetail.substringBefore(" • ").uppercase(),
                 style = type.monoValue.copy(fontSize = 13.sp),
@@ -267,20 +271,14 @@ private fun ScoreboardCard(match: FestMatch, store: UrjaAppStore, onModal: (Fest
             Pill("PICKED ${prediction.pickedWinner.uppercase()}", Paper.success, Paper.white)
         }
         Spacer(Modifier.height(Space.sm))
-        Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-            SecondaryButton(
-                "Watch Stream",
-                onClick = { onLiveStreamOpen(match.id) },
-                modifier = Modifier.weight(1f),
-                dark = true,
-            )
-            PrimaryButton(
-                "Check-In",
-                onClick = { onModal(FestModal.OFFLINE_VERIFICATION) },
-                modifier = Modifier.weight(1f),
-                dark = true,
-            )
-        }
+        ButtonPair(
+            first = { m ->
+                SecondaryButton("Watch Stream", onClick = { onLiveStreamOpen(match.id) }, modifier = m, dark = true)
+            },
+            second = { m ->
+                PrimaryButton("Check-In", onClick = { onModal(FestModal.OFFLINE_VERIFICATION) }, modifier = m, dark = true)
+            },
+        )
     }
 }
 
@@ -331,13 +329,12 @@ private fun PredictionStrip(store: UrjaAppStore) {
     val points = entry?.value?.pointsAwarded ?: 0
 
     PaperCard {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        SpreadRow {
             Text(
                 match?.let { "${it.sport.uppercase()} • ${it.startTimeLabel.uppercase()}" } ?: "PREDICTIONS",
                 style = type.eyebrow,
                 color = Paper.goldInk,
             )
-            Spacer(Modifier.weight(1f))
             Pill(
                 text = if (points > 0) "WON +$points" else "AWAITING RESULT",
                 background = if (points > 0) Paper.success else Paper.card,

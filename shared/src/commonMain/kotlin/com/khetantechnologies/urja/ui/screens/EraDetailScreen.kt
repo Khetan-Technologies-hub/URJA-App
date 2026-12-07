@@ -1,5 +1,6 @@
 package com.khetantechnologies.urja.ui.screens
 
+import com.khetantechnologies.urja.ui.components.SpreadRow
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.background
@@ -80,11 +81,12 @@ fun EraDetailScreen(
         Spacer(Modifier.height(Space.sm))
 
         // Top bar with back affordance.
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            BackButton(onClick = onBack)
-            Spacer(Modifier.width(Space.sm))
-            Pill(eraBadge(era), accent.fill, accent.onFill)
-            Spacer(Modifier.weight(1f))
+        SpreadRow {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                BackButton(onClick = onBack)
+                Spacer(Modifier.width(Space.sm))
+                Pill(eraBadge(era), accent.fill, accent.onFill)
+            }
             Text("CHAPTER ${era.chapterNumber} OF 4", style = type.eyebrow, color = Paper.mutedInk)
         }
 
@@ -273,9 +275,8 @@ private fun LegendCard(legend: LegendProfile, accent: com.khetantechnologies.urj
             .clickable(role = Role.Button, onClick = onClick)
             .padding(Space.md),
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        SpreadRow {
             Text(legend.name, style = type.title, color = Paper.ink)
-            Spacer(Modifier.weight(1f))
             Text(legend.eraYears, style = type.monoCode, color = accent.ink)
         }
         Text(legend.sport, style = type.meta, color = Paper.mutedInk)
@@ -311,17 +312,16 @@ private fun MilestoneCard(m: com.khetantechnologies.urja.model.TransformationMil
 @Composable
 private fun VenueRow(v: com.khetantechnologies.urja.model.VenueInfo, accent: com.khetantechnologies.urja.ui.theme.EraAccent, onClick: () -> Unit = {}) {
     val type = LocalPaperType.current
-    Row(
+    // Name and zone share a line while they fit; at large text the zone drops below.
+    SpreadRow(
         Modifier
-            .fillMaxWidth()
             .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(Radius.control))
             .background(Paper.card)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(Space.sm),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(v.name, style = type.title, color = Paper.ink, modifier = Modifier.weight(1f))
+        Text(v.name, style = type.title, color = Paper.ink)
         Text(v.campusZone, style = type.meta, color = Paper.mutedInk)
     }
 }
@@ -338,9 +338,8 @@ private fun ChampionCard(c: com.khetantechnologies.urja.model.FutureChampion, ac
             .border(1.dp, Paper.goldInk, shape)
             .padding(Space.md),
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        SpreadRow {
             Text(c.name, style = type.title, color = Paper.ink)
-            Spacer(Modifier.weight(1f))
             Pill(c.badge, accent.fill, accent.onFill)
         }
         Text(c.discipline, style = type.meta, color = Paper.mutedInk)

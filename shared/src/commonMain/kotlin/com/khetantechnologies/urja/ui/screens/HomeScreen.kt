@@ -1,7 +1,7 @@
 package com.khetantechnologies.urja.ui.screens
 
-
-
+import com.khetantechnologies.urja.ui.components.SpreadRow
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -10,7 +10,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.Image
-
+import com.khetantechnologies.urja.ui.theme.forText
 import androidx.compose.foundation.background
 
 import androidx.compose.foundation.border
@@ -351,11 +351,8 @@ fun HomeScreen(
                         onClick = { onMatchOpen(match.id) },
                     ) {
 
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-
+                        SpreadRow {
                             LivePill("LIVE • ${match.sport.uppercase()}")
-
-                            Spacer(Modifier.weight(1f))
 
                             Text(
 
@@ -691,8 +688,7 @@ private fun FestCountdown(accent: com.khetantechnologies.urja.ui.theme.EraAccent
 
     ) {
 
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-
+        SpreadRow {
             if (live) {
 
                 Box(Modifier.size(8.dp).clip(RoundedCornerShape(9999.dp)).background(Paper.live))
@@ -715,9 +711,11 @@ private fun FestCountdown(accent: com.khetantechnologies.urja.ui.theme.EraAccent
 
                 val secs = (remaining / 1000L) % 60
 
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(Space.xs),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
                 Text("FEST STARTS IN", style = type.eyebrow, color = Paper.mutedInk)
-
-                Spacer(Modifier.width(Space.xs))
 
                 val label = days.toString().padStart(2, '0') + "D " +
 
@@ -728,19 +726,12 @@ private fun FestCountdown(accent: com.khetantechnologies.urja.ui.theme.EraAccent
                     secs.toString().padStart(2, '0') + "S"
 
                 Text(
-
                     label,
-
                     style = type.monoValue,
-
                     color = accent.ink,
-
                 )
-
+                }
             }
-
-            Spacer(Modifier.weight(1f))
-
             Text("FEB 18–22", style = type.eyebrow, color = Paper.goldInk)
 
         }
@@ -925,12 +916,8 @@ private fun MatchdayCard(hero: FestShowcase.HeroCard, onPrimary: () -> Unit) {
 
             Spacer(Modifier.height(Space.sm))
 
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-
+            SpreadRow {
                 PrimaryButton(hero.primary, onPrimary, dark = true)
-
-                Spacer(Modifier.weight(1f))
-
                 Text(hero.trailing, style = type.monoCode, color = Paper.page)
 
             }
@@ -989,9 +976,9 @@ private fun ChapterRailItem(era: UrjaEra, active: Boolean, onClick: () -> Unit) 
 
         Modifier
 
-            .width(152.dp)
-
-            .height(124.dp)
+            // Sized with the text: the card lays out with weights, so it keeps a fixed size.
+            .width(152.dp.forText(maxScale = 1.5f))
+            .height(124.dp.forText())
 
             .clip(shape)
 
@@ -1106,14 +1093,12 @@ private fun TickerTeam(team: String, score: String, leading: Boolean) {
             style = type.rowTitle,
 
             color = if (leading) Paper.page else Paper.muted,
-
+            // A team name in a score row may truncate; readers still get the full name.
             maxLines = 1,
-
             overflow = TextOverflow.Ellipsis,
-
+            modifier = Modifier.weight(1f),
         )
-
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.width(Space.xs))
 
         Text(
 
@@ -1151,11 +1136,8 @@ private fun PredictionCard(store: UrjaAppStore, matchId: String, home: String, a
 
     Scoreboard {
 
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-
+        SpreadRow {
             Text("MATCH PREDICTION • SEMIS", style = type.eyebrow, color = Paper.page)
-
-            Spacer(Modifier.weight(1f))
 
             Text("+100", style = type.monoValue, color = Paper.page)
 
@@ -1209,14 +1191,16 @@ private fun PredictionCard(store: UrjaAppStore, matchId: String, home: String, a
 
         Spacer(Modifier.height(6.dp))
 
-        Row(Modifier.fillMaxWidth()) {
-
-            Text("$homePick% $home", style = type.monoCode, color = Paper.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-
-            Spacer(Modifier.weight(1f))
-
-            Text("$awayPick% ${away.substringBefore(" ")}", style = type.monoCode, color = Paper.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-
+        // Each side gets half the row and wraps, so a long name can't push the other off.
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+            Text("$homePick% $home", style = type.monoCode, color = Paper.muted, modifier = Modifier.weight(1f))
+            Text(
+                "$awayPick% ${away.substringBefore(" ")}",
+                style = type.monoCode,
+                color = Paper.muted,
+                textAlign = TextAlign.End,
+                modifier = Modifier.weight(1f),
+            )
         }
 
         Spacer(Modifier.height(Space.sm))

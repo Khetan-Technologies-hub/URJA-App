@@ -1,5 +1,12 @@
 package com.khetantechnologies.urja.ui.screens
 
+import androidx.compose.ui.platform.LocalDensity
+import com.khetantechnologies.urja.ui.theme.isLargeText
+import com.khetantechnologies.urja.ui.components.SpreadRow
+import com.khetantechnologies.urja.ui.components.ButtonPair
+import com.khetantechnologies.urja.ui.components.StackAtLargeText
+import androidx.compose.foundation.layout.widthIn
+
 import androidx.compose.foundation.Image
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.background
@@ -82,7 +89,8 @@ fun RewardsScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onPredictOp
         Spacer(Modifier.height(Space.sm))
 
         Scoreboard {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            SpreadRow {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     Icons.Outlined.EmojiEvents,
                     contentDescription = null,
@@ -90,10 +98,11 @@ fun RewardsScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onPredictOp
                     tint = Paper.gold,
                 )
                 Spacer(Modifier.width(Space.sm))
-                Column(Modifier.weight(1f)) {
+                Column {
                     Text(FestShowcase.RANK_TIER_LABEL, style = type.eyebrow, color = Paper.page)
                     Spacer(Modifier.height(2.dp))
                     Text(formatPoints(coins), style = type.monoBig, color = Paper.page)
+                }
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text("URJA COINS", style = type.eyebrow, color = Paper.muted)
@@ -104,9 +113,8 @@ fun RewardsScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onPredictOp
             Spacer(Modifier.height(Space.md))
             SlotMeter(fraction = progress)
             Spacer(Modifier.height(6.dp))
-            Row(Modifier.fillMaxWidth()) {
+            SpreadRow {
                 Text(FestShowcase.RANK_NAME, style = type.meta, color = Paper.page)
-                Spacer(Modifier.weight(1f))
                 Text(
                     "${FestShowcase.NEXT_RANK_NAME} · ${formatPoints(FestShowcase.NEXT_RANK_POINTS)} 🪙",
                     style = type.meta,
@@ -114,39 +122,47 @@ fun RewardsScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onPredictOp
                 )
             }
             Spacer(Modifier.height(Space.md))
-            Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-                SecondaryButton(
-                    text = "Scan QR",
-                    onClick = { onModal(FestModal.OFFLINE_VERIFICATION) },
-                    modifier = Modifier.weight(1f),
-                    icon = Icons.Outlined.QrCode2,
-                    dark = true,
-                )
-                PrimaryButton(
-                    text = "Check-In",
-                    onClick = { onVenueCheckInOpen(store.matches.firstOrNull { it.status == com.khetantechnologies.urja.model.MatchStatus.UPCOMING }?.id ?: "m_cric_live") },
-                    modifier = Modifier.weight(1f),
-                    icon = Icons.Outlined.PhotoCamera,
-                    dark = true,
-                )
-            }
+            ButtonPair(
+                first = { m ->
+                    SecondaryButton(
+                        text = "Scan QR",
+                        onClick = { onModal(FestModal.OFFLINE_VERIFICATION) },
+                        modifier = m,
+                        icon = Icons.Outlined.QrCode2,
+                        dark = true,
+                    )
+                },
+                second = { m ->
+                    PrimaryButton(
+                        text = "Check-In",
+                        onClick = { onVenueCheckInOpen(store.matches.firstOrNull { it.status == com.khetantechnologies.urja.model.MatchStatus.UPCOMING }?.id ?: "m_cric_live") },
+                        modifier = m,
+                        icon = Icons.Outlined.PhotoCamera,
+                        dark = true,
+                    )
+                },
+            )
         }
 
         Spacer(Modifier.height(SectionGap))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-            PrimaryButton(
-                text = "Predict Winner",
-                onClick = { onPredictOpen(store.matches.firstOrNull { it.status == com.khetantechnologies.urja.model.MatchStatus.UPCOMING }?.id ?: "m_bball_up") },
-                modifier = Modifier.weight(1f),
-                dark = true,
-            )
-            PrimaryButton(
-                text = "Check-In",
-                onClick = { onVenueCheckInOpen(store.matches.firstOrNull { it.status == com.khetantechnologies.urja.model.MatchStatus.UPCOMING }?.id ?: "m_cric_live") },
-                modifier = Modifier.weight(1f),
-                dark = true,
-            )
-        }
+        ButtonPair(
+            first = { m ->
+                PrimaryButton(
+                    text = "Predict Winner",
+                    onClick = { onPredictOpen(store.matches.firstOrNull { it.status == com.khetantechnologies.urja.model.MatchStatus.UPCOMING }?.id ?: "m_bball_up") },
+                    modifier = m,
+                    dark = true,
+                )
+            },
+            second = { m ->
+                PrimaryButton(
+                    text = "Check-In",
+                    onClick = { onVenueCheckInOpen(store.matches.firstOrNull { it.status == com.khetantechnologies.urja.model.MatchStatus.UPCOMING }?.id ?: "m_cric_live") },
+                    modifier = m,
+                    dark = true,
+                )
+            },
+        )
         Spacer(Modifier.height(SectionGap))
         SectionTitle("Ways to Earn")
         Spacer(Modifier.height(Space.sm))
@@ -169,7 +185,12 @@ fun RewardsScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onPredictOp
         SectionTitle("Redeem with URJA Coins", hint = "${store.goodies.size} ITEMS")
         Spacer(Modifier.height(Space.md))
 
-        val rewardColumns = LocalUrjaLayoutInfo.current.catalogColumns.coerceAtLeast(2)
+        // Two across on a phone; one at large text, so each card keeps room for its words.
+        val rewardColumns = if (LocalDensity.current.isLargeText) {
+            LocalUrjaLayoutInfo.current.catalogColumns
+        } else {
+            LocalUrjaLayoutInfo.current.catalogColumns.coerceAtLeast(2)
+        }
         grid.chunked(rewardColumns).forEach { pair ->
             Row(horizontalArrangement = Arrangement.spacedBy(Space.sm), modifier = Modifier.fillMaxWidth()) {
                 pair.forEach { item ->
@@ -234,14 +255,12 @@ private fun ProductCard(item: GoodieItem, coins: Int, modifier: Modifier, onRede
                 item.name,
                 style = type.title,
                 color = Paper.ink,
+                // The name is what you're redeeming, so it wraps in full.
                 minLines = 2,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(6.dp))
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            SpreadRow {
                 Text("${formatPoints(item.pointsCost)} 🪙", style = type.monoValue, color = Paper.goldInk)
-                Spacer(Modifier.weight(1f))
                 Text("${item.stock} LEFT", style = type.eyebrow, color = Paper.mutedInk)
             }
             Spacer(Modifier.height(Space.sm))
@@ -262,7 +281,9 @@ private fun WideRewardRow(item: GoodieItem, coins: Int, onRedeem: () -> Unit) {
     val affordable = coins >= item.pointsCost && item.stock > 0
 
     PaperCard(padding = Space.sm) {
-        Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+        // Picture beside the details at normal text; above them at large text.
+        StackAtLargeText(
+            leading = {
             Box(
                 Modifier
                     .size(88.dp)
@@ -281,26 +302,28 @@ private fun WideRewardRow(item: GoodieItem, coins: Int, onRedeem: () -> Unit) {
                     Text("🎫", style = type.monoBig)
                 }
             }
-            Column(Modifier.weight(1f)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            },
+            details = { m ->
+            Column(m) {
+                SpreadRow {
                     Pill(item.tag.uppercase(), Paper.page, Paper.goldInk, borderColor = Paper.goldInk)
-                    Spacer(Modifier.weight(1f))
                     Text("${item.stock} LEFT", style = type.eyebrow, color = Paper.mutedInk)
                 }
                 Spacer(Modifier.height(6.dp))
-                Text(item.name, style = type.title, color = Paper.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(item.name, style = type.title, color = Paper.ink)
                 Spacer(Modifier.height(Space.sm))
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                SpreadRow {
                     Text("${formatPoints(item.pointsCost)} 🪙", style = type.monoValue, color = Paper.goldInk)
-                    Spacer(Modifier.weight(1f))
                     CoinButton(
                         text = if (affordable) "Redeem" else "Need ${formatPoints(item.pointsCost - coins)}",
                         onClick = onRedeem,
-                        modifier = Modifier.width(112.dp),
+                        // 112dp at normal text; at large text it grows with its label.
+                        modifier = Modifier.widthIn(min = 112.dp),
                         enabled = affordable,
                     )
                 }
             }
-        }
+            },
+        )
     }
 }

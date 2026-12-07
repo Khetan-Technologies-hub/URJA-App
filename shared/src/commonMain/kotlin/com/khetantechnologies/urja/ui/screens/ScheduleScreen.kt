@@ -1,5 +1,9 @@
 package com.khetantechnologies.urja.ui.screens
 
+import androidx.compose.ui.platform.LocalDensity
+import com.khetantechnologies.urja.ui.theme.isLargeText
+
+import com.khetantechnologies.urja.ui.components.SpreadRow
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -17,6 +21,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -88,9 +95,9 @@ fun ScheduleScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onMatchOpe
         Spacer(Modifier.height(Space.sm))
         // The toggle sits beside the eyebrow, not the headline: at 360dp the two together ran
         // out of room and the title bled under the control.
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        // At large text the toggle drops under the eyebrow rather than squeezing "MAP".
+        SpreadRow {
             Text("PROGRAMME", style = type.eyebrow, color = Paper.goldInk)
-            Spacer(Modifier.weight(1f))
             ViewToggle(view) { view = it }
         }
         Spacer(Modifier.height(6.dp))
@@ -175,8 +182,8 @@ private fun ViewToggle(selected: Int, onSelect: (Int) -> Unit) {
             Box(
                 Modifier
                     .minimumInteractiveComponentSize()
-                    .height(32.dp)
-                    .width(74.dp)
+                    .heightIn(min = 32.dp)
+                    .widthIn(min = 74.dp)
                     .clip(RoundedCornerShape(6.dp))
                     .background(if (selected == index) Paper.ink else Paper.card)
                     .selectable(selected = selected == index, role = Role.Tab, onClick = { onSelect(index) }),
@@ -184,6 +191,7 @@ private fun ViewToggle(selected: Int, onSelect: (Int) -> Unit) {
             ) {
                 Text(
                     label.uppercase(),
+                    modifier = Modifier.padding(horizontal = Space.xs, vertical = 4.dp),
                     style = type.eyebrow,
                     color = if (selected == index) Paper.page else Paper.ink,
                 )
@@ -197,7 +205,7 @@ private fun DayTile(dayLabel: String, dateLabel: String, selected: Boolean, modi
     val type = LocalPaperType.current
     Column(
         modifier = modifier
-            .height(58.dp)
+            .heightIn(min = 58.dp)
             .clip(RoundedCornerShape(Radius.plate))
             .background(if (selected) Paper.ink else Paper.card)
             .border(
@@ -206,7 +214,8 @@ private fun DayTile(dayLabel: String, dateLabel: String, selected: Boolean, modi
                 RoundedCornerShape(Radius.plate),
             )
             // Days are tabs over one timeline: "Day 2, 14 Feb, tab, selected".
-            .selectable(selected = selected, role = Role.Tab, onClick = onClick),
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+            .padding(horizontal = 2.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -220,8 +229,8 @@ private fun DayTile(dayLabel: String, dateLabel: String, selected: Boolean, modi
             dateLabel,
             style = type.monoCode,
             color = if (selected) Paper.page else Paper.ink,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            // Wraps to "14 / Feb" at large text rather than losing the month.
+            textAlign = TextAlign.Center,
         )
     }
 }
@@ -231,10 +240,19 @@ private fun TimelineRow(match: FestMatch, last: Boolean, onGetTicket: () -> Unit
     val type = LocalPaperType.current
     val availed = FestShowcase.ticketStubs.any { it.matchId == match.id }
     val accent = accentFor(FestShowcase.eraForDay(match.dayNumber))
-
+    if (LocalDensity.current.isLargeText) {
+        // At large text the time sits above the card, so the card gets the full width.
+        Column(Modifier.fillMaxWidth()) {
+            Text(match.startTimeLabel, style = type.monoCode, color = Paper.ink)
+            Spacer(Modifier.height(4.dp))
+            TimelineCard(match, availed, accent, onGetTicket, onMatchOpen, Modifier.fillMaxWidth())
+        }
+        return
+    }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
         // Time column: the only place a time is set in the app, so it stays tabular.
-        Column(Modifier.width(64.dp)) {
+        // At least 64dp, wider when the time needs it at large text.
+        Column(Modifier.widthIn(min = 64.dp)) {
             Spacer(Modifier.height(4.dp))
             Text(
                 match.startTimeLabel.substringBefore(" IST").trim(),
@@ -255,10 +273,23 @@ private fun TimelineRow(match: FestMatch, last: Boolean, onGetTicket: () -> Unit
             )
         }
 
-        PaperCard(Modifier.weight(1f), padding = Space.sm, onClick = onMatchOpen) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        TimelineCard(match, availed, accent, onGetTicket, onMatchOpen, Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun TimelineCard(
+    match: FestMatch,
+    availed: Boolean,
+    accent: com.khetantechnologies.urja.ui.theme.EraAccent,
+    onGetTicket: () -> Unit,
+    onMatchOpen: () -> Unit,
+    modifier: Modifier,
+) {
+    val type = LocalPaperType.current
+        PaperCard(modifier, padding = Space.sm, onClick = onMatchOpen) {
+            SpreadRow {
                 Pill(match.sport.uppercase(), accent.fill, accent.onFill)
-                Spacer(Modifier.weight(1f))
                 EraBadge(FestShowcase.eraForDay(match.dayNumber))
             }
             Spacer(Modifier.height(8.dp))
@@ -266,7 +297,7 @@ private fun TimelineRow(match: FestMatch, last: Boolean, onGetTicket: () -> Unit
             Spacer(Modifier.height(6.dp))
             Text("${match.venueName} • ${match.stage}", style = type.meta, color = Paper.mutedInk)
             Spacer(Modifier.height(Space.sm))
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            SpreadRow {
                 if (availed) {
                     Pill("TICKET AVAILED", Paper.success, Paper.white)
                 } else {
@@ -279,7 +310,6 @@ private fun TimelineRow(match: FestMatch, last: Boolean, onGetTicket: () -> Unit
                             .clickable(role = Role.Button, onClick = onGetTicket),
                     )
                 }
-                Spacer(Modifier.weight(1f))
                 if (availed) {
                     Text("15M ALERT ON", style = type.eyebrow, color = Paper.successInk)
                 } else {
@@ -287,5 +317,4 @@ private fun TimelineRow(match: FestMatch, last: Boolean, onGetTicket: () -> Unit
                 }
             }
         }
-    }
 }
