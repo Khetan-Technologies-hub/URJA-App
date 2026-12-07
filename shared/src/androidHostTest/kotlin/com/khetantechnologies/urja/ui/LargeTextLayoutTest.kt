@@ -1,5 +1,6 @@
 package com.khetantechnologies.urja.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
@@ -27,6 +28,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.khetantechnologies.urja.model.FestModal
 import com.khetantechnologies.urja.model.FestTab
 import com.khetantechnologies.urja.model.UrjaEra
 import com.khetantechnologies.urja.state.UrjaAppStore
@@ -42,6 +44,7 @@ import com.khetantechnologies.urja.ui.components.UrjaNavBar
 import com.khetantechnologies.urja.ui.components.UrjaNavigationRail
 import com.khetantechnologies.urja.ui.screens.AuthSheet
 import com.khetantechnologies.urja.ui.screens.EraDetailScreen
+import com.khetantechnologies.urja.ui.screens.FestModalSheet
 import com.khetantechnologies.urja.ui.screens.HomeScreen
 import com.khetantechnologies.urja.ui.screens.LegendDetailScreen
 import com.khetantechnologies.urja.ui.screens.LiveScreen
@@ -337,6 +340,52 @@ class LargeTextLayoutTest {
         show { MatchDetailScreen(matchId = matchId, store = store, onBack = {}) }
         assertNothingClipped("Match detail")
     }
+
+    /**
+     * Team names are exempt from the clipping check (they may ellipsize in one-line score rows),
+     * but match detail wraps them under the score, so a word must never break mid-word there.
+     * Audit #66 found "PEC Chandigarh" splitting as "Chandiga / rh" on a Galaxy A15 at 200%.
+     */
+    /** Offline verification, notifications and the ticket stub: audit #66 found the stub's pill and pass code split. */
+    @Test
+    fun festSheetsAt200Percent() {
+        var modal by mutableStateOf(FestModal.entries.first())
+        show { AnimatedVisibility(visible = true) { FestModalSheet(modal, store, onClose = {}) } }
+        FestModal.entries.forEach {
+            modal = it
+            assertNothingClipped("$it sheet")
+        }
+    }
+
+    @Test
+    fun matchDetailNeverSplitsATeamNameWordAt200Percent() {
+        var shown by mutableStateOf(store.matches.first().id)
+        show { MatchDetailScreen(matchId = shown, store = store, onBack = {}) }
+        val split = store.matches.flatMap { match ->
+            shown = match.id
+            compose.waitForIdle()
+            splitTexts().filter { it in setOf(match.teamA, match.teamB) }
+        }
+        assertTrue("Match detail splits a team name mid-word at 200%: $split", split.isEmpty())
+    }
+
+    /** Texts with a word broken across two lines, team names included. */
+    private fun splitTexts(): List<String> =
+        compose.onAllNodes(
+            SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult),
+            useUnmergedTree = true,
+        ).fetchSemanticsNodes().mapNotNull { node ->
+            val results = mutableListOf<TextLayoutResult>()
+            node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+            val layout = results.firstOrNull() ?: return@mapNotNull null
+            val text = layout.layoutInput.text.text
+            text.takeIf {
+                (0 until layout.lineCount - 1).any { line ->
+                    val end = layout.getLineEnd(line)
+                    end in 1 until text.length && text[end - 1].isLetterOrDigit() && text[end].isLetterOrDigit()
+                }
+            }
+        }
 
     @Test
     fun predictMatchAt200Percent() {

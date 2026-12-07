@@ -70,6 +70,9 @@ import com.khetantechnologies.urja.state.UrjaAppStore
 import com.khetantechnologies.urja.ui.components.EraBadge
 import com.khetantechnologies.urja.ui.components.Hairline
 import com.khetantechnologies.urja.ui.components.LabelValue
+import com.khetantechnologies.urja.ui.components.SpreadRow
+import com.khetantechnologies.urja.ui.theme.isLargeText
+import androidx.compose.ui.platform.LocalDensity
 import com.khetantechnologies.urja.ui.components.PageMargin
 import com.khetantechnologies.urja.ui.components.PaperCard
 import com.khetantechnologies.urja.ui.components.Perforation
@@ -170,16 +173,25 @@ fun AnimatedVisibilityScope.FestModalSheet(modal: FestModal, store: UrjaAppStore
 private fun SheetHeading(eyebrow: String, title: String, subtitle: String, onClose: () -> Unit) {
     val type = LocalPaperType.current
     Spacer(Modifier.height(Space.md))
+    // At large text the close button moves up beside the eyebrow, so the title gets the full
+    // width ("Notifications" split mid-word at 200% on a 360 dp phone, audit #66).
+    val large = LocalDensity.current.isLargeText
+    val close = @Composable { CloseButton(onClick = onClose, background = Paper.card, borderColor = Paper.ruleStrong) }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
         Column(Modifier.weight(1f)) {
-            Text(eyebrow, style = type.eyebrow, color = Paper.goldInk)
+            SpreadRow {
+                Text(eyebrow, style = type.eyebrow, color = Paper.goldInk)
+                if (large) close()
+            }
             Spacer(Modifier.height(4.dp))
             Text(title, style = type.h1, color = Paper.ink, modifier = Modifier.semantics { heading() })
             Spacer(Modifier.height(6.dp))
             Text(subtitle, style = type.meta, color = Paper.mutedInk)
         }
-        Spacer(Modifier.width(Space.sm))
-        CloseButton(onClick = onClose, background = Paper.card, borderColor = Paper.ruleStrong)
+        if (!large) {
+            Spacer(Modifier.width(Space.sm))
+            close()
+        }
     }
 }
 
@@ -244,15 +256,22 @@ private fun CheckInSheet(store: UrjaAppStore, onClose: () -> Unit) {
     Spacer(Modifier.height(Space.sm))
     if (match != null) {
         PaperCard(padding = Space.sm) {
+            // At large text the badge moves up beside the eyebrow, so the match name gets the full
+            // width instead of splitting "Chandigarh" (audit #66).
+            val large = LocalDensity.current.isLargeText
+            val era = FestShowcase.eraForDay(match.dayNumber)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("CHECKING IN AT", style = type.eyebrow, color = Paper.mutedInk)
+                    SpreadRow {
+                        Text("CHECKING IN AT", style = type.eyebrow, color = Paper.mutedInk)
+                        if (large) EraBadge(era)
+                    }
                     Spacer(Modifier.height(3.dp))
                     Text("${match.teamA} vs ${match.teamB}", style = type.title, color = Paper.ink)
                     Spacer(Modifier.height(3.dp))
                     Text("${match.venueName} • ${match.clockOrDetail}", style = type.meta, color = Paper.mutedInk)
                 }
-                EraBadge(FestShowcase.eraForDay(match.dayNumber))
+                if (!large) EraBadge(era)
             }
         }
     }
@@ -409,9 +428,9 @@ private fun NotificationsSheet(store: UrjaAppStore, onClose: () -> Unit) {
             }
             Spacer(Modifier.width(Space.sm))
             Column(Modifier.weight(1f)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                // The time drops to its own line at large text instead of being squeezed (audit #66).
+                SpreadRow {
                     Text(item.label, style = type.eyebrow, color = Paper.goldInk)
-                    Spacer(Modifier.weight(1f))
                     Text(item.timeLabel, style = type.monoCode, color = Paper.mutedInk)
                 }
                 Spacer(Modifier.height(4.dp))
@@ -507,9 +526,9 @@ private fun TicketSheet(onClose: () -> Unit) {
     Spacer(Modifier.height(Space.md))
 
     PaperCard(padding = Space.md) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        // At large text the pill drops below the eyebrow instead of stacking letter by letter (audit #66).
+        SpreadRow {
             Text("URJA'27 • TIET PATIALA", style = type.eyebrow, color = Paper.goldInk)
-            Spacer(Modifier.weight(1f))
             Pill("OFFLINE READY", Paper.page, Paper.goldInk, borderColor = Paper.goldInk)
         }
         Spacer(Modifier.height(8.dp))
@@ -517,10 +536,19 @@ private fun TicketSheet(onClose: () -> Unit) {
         Spacer(Modifier.height(4.dp))
         Text(stub.where, style = type.meta, color = Paper.mutedInk)
         Spacer(Modifier.height(Space.md))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.md)) {
-            LabelValue("Date", "26 NOV", Modifier.weight(1f))
-            LabelValue("Gate", "06:30 PM", Modifier.weight(1f))
-            LabelValue("Pass", stub.code, Modifier.weight(1f), Paper.goldInk)
+        if (LocalDensity.current.isLargeText) {
+            // Thirds are too narrow at large text: "#URJ-4092" split across lines (audit #66).
+            SpreadRow {
+                LabelValue("Date", "26 NOV")
+                LabelValue("Gate", "06:30 PM")
+                LabelValue("Pass", stub.code, valueColor = Paper.goldInk)
+            }
+        } else {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.md)) {
+                LabelValue("Date", "26 NOV", Modifier.weight(1f))
+                LabelValue("Gate", "06:30 PM", Modifier.weight(1f))
+                LabelValue("Pass", stub.code, Modifier.weight(1f), Paper.goldInk)
+            }
         }
         Spacer(Modifier.height(Space.md))
         Perforation()
