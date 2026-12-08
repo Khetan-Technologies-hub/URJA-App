@@ -1,3 +1,4 @@
+import { parseScoring } from "./scoring.js";
 import {
   FieldValue,
   Timestamp,
@@ -243,6 +244,32 @@ const SPORT: Entity = {
     },
     predictionsEnabled: { parse: bool, default: true },
     checkInEnabled: { parse: bool, default: true },
+    // How scorers score this sport in URJA Admin (#114). `null` means not set up yet.
+    scoring: { parse: nullable((value, field) => parseScoring(value, field)), default: null },
+  },
+  resolve: async (doc, reader) => {
+    // Scorers would see buttons change mid-match, so scoring is frozen while any match of this
+    // sport is LIVE. Other sport fields can still change.
+    const changesScoring =
+      reader.existing !== null &&
+      JSON.stringify(toJson(reader.existing.scoring ?? null)) !== JSON.stringify(toJson(doc.scoring ?? null));
+    if (changesScoring) {
+      const live = await reader.transaction.get(
+        reader.firestore
+          .collection("matches")
+          .where("sportId", "==", reader.id)
+          .where("status", "==", "LIVE")
+          .limit(1),
+      );
+      if (!live.empty) {
+        throw new HttpsError(
+          "failed-precondition",
+          "A match of this sport is live, so its scoring can't change until it ends.",
+          { field: "scoring", reason: "SPORT_LIVE" },
+        );
+      }
+    }
+    return {};
   },
 };
 

@@ -6,6 +6,7 @@ import { logger } from "firebase-functions";
 import { onDocumentUpdated } from "firebase-functions/v2/firestore";
 import { onCall } from "firebase-functions/v2/https";
 import { onSchedule } from "firebase-functions/v2/scheduler";
+import { auth as authV1 } from "firebase-functions/v1";
 import { setAdminRoleHandler } from "./admin.js";
 import { getAuditLogHandler } from "./audit.js";
 import {
@@ -29,6 +30,12 @@ import {
   sendUpcomingMatchReminders,
 } from "./notifications.js";
 import { toAdminRequest } from "./roles.js";
+import {
+  applyPendingScorer,
+  assignSportScorerHandler,
+  getMyAdminProfileHandler,
+  listScorersHandler,
+} from "./scorers.js";
 
 initializeApp();
 
@@ -51,7 +58,12 @@ export const publishMatchUpdate = onCall(async (request) =>
     toHandlerRequest(
       request.data,
       request.auth
-        ? { uid: request.auth.uid, organizerClaim: request.auth.token.organizer }
+        ? {
+            uid: request.auth.uid,
+            organizerClaim: request.auth.token.organizer,
+            roleClaim: request.auth.token.role,
+            sportIdsClaim: request.auth.token.sportIds,
+          }
         : null,
     ),
     firestore,
@@ -79,6 +91,24 @@ export const claimVenueCheckIn = onCall(async (request) =>
 export const setAdminRole = onCall(async (request) =>
   setAdminRoleHandler(toAdminRequest(request.data, request.auth), firestore, getAuth()),
 );
+
+// Scorers per sport (#114). Owner assigns; owner or organiser lists; anyone reads their own profile.
+export const assignSportScorer = onCall(async (request) =>
+  assignSportScorerHandler(toAdminRequest(request.data, request.auth), firestore, getAuth()),
+);
+
+export const listScorers = onCall(async (request) =>
+  listScorersHandler(toAdminRequest(request.data, request.auth), firestore),
+);
+
+export const getMyAdminProfile = onCall(async (request) =>
+  getMyAdminProfileHandler(toAdminRequest(request.data, request.auth), firestore, getAuth()),
+);
+
+/** Applies a pending scorer assignment when that account is first created (first sign-in). */
+export const applyPendingScorerOnSignUp = authV1.user().onCreate(async (user) => {
+  await applyPendingScorer(firestore, getAuth(), user);
+});
 
 export const getAuditLog = onCall(async (request) =>
   getAuditLogHandler(toAdminRequest(request.data, request.auth), firestore),

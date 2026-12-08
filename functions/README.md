@@ -186,6 +186,33 @@ as the change. `before`/`after` are redacted: emails become `a***@domain`, and `
 `phoneNumber` and `rollNumber` keep only their last two characters. Firestore rules deny all client
 access to both collections.
 
+### Scorers per sport (#114)
+
+Scorers are assigned per sport, not per match. A `scorer` can update a match with
+`publishMatchUpdate` only when the match's `sportId` is in their `sportIds` claim. Otherwise the
+call is refused with `permission-denied` and `details.reason` `SPORT_NOT_ASSIGNED`, or `NO_SPORT`
+when the match has no `sportId`. Nothing is written. Owners and organisers are unchanged.
+
+- `assignSportScorer({ sportId, email, assign, platform, reason? })`, owner only. Returns
+  `{ uid, email, role, sportIds, pending, changed }`.
+  - `assign: true` adds the sport (which must exist) to `adminUsers/{uid}.sportIds`. An account
+    without a role, or with `desk` or `viewer`, becomes a `scorer`; `owner` and `organiser` keep
+    their role.
+  - `assign: false` removes it. Removing a scorer's last sport removes the `scorer` role.
+  - Claims (`role`, `organizer`, `sportIds`) are set, and the account's refresh tokens are revoked
+    so the change applies at its next sign-in. Each change is audited (`assignSportScorer`).
+  - An email that has never signed in gets a pending assignment in
+    `pendingScorers/{sha256(email)}`. It applies on that account's first sign-in (the
+    `applyPendingScorerOnSignUp` auth trigger) or its first `getMyAdminProfile` call, and is audited
+    as `applyPendingScorer`.
+- `listScorers()`, owner or organiser. Returns `{ scorers }`: every account with sports, and every
+  pending assignment, with `uid` (`null` when pending), `email`, `role`, `sportIds`, `assignedBy`,
+  `assignedAt` and `pending`, sorted by email.
+- `getMyAdminProfile()`, any signed-in account. Applies a pending assignment and returns
+  `{ role, sportIds, applied }`. After `applied: true` the app refreshes its ID token.
+
+`pendingScorers` is closed to clients.
+
 ### First owner
 
 `scripts/bootstrap-owner.mjs <email>` makes the first owner and refuses if an active owner already
@@ -252,6 +279,39 @@ default `false`), `sortOrder` (whole number −100000…100000, default `0`). Se
 Optional link and URL fields accept `null` to clear them. Renaming a venue also updates
 `venueName` on its events, in the same transaction. Registration deadlines are stored here; they
 are enforced once registrations move to the server (#110), which will also maintain `slotsTaken`.
+
+### Sport scoring (#114)
+
+`sports/{sportId}.scoring` holds how URJA Admin's scorer portal scores the sport, or `null` when it
+isn't set up. `upsertSport` validates it (`src/scoring.ts`) and stores it unchanged:
+
+```json
+{
+  "counters": [{ "key": "runs", "label": "Runs", "display": "NUMBER", "main": true },
+               { "key": "wickets", "label": "Wickets", "display": "NUMBER", "main": false },
+               { "key": "balls", "label": "Balls", "display": "OVERS_FROM_BALLS", "main": false }],
+  "buttons": [{ "id": "six", "label": "6", "shortcut": "6", "effects": [{ "counter": "runs", "delta": 6 }, { "counter": "balls", "delta": 1 }] }],
+  "scoreTemplate": "{runs}/{wickets} ({balls:overs})"
+}
+```
+
+| Part | Rules |
+|---|---|
+| `counters` | 1–6; `key` starts with a letter, then `a-z0-9_`, up to 20 characters, unique; `label` 1–20; `display` `NUMBER`, `OVERS_FROM_BALLS` or `GAMES`; exactly one `main` |
+| `buttons` | 1–12; `id` 1–20 of `a-z0-9_-`, unique; `label` 1–12; `shortcut` optional, one lowercase letter or digit, unique; `effects` 1–4, each naming a counter with a whole `delta` from −10 to 10, not 0 |
+| `scoreTemplate` | 1–60 characters; `{key}` or `{key:overs}` placeholders that name counters; with every counter at 999 it must render in at most 32 characters |
+
+A refusal is `invalid-argument` with `details.field` (e.g. `scoring.buttons[3].effects[0].counter`)
+and a stable `details.reason`: `SCORING_INVALID`, `COUNTER_COUNT`, `DUPLICATE_COUNTER`,
+`MAIN_COUNTER`, `BUTTON_COUNT`, `DUPLICATE_BUTTON`, `DUPLICATE_SHORTCUT`, `UNKNOWN_COUNTER`,
+`TEMPLATE_UNKNOWN_COUNTER` or `TEMPLATE_TOO_LONG`.
+
+While any match with that `sportId` is `LIVE`, changing `scoring` is refused with
+`failed-precondition` and `details.reason: SPORT_LIVE`. Other sport fields can still change.
+
+`src/scoringPresets.ts` has starter definitions for cricket, football, hockey, basketball, kabaddi,
+kho-kho, badminton, wrestling and chess; `seed:catalog` puts them on the sample sports (build
+first).
 
 ### Sample catalogue (emulator only)
 
