@@ -1,5 +1,6 @@
 package com.khetantechnologies.urja.ui.screens
 
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.platform.LocalDensity
 import com.khetantechnologies.urja.ui.components.ButtonPair
 
@@ -155,7 +156,10 @@ private fun StreamPlate(match: FestMatch, onCheer: () -> Unit) {
             Box(
                 Modifier.fillMaxSize().background(
                     Brush.verticalGradient(
-                        0.55f to Color.Transparent,
+                        // Dark from the caption's top down: the stands behind the venue name are
+                        // bright, and Scanner flagged its contrast (audit #66).
+                        0.35f to Color.Transparent,
+                        0.6f to Paper.dark.copy(alpha = 0.8f),
                         1f to Paper.dark.copy(alpha = 0.92f),
                     ),
                 ),
@@ -273,10 +277,11 @@ private fun ScoreboardCard(match: FestMatch, store: UrjaAppStore, onModal: (Fest
         Spacer(Modifier.height(Space.sm))
         ButtonPair(
             first = { m ->
-                SecondaryButton("Watch Stream", onClick = { onLiveStreamOpen(match.id) }, modifier = m, dark = true)
+                // Each card repeats these buttons, so readers also hear which match (Scanner, audit #66).
+                SecondaryButton("Watch Stream", onClick = { onLiveStreamOpen(match.id) }, modifier = m.semantics { contentDescription = "Watch stream, ${match.teamA} vs ${match.teamB}" }, dark = true)
             },
             second = { m ->
-                PrimaryButton("Check-In", onClick = { onModal(FestModal.OFFLINE_VERIFICATION) }, modifier = m, dark = true)
+                PrimaryButton("Check-In", onClick = { onModal(FestModal.OFFLINE_VERIFICATION) }, modifier = m.semantics { contentDescription = "Check in, ${match.teamA} vs ${match.teamB}" }, dark = true)
             },
         )
     }

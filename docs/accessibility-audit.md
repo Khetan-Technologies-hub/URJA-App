@@ -3,13 +3,14 @@
 Ticket #66 · Part of #78 · Audit of the fixes in #81, #82, #83 and #84.
 
 > **Status: Android audited, iOS pending.** Every Android row below was checked on real devices on
-> 7 Dec 2026. Three things are still open before #66 can close:
+> 7–8 Dec 2026, including an Accessibility Scanner run on both devices. Still open before #66 can close:
 >
 > 1. **iOS**: every iPhone row, VoiceOver and Xcode Accessibility Inspector need a Mac.
-> 2. **Android Accessibility Scanner**: not installed on the test devices yet. The tree audit
->    described below covers its touch-target and missing-label checks, but not its contrast check.
-> 3. **TalkBack focus order**: the [manual TalkBack pass](#talkback-pass-manual) below needs a
+> 2. **TalkBack focus order**: the [manual TalkBack pass](#talkback-pass-manual) below needs a
 >    person. TalkBack can't be driven reliably over adb.
+> 3. **Scanner on the sign-in sheet**: both devices are signed in, so it hasn't been scanned yet
+>    (the tree audit and the 200% test pass).
+> 4. **Product Owner sign-off** on the accepted exceptions and Scanner items marked below.
 
 ## What was audited
 
@@ -33,14 +34,14 @@ Ticket #66 · Part of #78 · Audit of the fixes in #81, #82, #83 and #84.
 
 | Check | Method | Settings used |
 |---|---|---|
-| **Contrast** (#82) | The colour pairs are verified by the contrast tests from #82 (`ThemeContrastTest`), and the screenshots were reviewed by eye. Accessibility Scanner's contrast check is still **pending** (not installed). | Default |
+| **Contrast** (#82) | The colour pairs are verified by the contrast tests from #82 (`ThemeContrastTest`), the screenshots were reviewed by eye, and Accessibility Scanner checked text over images. | Default |
 | **Names and roles** (#83) | Tree audit: a `uiautomator` dump of every screen, checking that every clickable, checkable or long-clickable node has a text or content description, directly or from its merged children. Headings and the sheets' "Close" dismiss action were checked in code. | Default |
 | **Focus order** (#83) | **Pending:** manual TalkBack pass. | TalkBack on |
 | **Touch targets** (#83) | The same tree audit flags any interactive node smaller than 48 × 48 dp. Nodes cut off by the screen edge or a scroll edge were looked at one by one. They are full size when scrolled into view. | Default |
 | **200% text** (#84) | `font_scale` 2.0, with a screenshot of every screen checked for clipped or split text. Backed by `LargeTextLayoutTest` in CI. | Font size 200% |
 | **Reduce motion** (#81) | Every animation scale set to 0, then Home and Live captured twice, 1.5 s apart, and the pixels compared. Control run with animations on. | Remove animations |
 | **Landscape and tablet** | Every screen captured on the tablet, in portrait and landscape, at 100% and 200%. | Rotation locked per run |
-| **Accessibility Scanner** | **Pending:** install it from the Play Store on both devices, then scan each screen. | — |
+| **Accessibility Scanner** | Version 2.5.1. A snapshot of every screen on both devices (tablet in portrait), then a rescan of each flagged screen after the fixes. | Default |
 
 ## Results: Android
 
@@ -50,26 +51,26 @@ The **names / roles** and **touch targets** columns come from the tree audit, wh
 
 | Screen | Contrast | Names / roles | Touch targets | 200% text (phone) | 200% text (tablet) | Reduce motion | Landscape / tablet | TalkBack order | Scanner |
 |---|---|---|---|---|---|---|---|---|---|
-| Splash | P | P (logo labelled) | — | P | P | P | P | pending | pending |
+| Splash | P | P (logo labelled) | — | P | P | P | P | pending | — (shown for 2 s) |
 | Sign-in sheet | P | P | P | P (test) | P | P | P (split layout) | pending | pending |
-| Profile setup | P | P | P | X ([E4](#accepted-exceptions)) | P | P | P | pending | pending |
-| Home | P | P | P | P | P | P (ticker stops) | P | pending | pending |
-| Era detail: AADI | P | P | P | P | P | P | P | pending | pending |
-| Era detail: VIRASAT | P | P | P | P | P | P | P | pending | pending |
-| Era detail: UDAAN | P | P | P | P | P | P | P | pending | pending |
-| Era detail: VIJAY | P | P | P | P | P | P | P | pending | pending |
-| Schedule | P | P | P | P | P | P | P | pending | pending |
-| Live | P | P | P | P | P | P (pulse stops) | P | pending | pending |
-| Match detail | P | P | P | **F→P** ([fix 1](#fixed-in-this-pr)) | P | P | P | pending | pending |
-| Live stream | P | P | P | P | P | P | P | pending | pending |
-| Predict | P | P | P | P | P | P | P | pending | pending |
-| Venue check-in | P | P | P | P | P | P | P | pending | pending |
-| Rewards | P | P | P | P | P | P | P | pending | pending |
-| Profile | P | P | P | P | P | P | P | pending | pending |
-| Sheet: offline verification | P | P (Close action) | P | **F→P** ([fix 4](#fixed-in-this-pr)) | P | P | P | pending | pending |
-| Sheet: notifications | P | P (switches labelled) | P | **F→P** ([fix 3](#fixed-in-this-pr)) | P | P | P | pending | pending |
-| Sheet: ticket stub | P | P | P | **F→P** ([fix 2](#fixed-in-this-pr)) | P | P | P | pending | pending |
-| Detail sheets (venue, sport, legend) | P | P (Close action) | — | P | P | P | P | pending | pending |
+| Profile setup | P | P | P | X ([E4](#accepted-exceptions)) | P | P | P | pending | P |
+| Home | P | P | P | P | P | P (ticker stops) | P | pending | P |
+| Era detail: AADI | P | P | P | P | P | P | P | pending | P |
+| Era detail: VIRASAT | P | P | P | P | P | P | P | pending | P |
+| Era detail: UDAAN | P | P | P | P | P | P | P | pending | P |
+| Era detail: VIJAY | P | P | P | P | P | P | P | pending | P |
+| Schedule | P | P | P | P | P | P | P | pending | F→P ([5](#fixed-in-this-pr), [11](#fixed-in-this-pr)); [S6](#accepted-scanner-suggestions) |
+| Live | P | P | P | P | P | P (pulse stops) | P | pending | F→P ([9](#fixed-in-this-pr), [11](#fixed-in-this-pr)) |
+| Match detail | P | P | P | **F→P** ([fix 1](#fixed-in-this-pr)) | P | P | P | pending | X ([S1](#accepted-scanner-suggestions)) |
+| Live stream | P | P | P | P | P | P | P | pending | P |
+| Predict | P | P | P | P | P | P | P | pending | P |
+| Venue check-in | P | P | P | P | P | P | P | pending | P |
+| Rewards | P | P | P | P | P | P | P | pending | F→P ([7](#fixed-in-this-pr)); X ([S2, S3](#accepted-scanner-suggestions)) |
+| Profile | P | P | P | P | P | P | P | pending | F→P ([8](#fixed-in-this-pr), [10](#fixed-in-this-pr)) |
+| Sheet: offline verification | P | P (Close action) | P | **F→P** ([fix 4](#fixed-in-this-pr)) | P | P | P | pending | P |
+| Sheet: notifications | P | P (switches labelled) | P | **F→P** ([fix 3](#fixed-in-this-pr)) | P | P | P | pending | P |
+| Sheet: ticket stub | P | P | P | **F→P** ([fix 2](#fixed-in-this-pr)) | P | P | P | pending | X ([S4](#accepted-scanner-suggestions)) |
+| Detail sheets (venue, sport, legend) | P | P (Close action) | — | P | P | P | P | pending | F→P ([6](#fixed-in-this-pr)); X ([S5](#accepted-scanner-suggestions)) |
 
 Every screen also keeps working with the nav labels capped at 1.5× ([E2](#accepted-exceptions)).
 
@@ -93,7 +94,7 @@ Screenshots are in [`docs/screenshots/ticket-66/`](screenshots/ticket-66/). Prof
 
 ## Fixed in this PR
 
-All four were found at 200% text. Each has a regression test in `LargeTextLayoutTest`.
+Fixes 1–4 were found at 200% text, and fixes 5–11 by Accessibility Scanner. Each has a regression test in `LargeTextLayoutTest`, except fix 9, which is visual (rescanned on device).
 
 | # | Screen | Problem | Fix |
 |---|---|---|---|
@@ -101,6 +102,13 @@ All four were found at 200% text. Each has a regression test in `LargeTextLayout
 | 2 | Ticket stub | The "OFFLINE READY" pill stacked letter by letter, and the pass code split as "#URJ-4 / 092". | The pill drops below the eyebrow, and the date/gate/pass row wraps rather than squeezing into thirds (`SpreadRow`, from #84). |
 | 3 | Notifications sheet | On a 360 dp phone, "Notifications" split mid-word, and "1h ago" was squeezed to one character wide. | At large text, the close button moves up beside the eyebrow, and the time drops to its own line. This applies to all three sheet headings. |
 | 4 | Offline verification | The match name in "Checking in at" was squeezed by the era badge. | At large text, the badge moves up beside the eyebrow. |
+| 5 | Schedule | Scanner: "Multiple items have the same description". Every time slot had a separate "IST" item. | Each time is now one reader item ("06:30 PM IST"). New test: `scheduleReadsEachTimeAsOneItem`. |
+| 6 | Venue, sport and legend sheets | Scanner: the photo was named exactly like the heading under it, so readers heard the name twice. | The photo reads "Photo of …". New tests: `legendPhotoIsNotNamedLikeItsHeading`, `venuePhotoIsNotNamedLikeItsHeading`. |
+| 7 | Rewards | Scanner: each product photo was named like its title, and a 🎫 placeholder (for a missing photo) was read as low-contrast text. | Photos read "Photo of …", and the placeholder is hidden from readers. New test: `rewardPhotosAreNotNamedLikeTheirTitles`. |
+| 8 | Profile, passport | Scanner: a lone "Verified" icon and "VERIFIED OFFLINE" text were repeated on every era card. | Each stamp is one reader item ("ERA 1, Verified, AADI, Kabaddi Arena, VERIFIED OFFLINE"). New test: `passportStampsReadAsOneItemEach`. |
+| 9 | Live, hero | Scanner: low contrast on the venue name over the bright stands in the photo. | The dark gradient under the caption starts higher and is darker. Rescan: no suggestions. |
+| 10 | Tablet nav rail | Scanner: the rail's logo was named "URJA Logo", like the header's logo beside it. | The rail's logo is decoration. New test: `railBesideHeaderNamesTheLogoOnce`. |
+| 11 | Live and Schedule (tablet) | Scanner: with several cards on screen, every card's "Watch Stream", "Check-In" and "Get free ticket" had the same name, so readers couldn't tell which match a button was for. | Each button also names its match, for example "Watch stream, TIET Patiala vs PEC Chandigarh". New tests: `liveCardButtonsNameTheirMatch`, `scheduleTicketButtonsNameTheirMatch`. |
 
 These sheets weren't covered by the #84 layout test at all. A new test, `festSheetsAt200Percent`, now renders all three.
 
@@ -114,6 +122,23 @@ These need the Product Owner's sign-off.
 | E2 | **Bottom nav labels** stop growing at 1.5×. Holding a tab shows its name at full size. | Five tabs don't fit at 2× on a 360 dp phone. Agreed on #84 (option A). | Agreed on #84 |
 | E3 | Under reduce motion, the **text cursor** keeps blinking. | Platform convention: system cursors keep blinking too. Decided on #81 / PR #117. | Decided on #81 |
 | E4 | **Profile setup at 200%**: a long email address wraps mid-address ("…@gm / ail.com"). | An address has no spaces to break at, so wrapping is the only way to show it all. Nothing is cut off. | **Needs PO sign-off** |
+
+## Accepted Scanner suggestions
+
+Scanner reports *suggestions*, not WCAG failures. Each one left after the fixes was reviewed and is accepted for the reason given. They need the Product Owner's sign-off.
+
+| # | Screen | Suggestion | Why it's accepted |
+|---|---|---|---|
+| S1 | Match detail | "LIVE" and "ERA 1 • AADI" in the score card repeat the status and era rows below. | The same words mean the same thing in both places. Neither is a control. |
+| S2 | Rewards | Two "Check-In" buttons (in the coins card and the actions row). | Both open the same venue check-in, so the same name is correct. |
+| S3 | Rewards | Low contrast on "Need 80 more" (and similar) text. | That text is on a disabled button. WCAG 1.4.3 exempts inactive controls. |
+| S4 | Ticket stub | Two "Close" buttons (the × and the button at the bottom). | Both close the sheet. |
+| S5 | Legend sheet | Image contrast on the portrait photo. | It's a photograph, not text or a control. WCAG 1.4.11 doesn't cover it. |
+| S6 | Schedule (tablet) | "Unexposed text: ERA 2 e VIRASAT". | A false positive: the badge's text "ERA 2 • VIRASAT" is exposed, and Scanner's text recognition read the "•" as "e". |
+
+### Scanner evidence
+
+Before the fixes, the phone had 14 suggestions on 8 screens and the tablet 17 on 7 screens. After the fixes, only S1–S6 are left. Every other screen reports "No suggestions".
 
 ## Follow-up tickets
 

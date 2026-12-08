@@ -424,9 +424,10 @@ fun UrjaNavigationRail(
         containerColor = Paper.nav,
         contentColor = Paper.goldInk,
         header = {
+            // Decoration: the header beside the rail already names the logo (Scanner, audit #66).
             Image(
                 painter = painterResource(Res.drawable.urja_logo_2027),
-                contentDescription = "URJA Logo",
+                contentDescription = null,
                 modifier = Modifier.size(36.dp),
             )
         },

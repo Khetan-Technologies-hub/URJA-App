@@ -1,5 +1,6 @@
 package com.khetantechnologies.urja.ui.screens
 
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.platform.LocalDensity
 import com.khetantechnologies.urja.ui.theme.isLargeText
 
@@ -8,6 +9,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.background
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.border
@@ -251,8 +253,9 @@ private fun TimelineRow(match: FestMatch, last: Boolean, onGetTicket: () -> Unit
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
         // Time column: the only place a time is set in the app, so it stays tabular.
-        // At least 64dp, wider when the time needs it at large text.
-        Column(Modifier.widthIn(min = 64.dp)) {
+        // At least 64dp, wider when the time needs it at large text. One reader item ("06:30 PM IST"),
+        // not a lone "IST" repeated on every slot (Accessibility Scanner, audit #66).
+        Column(Modifier.widthIn(min = 64.dp).semantics(mergeDescendants = true) {}) {
             Spacer(Modifier.height(4.dp))
             Text(
                 match.startTimeLabel.substringBefore(" IST").trim(),
@@ -307,7 +310,9 @@ private fun TimelineCard(
                         Paper.page,
                         Modifier
                             .minimumInteractiveComponentSize()
-                            .clickable(role = Role.Button, onClick = onGetTicket),
+                            .clickable(role = Role.Button, onClick = onGetTicket)
+                            // Every card has this button, so readers also hear which match (Scanner, audit #66).
+                            .semantics { contentDescription = "Get free ticket, ${match.teamA} vs ${match.teamB}" },
                     )
                 }
                 if (availed) {

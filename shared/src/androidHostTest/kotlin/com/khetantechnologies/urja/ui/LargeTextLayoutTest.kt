@@ -1,6 +1,7 @@
 package com.khetantechnologies.urja.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
@@ -46,7 +47,9 @@ import com.khetantechnologies.urja.ui.screens.AuthSheet
 import com.khetantechnologies.urja.ui.screens.EraDetailScreen
 import com.khetantechnologies.urja.ui.screens.FestModalSheet
 import com.khetantechnologies.urja.ui.screens.HomeScreen
+import com.khetantechnologies.urja.ui.screens.LegendDetailPopup
 import com.khetantechnologies.urja.ui.screens.LegendDetailScreen
+import com.khetantechnologies.urja.ui.screens.VenueDetailPopup
 import com.khetantechnologies.urja.ui.screens.LiveScreen
 import com.khetantechnologies.urja.ui.screens.LiveStreamScreen
 import com.khetantechnologies.urja.ui.screens.MatchDetailScreen
@@ -300,6 +303,97 @@ class LargeTextLayoutTest {
     fun scheduleAt200Percent() {
         show { ScheduleScreen(store = store, onModal = {}) }
         assertNothingClipped("Schedule")
+    }
+
+    // ------------------------------------------------------------ Accessibility Scanner (audit #66)
+
+    /** Image descriptions that only repeat a text already on screen, which Scanner flags as duplicates. */
+    private fun imagesRepeatingText(): List<String> {
+        val nodes = compose.onAllNodes(SemanticsMatcher("any") { true }).fetchSemanticsNodes()
+        val texts = nodes.flatMap { n -> n.config.getOrElseNullable(SemanticsProperties.Text) { null }.orEmpty().map { t -> t.text } }.toSet()
+        return nodes.flatMap { n -> n.config.getOrElseNullable(SemanticsProperties.ContentDescription) { null }.orEmpty() }
+            .filter { it in texts }
+    }
+
+    /** Buttons a reader can't tell apart: the same name on more than one clickable item. */
+    private fun repeatedButtonNames(): List<String> {
+        val buttons = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick)).fetchSemanticsNodes()
+        val names = buttons.map { n ->
+            n.config.getOrElseNullable(SemanticsProperties.ContentDescription) { null }?.joinToString()
+                ?: n.config.getOrElseNullable(SemanticsProperties.Text) { null }.orEmpty().joinToString { t -> t.text }
+        }
+        return names.groupingBy { it }.eachCount().filter { it.value > 1 }.keys.toList()
+    }
+
+    @Test
+    fun liveCardButtonsNameTheirMatch() {
+        show(fontScale = 1f, height = 4000.dp) { LiveScreen(store = store, onModal = {}) }
+        assertTrue("Live repeats button names: ${repeatedButtonNames()}", repeatedButtonNames().isEmpty())
+    }
+
+    @Test
+    fun scheduleTicketButtonsNameTheirMatch() {
+        show(fontScale = 1f, height = 4000.dp) { ScheduleScreen(store = store, onModal = {}) }
+        assertTrue("Schedule repeats button names: ${repeatedButtonNames()}", repeatedButtonNames().isEmpty())
+    }
+
+    @Test
+    fun railBesideHeaderNamesTheLogoOnce() {
+        show(fontScale = 1f, width = 800.dp) {
+            Row {
+                UrjaNavigationRail(selected = FestTab.HOME, onSelect = {})
+                UrjaHeader(era = UrjaEra.AADI, coins = 100, unread = false, onCoins = {}, onBell = {})
+            }
+        }
+        val logos = compose.onAllNodes(
+            SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("URJA Logo")),
+        ).fetchSemanticsNodes().size
+        assertTrue("The logo is named $logos times", logos == 1)
+    }
+
+    @Test
+    fun legendPhotoIsNotNamedLikeItsHeading() {
+        show(fontScale = 1f) { LegendDetailPopup(store.legends.first(), onClose = {}) }
+        assertTrue("Images repeat on-screen text: ${imagesRepeatingText()}", imagesRepeatingText().isEmpty())
+    }
+
+    @Test
+    fun venuePhotoIsNotNamedLikeItsHeading() {
+        show(fontScale = 1f) { VenueDetailPopup(store.venues.first(), onClose = {}) }
+        assertTrue("Images repeat on-screen text: ${imagesRepeatingText()}", imagesRepeatingText().isEmpty())
+    }
+
+    @Test
+    fun rewardPhotosAreNotNamedLikeTheirTitles() {
+        show(fontScale = 1f) { RewardsScreen(store = store, onModal = {}) }
+        assertTrue("Images repeat on-screen text: ${imagesRepeatingText()}", imagesRepeatingText().isEmpty())
+    }
+
+    @Test
+    fun passportStampsReadAsOneItemEach() {
+        show(fontScale = 1f) { ProfileScreen(store = store, onModal = {}) }
+        val lone = SemanticsMatcher(
+            description = "a lone stamp state",
+            matcher = { node ->
+                val words = node.config.getOrElseNullable(SemanticsProperties.Text) { null }.orEmpty().map { t -> t.text } +
+                    node.config.getOrElseNullable(SemanticsProperties.ContentDescription) { null }.orEmpty()
+                words.isNotEmpty() && words.all { it in setOf("Verified", "Locked", "VERIFIED OFFLINE", "LOCKED") }
+            },
+        )
+        val count = compose.onAllNodes(lone).fetchSemanticsNodes().size
+        assertTrue("Passport has $count reader items that only say a stamp's state", count == 0)
+    }
+
+    /** Accessibility Scanner (audit #66): a lone "IST" on every slot was flagged as a duplicate description. */
+    @Test
+    fun scheduleReadsEachTimeAsOneItem() {
+        show(fontScale = 1f) { ScheduleScreen(store = store, onModal = {}) }
+        val loneIst = SemanticsMatcher(
+            description = "reads only 'IST'",
+            matcher = { node -> node.config.getOrElseNullable(SemanticsProperties.Text) { null }?.map { text -> text.text } == listOf("IST") },
+        )
+        val count = compose.onAllNodes(loneIst).fetchSemanticsNodes().size
+        assertTrue("Schedule has $count reader items that only say 'IST'", count == 0)
     }
 
     @Test

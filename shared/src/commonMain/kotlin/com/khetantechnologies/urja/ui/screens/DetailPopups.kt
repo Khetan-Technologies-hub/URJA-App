@@ -179,7 +179,8 @@ private fun ImageHeader(painter: androidx.compose.ui.graphics.painter.Painter, t
     ) {
         androidx.compose.foundation.Image(
             painter = painter,
-            contentDescription = title,
+            // Not just the title, which the heading below already reads (audit #66).
+            contentDescription = "Photo of $title",
             modifier = Modifier.fillMaxSize(),
             contentScale = ContentScale.Crop,
         )
