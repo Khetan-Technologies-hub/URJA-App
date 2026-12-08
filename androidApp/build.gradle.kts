@@ -24,8 +24,6 @@ dependencies {
     implementation("com.google.firebase:firebase-auth")
     implementation("com.google.firebase:firebase-firestore")
     implementation("com.google.firebase:firebase-messaging")
-
-    testImplementation(libs.junit)
 }
 
 // Debug builds can point at the local Firebase emulators (#93). Opt in per machine with
@@ -77,3 +75,27 @@ android {
         buildConfig = true
     }
 }
+
+// A release build must never point at the Firebase emulators (#93). Reads the generated release
+// BuildConfig, so it catches any change to the release field above; CI runs it on every push.
+val verifyReleaseBackend by tasks.registering {
+    group = "verification"
+    description = "Fails if the release BuildConfig carries a Firebase emulator host."
+    dependsOn("generateReleaseBuildConfig")
+    val releaseBuildConfig = layout.buildDirectory.file(
+        "generated/source/buildConfig/release/com/khetantechnologies/urja/BuildConfig.java",
+    )
+    inputs.file(releaseBuildConfig)
+    doLast {
+        val source = releaseBuildConfig.get().asFile.readText()
+        val field = Regex("""FIREBASE_EMULATOR_HOST\s*=\s*"([^"]*)"""").find(source)
+            ?: throw GradleException("Release BuildConfig has no FIREBASE_EMULATOR_HOST field.")
+        if (field.groupValues[1].isNotEmpty()) {
+            throw GradleException(
+                "Release BuildConfig points at the Firebase emulators (${field.groupValues[1]}). " +
+                    "Release builds must use the real backend.",
+            )
+        }
+    }
+}
+tasks.named("check") { dependsOn(verifyReleaseBackend) }

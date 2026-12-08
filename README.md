@@ -73,6 +73,16 @@ Run the core logic, prediction grading, geofence check-in, points ledger, and te
 ./gradlew :shared:testAndroidHostTest
 ```
 
+### Local Firebase emulators (debug builds)
+Debug builds can use the local emulators (Auth, Firestore, Functions) instead of the real backend; release builds never do (`./gradlew :androidApp:verifyReleaseBackend`, run in CI, fails otherwise).
+1. Start them from the repo root: `npm --prefix functions run build`, then `firebase emulators:start --only auth,firestore,functions --project demo-urja-functions`. For a physical phone, add `"host": "0.0.0.0"` to each emulator in a local copy of `firebase.json`.
+2. Seed sample fixtures: `FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 npm --prefix functions run seed:matches`.
+3. Point the app at them:
+   - **Android:** add `urja.emulatorHost=10.0.2.2` to `local.properties` (Android emulator), or your computer's LAN IP for a phone, then rebuild the debug app. Remove the line to use the real backend again.
+   - **iOS:** Edit Scheme > Run > Environment Variables: `URJA_EMULATOR_HOST` = `127.0.0.1` (Simulator) or your Mac's LAN IP (iPhone). Only Debug builds read it.
+
+Signed-in athletes see exactly the fixtures in `matches/*` (#93). If they can't be loaded, the app shows an error with Retry; it never falls back to demo matches. The demo account keeps the demo matches.
+
 ### Device Notifications
 - On app launch, URJA requests the operating system's notification permission. If permission is denied, the Notifications sheet explains how to enable it and links to the app's notification settings.
 - The Notifications sheet and its existing controls remain unchanged; they apply to the in-app inbox and are not synced as remote device alert categories.
@@ -121,5 +131,5 @@ xcrun simctl openurl booted "urja://match/m_cric_live"
 
 - **Demo Credentials:** `demo@urja2027.edu` / `urja2027` (or tap **One-Tap Demo Pass** on the Welcome screen).
 - **Launch Splash:** A logo-only URJA'27 splash fades in on launch and hands over to the Welcome portal in about 2 seconds (shorter with **Reduced Motion**); it can be replayed from the welcome card's replay button.
-- **Prediction Auto-Grading Demo:** Open **VIJAY → Predict**, pick your winner & bonus options on an upcoming match, tap **Demo Lock** to observe prediction locking, then tap **Simulate Final Result & Auto-Grade** to watch points credit automatically to your Personal Points Table and Leaderboard!
+- **Prediction Auto-Grading Demo (demo account only):** the store's demo lock (`startUpcomingMatchForDemo`) and simulated final result (`finalizeMatchAndAutoGrade`) lock a prediction and credit points on the device. They do nothing for a signed-in Google athlete, whose fixtures, scores and results come from the server (#93).
 - **Venue Check-In Demo:** Open **VIJAY → Check-In** on a LIVE match to test both **Inside Stands (Verified +150 pts)** and **Outside Geofence (Declined)** flows.
