@@ -2,6 +2,7 @@ package com.khetantechnologies.urja.ui.screens
 
 import androidx.compose.ui.platform.testTag
 import com.khetantechnologies.urja.ui.theme.LocalUrjaLayoutInfo
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.platform.LocalDensity
 import com.khetantechnologies.urja.ui.components.ButtonPair
@@ -316,6 +317,8 @@ private fun ScoreLine(short: String, name: String, score: String, leading: Boole
                 short.take(2).uppercase(),
                 style = type.eyebrow,
                 color = if (leading) Paper.ink else Paper.muted,
+                // The initials repeat the name beside them, so readers skip them (TalkBack pass, #123).
+                modifier = Modifier.semantics { hideFromAccessibility() },
             )
         }
         Spacer(Modifier.width(10.dp))

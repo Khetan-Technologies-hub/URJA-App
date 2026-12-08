@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -42,6 +43,7 @@ import com.khetantechnologies.urja.ui.components.PaperSheet
 import com.khetantechnologies.urja.ui.components.PickOption
 import com.khetantechnologies.urja.ui.components.PrimaryButton
 import com.khetantechnologies.urja.ui.components.SecondaryButton
+import com.khetantechnologies.urja.ui.components.SectionTitle
 import com.khetantechnologies.urja.ui.components.UrjaHeader
 import com.khetantechnologies.urja.ui.components.UrjaNavBar
 import com.khetantechnologies.urja.ui.components.UrjaNavigationRail
@@ -449,6 +451,78 @@ class LargeTextLayoutTest {
         )
         val count = compose.onAllNodes(lone).fetchSemanticsNodes().size
         assertTrue("Passport has $count reader items that only say a stamp's state", count == 0)
+    }
+
+    /**
+     * TalkBack pass (#123): texts a screen reader reaches. Decorative copies of other text are
+     * hidden with hideFromAccessibility(), which keeps them in the layout checks above.
+     */
+    private fun readerTexts(): List<String> =
+        compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text), useUnmergedTree = true)
+            .fetchSemanticsNodes()
+            .filterNot { n -> SemanticsProperties.HideFromAccessibility in n.config }
+            .flatMap { n -> n.config[SemanticsProperties.Text].map { t -> t.text } }
+
+    /** Initials badges ("TI", "AG") repeated the name read right after them. */
+    private fun initialsReadAloud() = readerTexts().filter { it.matches(Regex("[A-Z]{1,2}")) }
+
+    @Test
+    fun liveScoreLinesDontReadTeamInitials() {
+        show(fontScale = 1f, height = 4000.dp) { LiveScreen(store = store, onModal = {}) }
+        assertTrue("Live reads initials: ${initialsReadAloud()}", initialsReadAloud().isEmpty())
+    }
+
+    @Test
+    fun profileAvatarDoesntReadInitials() {
+        show(fontScale = 1f) { ProfileScreen(store = store, onModal = {}) }
+        assertTrue("Profile reads initials: ${initialsReadAloud()}", initialsReadAloud().isEmpty())
+    }
+
+    /** Section numbers ("01") were read as items of their own before each heading. */
+    @Test
+    fun sectionNumbersAreNotRead() {
+        show(fontScale = 1f) { SectionTitle("Evolution of Sports", index = "01", hint = "4 Eras of India") }
+        assertEquals(listOf("Evolution of Sports", "4 Eras of India"), readerTexts())
+    }
+
+    /** "CHAPTER I" repeated "CHAPTER 1 OF 4" just above it. */
+    @Test
+    fun eraChapterIsReadOnce() {
+        show(fontScale = 1f) { EraDetailScreen(era = UrjaEra.AADI, store = store, onBack = {}) }
+        val chapters = readerTexts().filter { it.startsWith("CHAPTER") }
+        assertEquals("Chapter lines read: $chapters", listOf("CHAPTER 1 OF 4"), chapters)
+    }
+
+    /** Each alert switch reads its title and description; the texts beside it were read again. */
+    @Test
+    fun notificationSwitchesAreReadOnce() {
+        show(fontScale = 1f, height = 4000.dp) {
+            AnimatedVisibility(visible = true) { FestModalSheet(FestModal.NOTIFICATIONS, store, onClose = {}) }
+        }
+        val repeated = readerTexts().filter { it in setOf("Match starting", "Kickoff and start-time reminders") }
+        assertTrue("Notification titles read beside their switch: $repeated", repeated.isEmpty())
+    }
+
+    /**
+     * TalkBack pass (#123): two reward cards side by side were read line by line across both cards,
+     * so a price was heard next to the other card's name. Each card is its own traversal group.
+     */
+    @Test
+    fun rewardCardsAreReadOneCardAtATime() {
+        show(fontScale = 1f, height = 4000.dp) { RewardsScreen(store = store, onModal = {}) }
+        fun texts(n: SemanticsNode): List<String> =
+            n.config.getOrElseNullable(SemanticsProperties.Text) { null }.orEmpty().map { it.text } + n.children.flatMap(::texts)
+        val stock = compose.onAllNodes(SemanticsMatcher("stock line") { n ->
+            n.config.getOrElseNullable(SemanticsProperties.Text) { null }.orEmpty().any { it.text.endsWith(" LEFT") }
+        }, useUnmergedTree = true).fetchSemanticsNodes()
+        assertTrue("No reward cards rendered", stock.isNotEmpty())
+        val shared = stock.mapNotNull { n ->
+            var group = n.parent
+            while (group != null && group.config.getOrElse(SemanticsProperties.IsTraversalGroup) { false } != true) group = group.parent
+            val inGroup = group?.let { g -> texts(g).count { it.endsWith(" LEFT") } } ?: Int.MAX_VALUE
+            texts(n).first().takeIf { inGroup != 1 }
+        }
+        assertTrue("Stock lines not in a card of their own: $shared", shared.isEmpty())
     }
 
     /** Accessibility Scanner (audit #66): a lone "IST" on every slot was flagged as a duplicate description. */

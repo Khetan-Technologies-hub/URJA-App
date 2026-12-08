@@ -1,5 +1,6 @@
 package com.khetantechnologies.urja.ui.screens
 
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import com.khetantechnologies.urja.ui.components.StackAtLargeText
 import com.khetantechnologies.urja.ui.components.SpreadRow
@@ -102,6 +103,8 @@ fun ProfileScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onEditProfi
                         name.split(" ").take(2).joinToString("") { it.take(1) },
                         style = type.monoBig,
                         color = Paper.goldInk,
+                        // The initials repeat the name beside them, so readers skip them (TalkBack pass, #123).
+                        modifier = Modifier.semantics { hideFromAccessibility() },
                     )
                 }
                 },

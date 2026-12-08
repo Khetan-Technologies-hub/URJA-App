@@ -1,6 +1,7 @@
 package com.khetantechnologies.urja.ui.screens
 
 import com.khetantechnologies.urja.ui.components.CloseButton
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.dismiss
@@ -467,9 +468,12 @@ private fun NotificationPreferenceRow(
         Modifier.fillMaxWidth().heightIn(min = 56.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // The switch reads the title and description itself, so readers skip these texts;
+        // otherwise TalkBack read them twice (TalkBack pass, #123).
+        val shownOnly = Modifier.semantics { hideFromAccessibility() }
         Column(Modifier.weight(1f).padding(end = Space.sm)) {
-            Text(title, style = type.label, color = Paper.ink)
-            Text(description, style = type.meta, color = Paper.mutedInk)
+            Text(title, style = type.label, color = Paper.ink, modifier = shownOnly)
+            Text(description, style = type.meta, color = Paper.mutedInk, modifier = shownOnly)
         }
         val switchSemantics = Modifier.semantics {
             contentDescription = "$title. $description"

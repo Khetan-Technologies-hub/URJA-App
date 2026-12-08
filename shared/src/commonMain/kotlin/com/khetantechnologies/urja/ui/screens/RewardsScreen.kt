@@ -1,6 +1,8 @@
 package com.khetantechnologies.urja.ui.screens
 
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalDensity
 import com.khetantechnologies.urja.ui.theme.isLargeText
 import com.khetantechnologies.urja.ui.components.SpreadRow
@@ -241,7 +243,9 @@ private fun ProductCard(item: GoodieItem, coins: Int, modifier: Modifier, onRede
     val image = productImage(item.id)
     val affordable = coins >= item.pointsCost && item.stock > 0
 
-    Box(modifier) {
+    // One traversal group per card: without it TalkBack read two cards side by side line by line,
+    // so a price was heard next to the other card's name (TalkBack pass, #123).
+    Box(modifier.semantics { isTraversalGroup = true }) {
         PaperCard(padding = Space.sm) {
             Box(
                 Modifier
@@ -294,7 +298,7 @@ private fun WideRewardRow(item: GoodieItem, coins: Int, onRedeem: () -> Unit) {
     val image = productImage(item.id)
     val affordable = coins >= item.pointsCost && item.stock > 0
 
-    PaperCard(padding = Space.sm) {
+    PaperCard(modifier = Modifier.semantics { isTraversalGroup = true }, padding = Space.sm) {
         // Picture beside the details at normal text; above them at large text.
         StackAtLargeText(
             leading = {
