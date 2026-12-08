@@ -469,7 +469,7 @@ private fun NotificationPreferenceRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // The switch reads the title and description itself, so readers skip these texts;
-        // otherwise TalkBack read them twice (TalkBack pass, #123).
+        // otherwise a screen reader reaches them twice (TalkBack pass, #123).
         val shownOnly = Modifier.semantics { hideFromAccessibility() }
         Column(Modifier.weight(1f).padding(end = Space.sm)) {
             Text(title, style = type.label, color = Paper.ink, modifier = shownOnly)

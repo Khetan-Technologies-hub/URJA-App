@@ -243,8 +243,9 @@ private fun ProductCard(item: GoodieItem, coins: Int, modifier: Modifier, onRede
     val image = productImage(item.id)
     val affordable = coins >= item.pointsCost && item.stock > 0
 
-    // One traversal group per card: without it TalkBack read two cards side by side line by line,
-    // so a price was heard next to the other card's name (TalkBack pass, #123).
+    // One traversal group per card: Compose's default reading order (top to bottom, then left to
+    // right) can read two cards side by side line by line, putting a price next to the other
+    // card's name (TalkBack pass, #123).
     Box(modifier.semantics { isTraversalGroup = true }) {
         PaperCard(padding = Space.sm) {
             Box(
