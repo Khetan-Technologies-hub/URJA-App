@@ -1139,7 +1139,11 @@ private fun PredictionCard(store: UrjaAppStore, matchId: String, home: String, a
 
     val saved = store.predictions[matchId]
 
-    var pick by remember(matchId) { mutableStateOf(saved?.pickedWinner) }
+    // The pick shown is the one the server (or, for the demo athlete, the device) confirmed, or
+    // the one on its way; a refused pick falls back to the last confirmed one (#100).
+    val pending = store.pendingPredictions[matchId]
+
+    val pick = pending ?: saved?.pickedWinner
 
     val homePick = FestShowcase.HOME_PICK_PERCENT
 
@@ -1174,8 +1178,6 @@ private fun PredictionCard(store: UrjaAppStore, matchId: String, home: String, a
 
             ) {
 
-                pick = home
-
                 store.savePrediction(matchId, home, emptyMap())
 
             }
@@ -1189,8 +1191,6 @@ private fun PredictionCard(store: UrjaAppStore, matchId: String, home: String, a
                 modifier = Modifier.weight(1f),
 
             ) {
-
-                pick = away
 
                 store.savePrediction(matchId, away, emptyMap())
 
@@ -1220,9 +1220,8 @@ private fun PredictionCard(store: UrjaAppStore, matchId: String, home: String, a
 
         Text(
 
-            if (pick == null) "Tap a side to lock your prediction before the match starts"
-
-            else "Locked: $pick • ${saved?.savedAtLabel ?: "Saved"}",
+            predictionStatusText(pick, pending, saved?.savedAtLabel, store.predictionErrors[matchId])
+                ?: "Tap a side to lock your prediction before the match starts",
 
             style = type.meta,
 
