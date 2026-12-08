@@ -1,0 +1,402 @@
+{
+  "heritageSports": [
+    {
+      "id": "sport_wrestling_aadi",
+      "era": "AADI",
+      "name": "Wrestling",
+      "traditionalTitle": "Malla-Yuddha",
+      "period": "c. 3000 BCE · Vedic & Epic Age",
+      "originRegion": "Pan-Indian Gurukuls & Earthen Pits",
+      "summary": "Ancient Indian grappling codified in the Malla Purana — fusing breath discipline, balance, and pure strength.",
+      "historyStory": "From descriptions in the Mahabharata and Ramayana to the medieval Malla Purana, Malla-Yuddha trained warriors in four distinct grappling disciplines: Hanumanti (technical), Jambuvanti (locks), Jarasandhi (joint control), and Bhimaseni (sheer power).",
+      "howItIsPlayed": "Two grapplers compete bare-handed on prepared earth, seeking to pin the opponent's shoulders cleanly while relying on leverage, stance control, and endurance.",
+      "urjaFormatAndRules": [
+        "UWW Freestyle weight categories (57kg, 65kg, 74kg, 86kg, 97kg)",
+        "Two 3-minute periods with a 30-second rest interval",
+        "Victory by fall (pin), technical superiority (10-point lead), or points"
+      ],
+      "iconKey": "wrestling",
+      "linkedSportName": "Wrestling"
+    },
+    {
+      "id": "sport_archery_aadi",
+      "era": "AADI",
+      "name": "Archery",
+      "traditionalTitle": "Dhanurvidya",
+      "period": "c. 1500 BCE · Classical Antiquity",
+      "originRegion": "Subcontinent Gurukul Tradition",
+      "summary": "Revered as a science of stillness and focus — training eye, breath, and posture before the arrow leaves the string.",
+      "historyStory": "Dhanurvidya elevated archery into a meditative athletic craft. Legendary archers practiced shooting at moving reflections and sound-guided targets, forging India's timeless precision mindset.",
+      "howItIsPlayed": "Archers release arrows across fixed target distances aiming for the 10-point inner gold ring across timed ends.",
+      "urjaFormatAndRules": [
+        "30m Indian Round & 50m Recurve individual knockout brackets",
+        "Ranking round of 36 arrows followed by head-to-head set system",
+        "6 set points win the match; 1-arrow closest-to-center shoot-off on tie"
+      ],
+      "iconKey": "archery",
+      "linkedSportName": "Archery"
+    },
+    {
+      "id": "sport_kalari_aadi",
+      "era": "AADI",
+      "name": "Kalaripayattu",
+      "traditionalTitle": "Mother of Martial Arts",
+      "period": "c. 300 BCE · Sangam Era",
+      "originRegion": "Kerala & Southern Coast",
+      "summary": "One of the oldest living martial traditions on Earth, uniting explosive leaps, animal stances, and razor reflexes.",
+      "historyStory": "Born in the earthen kalari pits of Kerala, Kalaripayattu begins with Meipayattu — full-body conditioning sequences mimicking the lion, elephant, horse, wild boar, and serpent.",
+      "howItIsPlayed": "Practitioners execute choreographed agility sequences, sparring drills, and traditional shield-and-staff exchanges evaluated on balance, speed, and precision.",
+      "urjaFormatAndRules": [
+        "URJA Opening Gala Live Exhibition & Agility Challenge",
+        "Evaluated on fluidity, stance control, explosive height & timing",
+        "Open workshop session for visiting college athletes on Day 1"
+      ],
+      "iconKey": "kalari",
+      "linkedSportName": "Kalaripayattu"
+    },
+    {
+      "id": "sport_chaturanga_aadi",
+      "era": "AADI",
+      "name": "Chaturanga",
+      "traditionalTitle": "Birthplace of Chess",
+      "period": "c. 6th Century CE · Gupta Empire",
+      "originRegion": "Northern India",
+      "summary": "The 8x8 four-division strategy game that travelled the Silk Road and grew into modern global chess.",
+      "historyStory": "Named after the four wings of an ancient army — infantry (pawns), cavalry (knights), elephants (bishops), and chariots (rooks) — Chaturanga laid the rules of tactical mind sport that India dominates again today.",
+      "howItIsPlayed": "Two players command 16 pieces on an 8x8 board, maneuvering under clock pressure to checkmate the opponent's king.",
+      "urjaFormatAndRules": [
+        "9-Round Swiss Rapid (10+5) & 4-Board Inter-College Blitz Final (5+3)",
+        "FIDE touch-move & illegal-move rules enforced on digital clocks",
+        "Armageddon decider (5 min White vs 4 min Black) on Finals tie"
+      ],
+      "iconKey": "chess",
+      "linkedSportName": "Chess"
+    },
+    {
+      "id": "sport_kabaddi",
+      "era": "VIRASAT",
+      "name": "Kabaddi",
+      "traditionalTitle": "Hu-Tu-Tu · Breath of Grit",
+      "period": "Centuries-Old Village & Akhada Staple",
+      "originRegion": "Punjab, Maharashtra, Tamil Nadu & Nationwide",
+      "summary": "Zero equipment, pure lung power — breathless raids, chain tackles, and split-second escapes.",
+      "historyStory": "Played under red soil and village floodlights for generations, Kabaddi honed peripheral vision and fearless teamwork across India before conquering the Asian Games and Pro Kabaddi arenas.",
+      "howItIsPlayed": "A single raider crosses into the opponent's half chanting 'Kabaddi' in one breath, tagging defenders and crossing back over the mid-line within 30 seconds while 7 defenders attempt to trap them.",
+      "urjaFormatAndRules": [
+        "7-a-side Standard Style on competition foam mats (two 20-min halves)",
+        "30-second raid clock, Do-or-Die raid on the 3rd empty raid",
+        "Super Tackle (+2 pts) when 3 or fewer defenders stop a raider; All-Out (+2 pts)"
+      ],
+      "iconKey": "kabaddi",
+      "linkedSportName": "Kabaddi"
+    },
+    {
+      "id": "sport_khokho",
+      "era": "VIRASAT",
+      "name": "Kho-Kho",
+      "traditionalTitle": "Chase of Lightning",
+      "period": "Traditional Deccan & Maratha Heritage",
+      "originRegion": "Maharashtra & Central India",
+      "summary": "Explosive tag-and-chase sprints testing razor turns, pole dives, and instant relay hand-offs.",
+      "historyStory": "Rooted in ancient chariot-chase drills and codified in Pune in the early 20th century, Kho-Kho became one of India's fastest school and university field sports.",
+      "howItIsPlayed": "Nine chasers sit in alternating directions along a central lane while three defenders dodge across the court; passing a sharp 'Kho!' hands the chase instantly to a seated teammate.",
+      "urjaFormatAndRules": [
+        "Two innings per team; each turn lasts 9 minutes with 3-minute breaks",
+        "9 active players on court + 3 substitutes per inter-college squad",
+        "Points awarded for every defender tagged; Sky-Dive & Pole-Dive legal"
+      ],
+      "iconKey": "khokho",
+      "linkedSportName": "Kho-Kho"
+    },
+    {
+      "id": "sport_mallakhamb",
+      "era": "VIRASAT",
+      "name": "Mallakhamb",
+      "traditionalTitle": "Wrestler's Pole",
+      "period": "12th Century — Revived 18th Century",
+      "originRegion": "Maharashtra & Madhya Pradesh",
+      "summary": "Gravity-defying aerial acrobatics on a vertical teak pole or hanging rope demanding supreme core control.",
+      "historyStory": "Revived by Balambhatta Dada Deodhar in the Peshwa era to train wrestlers in grip and agility, Mallakhamb evolved into an awe-inspiring standalone gymnastic discipline.",
+      "howItIsPlayed": "Athletes mount a tapered oiled wooden pole (or cotton rope) to link holds, inversions, spins, and dismounts within a 90-second routine.",
+      "urjaFormatAndRules": [
+        "URJA Heritage Showcase featuring Pole & Rope Mallakhamb masters",
+        "Scored on difficulty, aerial balance, smooth transitions & clean dismount",
+        "Live interactive core-strength challenge for campus spectators"
+      ],
+      "iconKey": "mallakhamb",
+      "linkedSportName": "Mallakhamb"
+    },
+    {
+      "id": "sport_kushti",
+      "era": "VIRASAT",
+      "name": "Kushti",
+      "traditionalTitle": "Pehlwani Akhada",
+      "period": "16th Century to Modern Era",
+      "originRegion": "Punjab, Haryana, UP & Kolhapur",
+      "summary": "Red-clay akhada wrestling forged through dawn vyayam, mud-pit discipline, and brotherhood.",
+      "historyStory": "Blending ancient Malla-Yuddha with Persian grappling traditions, Indian akhadas produced generations of Rustam-e-Hind champions and laid the foundation for India's modern Olympic wrestling medals.",
+      "howItIsPlayed": "Grapplers enter a soft clay-and-turmeric pit, using classic Indian moves like the Dhobi Pachad and Kalajang to bring the opponent's shoulders cleanly to the soil.",
+      "urjaFormatAndRules": [
+        "URJA Traditional Kushti Exhibition + Weight-Class Mat Tournament",
+        "Clean shoulder-pin victory or technical point scoring",
+        "Strict sportsmanship & referee safety oversight"
+      ],
+      "iconKey": "wrestling",
+      "linkedSportName": "Wrestling"
+    },
+    {
+      "id": "sport_hockey",
+      "era": "VIRASAT",
+      "name": "Field Hockey",
+      "traditionalTitle": "Hockey's Golden Era · 8 Olympic Golds",
+      "period": "1928 – 1980 · World Dominance",
+      "originRegion": "Punjab, Jhansi, Bhopal & All-India",
+      "summary": "Six consecutive Olympic golds from 1928 to 1956 — artistry, wristy dribbling, and poetic team passing.",
+      "historyStory": "Between Amsterdam 1928 and Melbourne 1956, India won 6 straight Olympic hockey golds, scoring 197 goals while conceding just 8! Led by Major Dhyan Chand and later Balbir Singh Sr., India turned hockey into global poetry, adding two more golds in 1964 and 1980 and sparking a modern revival with back-to-back Olympic bronze medals in Tokyo and Paris.",
+      "howItIsPlayed": "Two 11-player sides compete across four 15-minute quarters on turf using curved sticks to thread passes and strike inside the shooting circle (D).",
+      "urjaFormatAndRules": [
+        "11-a-side Inter-College Turf Classic (four 15-minute quarters)",
+        "Penalty corners & 8-second one-on-one shootouts on knockout ties",
+        "Dedicated Golden Era Tribute Guard of Honour before the Final"
+      ],
+      "iconKey": "hockey",
+      "linkedSportName": "Hockey"
+    }
+  ],
+  "legends": [
+    {
+      "id": "leg_dhyanchand",
+      "name": "Major Dhyan Chand",
+      "sport": "Field Hockey",
+      "eraYears": "1928 – 1936",
+      "headline": "The Wizard of Hockey",
+      "story": "Widely revered as the greatest hockey player ever to hold a stick, Dhyan Chand led India to three consecutive Olympic gold medals (1928, 1932, 1936) with mesmerizing close control.",
+      "keyStats": [
+        "3× Olympic Gold Medalist",
+        "400+ International Goals",
+        "National Sports Day honored on Aug 29"
+      ],
+      "quote": "When the ball touches the stick, it should listen like music.",
+      "imageDescription": "Heritage monogram emblem for Major Dhyan Chand in Field Hockey"
+    },
+    {
+      "id": "leg_balbir",
+      "name": "Balbir Singh Sr.",
+      "sport": "Field Hockey",
+      "eraYears": "1948 – 1956",
+      "headline": "King of Olympic Finals",
+      "story": "Born in Punjab, Balbir Singh Sr. anchored independent India's hat-trick of Olympic hockey golds and still holds the unbreakable record for most goals scored in an Olympic hockey final.",
+      "keyStats": [
+        "3× Olympic Gold (1948, 1952, 1956)",
+        "5 Goals in 1952 Olympic Final",
+        "Padma Shri Awardee"
+      ],
+      "quote": "Playing for India's tricolor makes every pain disappear.",
+      "imageDescription": "Heritage monogram emblem for Balbir Singh Sr. in Field Hockey"
+    },
+    {
+      "id": "leg_jadhav",
+      "name": "K. D. Jadhav",
+      "sport": "Kushti / Wrestling",
+      "eraYears": "1952 Helsinki",
+      "headline": "Pocket Dynamo",
+      "story": "Trained in the red-soil akhadas of Satara, Khashaba Dadasaheb Jadhav stunned the world at Helsinki 1952 to win independent India's very first individual Olympic medal.",
+      "keyStats": [
+        "1952 Olympic Bronze (Bantamweight)",
+        "First Individual Indian Olympic Medalist",
+        "Trained in traditional Kushti akhadas"
+      ],
+      "quote": "An akhada teaches you never to yield an inch of ground.",
+      "imageDescription": "Heritage monogram emblem for K. D. Jadhav in Wrestling"
+    },
+    {
+      "id": "leg_milkha",
+      "name": "Milkha Singh",
+      "sport": "Athletics · 400m",
+      "eraYears": "1958 – 1962",
+      "headline": "The Flying Sikh",
+      "story": "From training barefoot on dirt tracks to shattering the 400m Olympic record in Rome 1960, Milkha Singh proved Indian sprinters belonged beside the fastest athletes on Earth.",
+      "keyStats": [
+        "4× Asian Games Gold Medalist",
+        "1958 Commonwealth Games Gold",
+        "45.6s legendary Rome 1960 run"
+      ],
+      "quote": "Hard work, willpower, and dedication — there is no shortcut to the finish line.",
+      "imageDescription": "Heritage monogram emblem for Milkha Singh in Athletics"
+    },
+    {
+      "id": "leg_ptusha",
+      "name": "P. T. Usha",
+      "sport": "Track & Field",
+      "eraYears": "1982 – 1990",
+      "headline": "Payyoli Express",
+      "story": "India's golden queen of track and field missed an Olympic medal by 1/100th of a second in 1984 and then dominated Asia with 4 gold medals at the 1986 Seoul Asian Games.",
+      "keyStats": [
+        "4 Golds + 1 Silver at 1986 Asian Games",
+        "100+ International Medals",
+        "Trailblazer for Indian women in athletics"
+      ],
+      "quote": "Every stride on the track carried a generation of Indian women forward.",
+      "imageDescription": "Heritage monogram emblem for P. T. Usha in Track & Field"
+    },
+    {
+      "id": "leg_anup",
+      "name": "Anup Kumar",
+      "sport": "Kabaddi",
+      "eraYears": "2010 – 2018",
+      "headline": "Captain Cool of Kabaddi",
+      "story": "Master of the toe-touch and calm under Do-or-Die pressure, Anup Kumar captained India to the 2016 Kabaddi World Cup title and turned Pro Kabaddi into household prime-time drama.",
+      "keyStats": [
+        "2016 Kabaddi World Cup Captain",
+        "2× Asian Games Gold (2010, 2014)",
+        "Arjuna Awardee · PKL Champion"
+      ],
+      "quote": "Calm breathing beats panic on every single raid.",
+      "imageDescription": "Heritage monogram emblem for Anup Kumar in Kabaddi"
+    },
+    {
+      "id": "leg_malleswari",
+      "name": "Karnam Malleswari",
+      "sport": "Weightlifting",
+      "eraYears": "1994 – 2000",
+      "headline": "Iron Lady of India",
+      "story": "At Sydney 2000, Karnam Malleswari lifted 240 kg to become the first Indian woman ever to stand on an Olympic podium — rewriting Indian sports history forever.",
+      "keyStats": [
+        "2000 Sydney Olympic Bronze",
+        "2× World Weightlifting Champion",
+        "First Indian Woman Olympic Medalist"
+      ],
+      "quote": "Strength is built silently, lift after lift, long before the podium.",
+      "imageDescription": "Heritage monogram emblem for Karnam Malleswari in Weightlifting"
+    },
+    {
+      "id": "leg_padukone",
+      "name": "Prakash Padukone",
+      "sport": "Badminton",
+      "eraYears": "1978 – 1983",
+      "headline": "Pioneer of World #1",
+      "story": "Conquering the All England Open in 1980 to become World No. 1, Prakash Padukone built the modern blueprint for Indian badminton academies and world champions.",
+      "keyStats": [
+        "1980 All England Open Champion",
+        "Former World No. 1",
+        "1983 World Championships Bronze"
+      ],
+      "quote": "Deception and footwork make the court twice as big for your opponent.",
+      "imageDescription": "Heritage monogram emblem for Prakash Padukone in Badminton"
+    }
+  ],
+  "pastEditions": [
+    {
+      "year": 2026,
+      "tagline": "Ignite The Spirit · Greek Mythology Edition",
+      "championCollege": "TIET Patiala",
+      "runnerUpCollege": "PEC Chandigarh",
+      "collegesCount": 42,
+      "athletesCount": 2450,
+      "highlights": [
+        "Golden-raid Kabaddi Final thriller before a packed 2,200-strong Akhada crowd",
+        "18 inter-college sports across 3 floodlit days",
+        "First women's cricket exhibition under stadium lights"
+      ]
+    },
+    {
+      "year": 2025,
+      "tagline": "Ignite The Spirit · Rise of the Arena",
+      "championCollege": "PEC Chandigarh",
+      "runnerUpCollege": "DTU Delhi",
+      "collegesCount": 38,
+      "athletesCount": 2120,
+      "highlights": [
+        "Super-Over T20 Final settled on the very last delivery",
+        "Record 340 entries in Athletics & Javelin Throw"
+      ]
+    },
+    {
+      "year": 2024,
+      "tagline": "Pulse of Champions",
+      "championCollege": "DTU Delhi",
+      "runnerUpCollege": "TIET Patiala",
+      "collegesCount": 34,
+      "athletesCount": 1860,
+      "highlights": [
+        "9-year 4×400m inter-college relay record shattered",
+        "Debut of Blitz Chess & Night 3×3 Basketball"
+      ]
+    },
+    {
+      "year": 2023,
+      "tagline": "Back on the Turf",
+      "championCollege": "TIET Patiala",
+      "runnerUpCollege": "NIT Jalandhar",
+      "collegesCount": 29,
+      "athletesCount": 1540,
+      "highlights": [
+        "Triumphant full-capacity return of campus sporting rivalries",
+        "Inaugural Heritage Kushti & Kho-Kho Showcase"
+      ]
+    }
+  ],
+  "udaanMilestones": [
+    {
+      "id": "m_1983",
+      "year": "1983",
+      "title": "Prudential World Cup",
+      "detail": "Lord's balcony triumph ignited a billion dreams and turned Indian cricket into a cultural phenomenon."
+    },
+    {
+      "id": "m_2008",
+      "year": "2008",
+      "title": "Abhinav Bindra's Olympic Gold",
+      "detail": "10m Air Rifle gold in Beijing proved Indian individual athletes could stand atop the Olympic podium."
+    },
+    {
+      "id": "m_ipl",
+      "year": "2008+",
+      "title": "IPL Broadcast Era",
+      "detail": "Floodlit stadiums, global audiences, world-class fitness, and fearless young Indian match-winners."
+    },
+    {
+      "id": "m_pkl",
+      "year": "2014+",
+      "title": "Pro Kabaddi League",
+      "detail": "Transformed India's beloved traditional sport into a prime-time televised arena spectacle."
+    }
+  ],
+  "futureChampions": [
+    {
+      "id": "fc_neeraj",
+      "name": "Neeraj Chopra",
+      "discipline": "Javelin Throw",
+      "badge": "OLYMPIC ICON",
+      "achievement": "Olympic Gold & Silver, World Champion — inspiring every campus track athlete to aim past 90m."
+    },
+    {
+      "id": "fc_gukesh",
+      "name": "D. Gukesh",
+      "discipline": "Chess",
+      "badge": "WORLD CHAMP",
+      "achievement": "Youngest World Chess Champion in history — bringing Chaturanga's crown home to India."
+    },
+    {
+      "id": "fc_olympiad",
+      "name": "Chess Olympiad Squad",
+      "discipline": "Open & Women Gold",
+      "badge": "DOUBLE GOLD",
+      "achievement": "Historic twin Olympiad gold medals proving India's unmatched depth across the 64 squares."
+    },
+    {
+      "id": "fc_asian",
+      "name": "Asian Games Contingent",
+      "discipline": "Multi-Sport Surge",
+      "badge": "100+ MEDALS",
+      "achievement": "Landmark medal haul across athletics, shooting, archery, kabaddi, squash & badminton."
+    },
+    {
+      "id": "fc_urja",
+      "name": "URJA 2027 Contenders",
+      "discipline": "Campus Athletes",
+      "badge": "NEXT GEN",
+      "achievement": "2,800+ student athletes from 45+ colleges competing right here across 4 eras of glory."
+    }
+  ]
+}

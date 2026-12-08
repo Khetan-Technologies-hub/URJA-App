@@ -264,6 +264,44 @@ are enforced once registrations move to the server (#110), which will also maint
 It refuses to run without `FIRESTORE_EMULATOR_HOST`. Running it again overwrites the same
 documents.
 
+## Fest settings and content (#106)
+
+Seven collections hold what the Users app hard-codes today (spec §5.1–5.5). Clients never write
+them. Signed-in users may read a document only when `published == true`, so queries must filter on
+it.
+
+| Collection | Callable | Fields (required in **bold**) |
+|---|---|---|
+| `festConfig/current` (the only ID) | `upsertFestConfig` | **`editionLabel`** 1–40, **`hostInstitution`** 1–80, **`festStartAt`** < **`festEndAt`** (ISO-8601 with a zone), `timezone` (`Asia/Kolkata`), **`days`**: 1–30 of `{ dayNumber, date "YYYY-MM-DD", era }`, numbered 1, 2, 3… on increasing dates inside the fest window (IST), `minAppVersion` `{ android?, ios? }` or `null` |
+| `eraContent/{aadi\|virasat\|udaan\|vijay}` | `upsertEraContent` | **`heroTitle`** 1–60 (line breaks allowed), `heroMatchId`, `heroVenueText` ≤ 80, `heroKickoffText` ≤ 40 (venue and kickoff only without a match), **`primaryCta`** `TICKET`\|`WATCH_LIVE`\|`PREDICT`\|`NONE`, `rewardText` ≤ 40, `keyMoments` up to 6 `{ label ≤ 16, iconKey }` |
+| `heritageSports/{id}` | `upsertHeritageSport` | **`era`** `AADI`\|`VIRASAT`, **`name`** 2–40, `traditionalTitle`, `period`, `originRegion` ≤ 60, **`summary`** ≤ 240, `historyStory`, `howItIsPlayed` ≤ 1500, **`urjaFormatAndRules`** 1–10 items ≤ 200, **`iconKey`**, `linkedSportId` → `sports` |
+| `legends/{id}` | `upsertLegend` | **`name`** 2–60, **`sport`** 2–40, `eraYears` ≤ 40, **`headline`** ≤ 60, **`story`** ≤ 1200, **`keyStats`** 1–6 items ≤ 80, `quote` ≤ 200, **`imageDescription`** ≤ 200, `imageUrl` https, `era` |
+| `pastEditions/{year}` | `upsertPastEdition` | **`year`** (equal to the ID), `tagline` ≤ 120, `championCollegeId` / `runnerUpCollegeId` → `colleges`, `collegesCount`, `athletesCount`, `highlights` up to 10 ≤ 200 |
+| `udaanMilestones/{id}` | `upsertUdaanMilestone` | **`year`** text ≤ 20, **`title`** ≤ 80, **`detail`** ≤ 400 |
+| `futureChampions/{id}` | `upsertFutureChampion` | **`name`** ≤ 60, **`discipline`** ≤ 40, `badge` ≤ 30, **`achievement`** ≤ 300 |
+
+The upserts work like the catalogue's (owner or organiser; `{ id, platform, reason?, ...fields }`;
+create or merge; audited; `published`, `isSample` and `sortOrder` on every document).
+
+**Fact check (second person).**
+- The server records `contentEditedBy` whenever a content field changes, and clears
+  `factCheckedBy` / `factCheckedAt`. A changed document needs a new check.
+- `factCheckContent({ collection, id, platform, reason? })` (owner or organiser) records the caller
+  as the checker. The last content editor is refused (`failed-precondition`, `details.reason:
+  SAME_PERSON`).
+- `published: true` is refused with `failed-precondition` and `details.reason: NOT_FACT_CHECKED`
+  unless `factCheckedBy` is set and differs from `contentEditedBy`. So editing published content
+  means unpublishing it in the same call, then re-checking it.
+- All three fields are server-owned; sending one is refused.
+
+`listContent({ collection? })` (owner or organiser) returns every document, drafts included, with
+these fields.
+
+`npm run seed:content` writes the demo content (`scripts/sample-content.json`, extracted from
+`DemoUrjaRepository`) plus `festConfig/current` and the four era cards to the emulator. Everything
+is `isSample: true`, published and marked fact-checked by the seed. The era cards all offer +150 for
+check-in, the real rule.
+
 ## Local checks
 
 Run `npm test` from this package. It builds the functions and runs handler and Firestore rule tests

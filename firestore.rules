@@ -101,6 +101,43 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Fest settings and editorial content (#106): written only by admin callables after a
+    // second-person fact check; signed-in users read published documents.
+    match /festConfig/{docId} {
+      allow read: if request.auth != null && resource.data.published == true;
+      allow write: if false;
+    }
+
+    match /eraContent/{docId} {
+      allow read: if request.auth != null && resource.data.published == true;
+      allow write: if false;
+    }
+
+    match /heritageSports/{docId} {
+      allow read: if request.auth != null && resource.data.published == true;
+      allow write: if false;
+    }
+
+    match /legends/{docId} {
+      allow read: if request.auth != null && resource.data.published == true;
+      allow write: if false;
+    }
+
+    match /pastEditions/{docId} {
+      allow read: if request.auth != null && resource.data.published == true;
+      allow write: if false;
+    }
+
+    match /udaanMilestones/{docId} {
+      allow read: if request.auth != null && resource.data.published == true;
+      allow write: if false;
+    }
+
+    match /futureChampions/{docId} {
+      allow read: if request.auth != null && resource.data.published == true;
+      allow write: if false;
+    }
+
     // Everything else stays closed.
     match /{document=**} {
       allow read, write: if false;

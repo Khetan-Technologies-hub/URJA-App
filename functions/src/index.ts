@@ -28,6 +28,17 @@ import {
   sendMatchNotification,
   sendUpcomingMatchReminders,
 } from "./notifications.js";
+import {
+  factCheckContentHandler,
+  listContentHandler,
+  upsertEraContentHandler,
+  upsertFestConfigHandler,
+  upsertFutureChampionHandler,
+  upsertHeritageSportHandler,
+  upsertLegendHandler,
+  upsertPastEditionHandler,
+  upsertUdaanMilestoneHandler,
+} from "./content.js";
 import { toAdminRequest } from "./roles.js";
 
 initializeApp();
@@ -108,6 +119,17 @@ export const upsertVenue = onCall(async (request) =>
 export const listCatalog = onCall(async (request) =>
   listCatalogHandler(toAdminRequest(request.data, request.auth), firestore),
 );
+
+// Fest settings and editorial content (#106). Owner or organiser; a second person fact-checks.
+export const upsertFestConfig = onCall(async (request) => upsertFestConfigHandler(toAdminRequest(request.data, request.auth), firestore));
+export const upsertEraContent = onCall(async (request) => upsertEraContentHandler(toAdminRequest(request.data, request.auth), firestore));
+export const upsertHeritageSport = onCall(async (request) => upsertHeritageSportHandler(toAdminRequest(request.data, request.auth), firestore));
+export const upsertLegend = onCall(async (request) => upsertLegendHandler(toAdminRequest(request.data, request.auth), firestore));
+export const upsertPastEdition = onCall(async (request) => upsertPastEditionHandler(toAdminRequest(request.data, request.auth), firestore));
+export const upsertUdaanMilestone = onCall(async (request) => upsertUdaanMilestoneHandler(toAdminRequest(request.data, request.auth), firestore));
+export const upsertFutureChampion = onCall(async (request) => upsertFutureChampionHandler(toAdminRequest(request.data, request.auth), firestore));
+export const factCheckContent = onCall(async (request) => factCheckContentHandler(toAdminRequest(request.data, request.auth), firestore));
+export const listContent = onCall(async (request) => listContentHandler(toAdminRequest(request.data, request.auth), firestore));
 
 export const deliverMatchNotifications = onDocumentUpdated(
   { document: "matches/{matchId}", retry: true },
