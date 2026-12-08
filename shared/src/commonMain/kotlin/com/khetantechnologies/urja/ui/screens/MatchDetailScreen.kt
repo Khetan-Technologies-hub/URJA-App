@@ -1,5 +1,7 @@
 package com.khetantechnologies.urja.ui.screens
 
+import androidx.compose.ui.semantics.contentDescription
+import com.khetantechnologies.urja.util.SpokenScore
 import androidx.compose.ui.platform.LocalDensity
 import com.khetantechnologies.urja.ui.theme.isLargeText
 import com.khetantechnologies.urja.ui.components.SpreadRow
@@ -204,7 +206,15 @@ fun MatchDetailScreen(
 @Composable
 private fun TeamScoreColumn(code: String, score: String, name: String, modifier: Modifier = Modifier) {
     val type = LocalPaperType.current
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+    // Readers hear each side once, name before score: "TIET Patiala, 164 for 4" (#128). The
+    // short code repeats the name, so it isn't read; score changes are still announced.
+    Column(
+        modifier.semantics(mergeDescendants = true) {
+            contentDescription = "$name, ${SpokenScore.of(score)}"
+            liveRegion = LiveRegionMode.Polite
+        },
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
         // Code and score grow with the text size, then step down to fit the column rather than
         // cut a digit off.
         BasicText(
@@ -222,7 +232,6 @@ private fun TeamScoreColumn(code: String, score: String, name: String, modifier:
             maxLines = 1,
             softWrap = false,
             autoSize = TextAutoSize.StepBased(minFontSize = 16.sp, maxFontSize = type.score.fontSize),
-            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         )
         Spacer(Modifier.height(4.dp))
         // One line per word at most: a word too wide for the column makes an extra line, so the
