@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds only (#93). Lets a debug build reach the local Firebase emulators over plain
+     HTTP at whatever host urja.emulatorHost names (10.0.2.2 or a LAN IP). Release builds don't
+     include this file and keep Android's default: no cleartext traffic. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

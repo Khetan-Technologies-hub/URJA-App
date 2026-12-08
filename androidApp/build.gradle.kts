@@ -1,4 +1,5 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.androidApplication)
@@ -23,6 +24,18 @@ dependencies {
     implementation("com.google.firebase:firebase-auth")
     implementation("com.google.firebase:firebase-firestore")
     implementation("com.google.firebase:firebase-messaging")
+
+    testImplementation(libs.junit)
+}
+
+// Debug builds can point at the local Firebase emulators (#93). Opt in per machine with
+// `urja.emulatorHost=10.0.2.2` (Android emulator) or your computer's LAN IP (a phone) in
+// local.properties. Release builds never read it: their host is always empty.
+val emulatorHost: String = Properties().apply {
+    rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}.getProperty("urja.emulatorHost", "").trim()
+require(emulatorHost.all { it.isLetterOrDigit() || it == '.' || it == '-' || it == ':' }) {
+    "urja.emulatorHost must be a host name or IP address, not \"$emulatorHost\"."
 }
 
 android {
@@ -42,7 +55,12 @@ android {
         }
     }
     buildTypes {
+        debug {
+            buildConfigField("String", "FIREBASE_EMULATOR_HOST", "\"$emulatorHost\"")
+        }
         release {
+            // Never the emulators in a release build, whatever local.properties says.
+            buildConfigField("String", "FIREBASE_EMULATOR_HOST", "\"\"")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -56,5 +74,6 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }

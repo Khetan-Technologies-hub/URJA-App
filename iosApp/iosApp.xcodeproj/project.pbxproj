@@ -35,6 +35,10 @@
 			isa = PBXBuildFile;
 			productRef = F1A2B3C4D5E6F708192A3B56;
 		};
+		B1A2B3C4D5E6F708192A3B57 = {
+			isa = PBXBuildFile;
+			productRef = F1A2B3C4D5E6F708192A3B57;
+		};
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -83,6 +87,7 @@
 				B1A2B3C4D5E6F708192A3B43,
 				B1A2B3C4D5E6F708192A3B54,
 				B1A2B3C4D5E6F708192A3B56,
+				B1A2B3C4D5E6F708192A3B57,
 				B1A2B3C4D5E6F708192A3B52,
 				5DE7C0E53AA03B3D7899AD9F,
 			);
@@ -134,6 +139,7 @@
 				F1A2B3C4D5E6F708192A3B4F,
 				F1A2B3C4D5E6F708192A3B55,
 				F1A2B3C4D5E6F708192A3B56,
+				F1A2B3C4D5E6F708192A3B57,
 				F1A2B3C4D5E6F708192A3B51,
 				D61F4D528A51946CD4030DA8,
 			);
@@ -487,6 +493,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = F1A2B3C4D5E6F708192A3B4C;
 			productName = FirebaseAnalytics;
+		};
+		F1A2B3C4D5E6F708192A3B57 = {
+			isa = XCSwiftPackageProductDependency;
+			package = F1A2B3C4D5E6F708192A3B4C;
+			productName = FirebaseFunctions;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
