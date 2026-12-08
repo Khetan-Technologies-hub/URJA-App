@@ -74,6 +74,33 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // The fest catalogue (#96) is written only by admin callables. Signed-in users read published
+    // documents, so their queries must filter on published == true.
+    match /sports/{sportId} {
+      allow read: if request.auth != null && resource.data.published == true;
+      allow write: if false;
+    }
+
+    match /events/{eventId} {
+      allow read: if request.auth != null && resource.data.published == true;
+      allow write: if false;
+    }
+
+    match /colleges/{collegeId} {
+      allow read: if request.auth != null && resource.data.published == true;
+      allow write: if false;
+    }
+
+    match /teams/{teamId} {
+      allow read: if request.auth != null && resource.data.published == true;
+      allow write: if false;
+    }
+
+    match /venues/{venueId} {
+      allow read: if request.auth != null && resource.data.published == true;
+      allow write: if false;
+    }
+
     // Everything else stays closed.
     match /{document=**} {
       allow read, write: if false;

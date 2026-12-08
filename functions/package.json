@@ -10,6 +10,7 @@
     "build": "tsc",
     "seed:matches": "node scripts/seed-matches.mjs",
     "seed:checkins": "node scripts/seed-checkin-sample.mjs",
+    "seed:catalog": "node scripts/seed-catalog-sample.mjs",
     "test": "npm run build && firebase emulators:exec --project demo-urja-functions --only firestore,auth \"node --test --test-concurrency=1 lib/test/*.test.js\""
   },
   "dependencies": {
