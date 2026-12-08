@@ -2,6 +2,8 @@ package com.khetantechnologies.urja.ui.screens
 
 import com.khetantechnologies.urja.ui.components.SpreadRow
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -107,6 +109,8 @@ fun EraDetailScreen(
             era.chapterLabel,
             style = type.eyebrow,
             color = accent.ink,
+            // "CHAPTER I" repeats "CHAPTER 1 OF 4" just above it, so readers skip it (TalkBack pass, #123).
+            modifier = Modifier.semantics { hideFromAccessibility() },
         )
         Spacer(Modifier.height(2.dp))
         Text(

@@ -57,6 +57,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -485,7 +486,8 @@ fun SectionTitle(
     SpreadRow(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (index != null) {
-                Text(index.uppercase(), style = type.eyebrow, color = Paper.goldInk)
+                // A visual section number: readers go straight to the heading (TalkBack pass, #123).
+                Text(index.uppercase(), style = type.eyebrow, color = Paper.goldInk, modifier = Modifier.semantics { hideFromAccessibility() })
                 Spacer(Modifier.width(8.dp))
             }
             Text(
