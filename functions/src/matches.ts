@@ -184,7 +184,8 @@ function readMatch(id: string, value: Record<string, unknown>): MatchRecord {
   if (typeof value.isStreamed !== "boolean") {
     throw new HttpsError("data-loss", `Match ${id} has an invalid stream status.`);
   }
-  if (value.sportId !== undefined && !isValidSportId(value.sportId)) {
+  // `null` means "no sport linked", the same as absent, so clearing the link can't break the list.
+  if (value.sportId !== undefined && value.sportId !== null && !isValidSportId(value.sportId)) {
     throw new HttpsError("data-loss", `Match ${id} has an invalid sport ID.`);
   }
 

@@ -86,7 +86,8 @@ doesn't track location between the two steps.
 
 A missing `checkInSites` document, or one with a missing or out-of-range field, means the sport is
 not configured: its check-in reports `NOT_OPEN` and never fails. A match without a valid `sportId`
-is not configured either. `getMatches` validates `sportId` when present but never returns it.
+is not configured either. `getMatches` validates `sportId` when present but never returns it;
+`null` counts as absent, so clearing the link is safe.
 
 Firestore rules: athletes may read only their own `checkIns` and `pointLedgers` entries, clients
 can't write either, and `checkInSites` is closed to clients (the callables use the Admin SDK).

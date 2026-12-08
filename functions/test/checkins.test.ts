@@ -390,8 +390,9 @@ test("getMatches validates sportId but never returns it", async () => {
   };
   await firestore.collection("matches").doc("with_sport").set({ ...fixture, sportId: "hockey" });
   await firestore.collection("matches").doc("without_sport").set(fixture);
+  await firestore.collection("matches").doc("zz_null_sport").set({ ...fixture, sportId: null });
   const listed = await listMatchesHandler({ data: {}, auth: { uid: UID, isOrganizer: false } }, firestore);
-  assert.deepEqual(listed.matches.map((match) => match.id), ["with_sport", "without_sport"]);
+  assert.deepEqual(listed.matches.map((match) => match.id), ["with_sport", "without_sport", "zz_null_sport"]);
   for (const match of listed.matches) assert.equal("sportId" in match, false);
 
   await firestore.collection("matches").doc("with_sport").update({ sportId: "Hockey Men" });
