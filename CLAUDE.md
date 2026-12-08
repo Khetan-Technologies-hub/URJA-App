@@ -106,5 +106,6 @@ See `docs/BACKLOG.md` for the full epic and ticket structure (E0.1–E5.7).
 ## Demo Account & Interactive Pitch Walkthrough
 - **Demo Credentials:** `demo@urja2027.edu` / `urja2027` (or tap **One-Tap Demo Pass** on the Welcome screen).
 - **Launch Splash:** A logo-only URJA'27 splash fades in on launch and hands over to the Welcome portal in about 2 seconds.
-- **Prediction Auto-Grading Demo:** Open **VIJAY → Predict**, pick your winner & bonus options on an upcoming match, tap **Demo Lock** to observe prediction locking, then tap **Simulate Final Result & Auto-Grade** to watch points credit automatically.
+- **Prediction Auto-Grading Demo (demo account only):** the store's demo lock and simulated final result lock a prediction and credit points on the device. They do nothing for a signed-in Google athlete.
+- **Server fixtures (#93):** signed-in athletes load matches from the `getMatches` callable, never demo matches; a failed load shows an error with Retry. Debug builds can use the local emulators (README "Local Firebase emulators"); release builds never do.
 - **Venue Check-In Demo:** Open **VIJAY → Check-In** on a LIVE match to test both **Inside Stands (Verified +150 pts)** and **Outside Geofence (Declined)** flows.

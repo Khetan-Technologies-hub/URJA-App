@@ -19,6 +19,17 @@ struct iOSApp: App {
     }
 }
 
+/// Debug builds only (#93): set `URJA_EMULATOR_HOST` (for example 127.0.0.1 on the Simulator,
+/// or your Mac's LAN IP on an iPhone) in Edit Scheme > Run > Environment Variables to use the
+/// local Firebase emulators. Release builds compile this to nothing, and the shared code also
+/// refuses any host when it isn't told this is a debug build.
+private func connectFirebaseEmulatorsIfRequested() {
+#if DEBUG
+    let host = ProcessInfo.processInfo.environment["URJA_EMULATOR_HOST"]
+    FirebaseEmulators.shared.connect(isDebugBuild: true, configuredHost: host)
+#endif
+}
+
 class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate, MessagingDelegate {
     private var authStateHandle: AuthStateDidChangeListenerHandle?
     private var profileListener: ListenerRegistration?
@@ -29,6 +40,7 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         FirebaseApp.configure()
+        connectFirebaseEmulatorsIfRequested()
         // The full-screen stream turns the app to landscape and back (#121).
         UrjaOrientation.shared.onChange = { [weak self] in self?.applyAllowedOrientations() }
         GoogleSignInBridgeRegistration.register()

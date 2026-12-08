@@ -194,6 +194,7 @@ private fun UdaanContent(store: UrjaAppStore, accent: com.khetantechnologies.urj
 private fun VijayContent(store: UrjaAppStore, accent: com.khetantechnologies.urja.ui.theme.EraAccent, onPredictOpen: (String) -> Unit = {}, onVenueCheckInOpen: (String) -> Unit = {}) {
     val type = LocalPaperType.current
     val checkInMatch = store.checkInMatch
+    val nextPredictableMatchId = store.nextPredictableMatch?.id
     SectionHeader("Future champions", "Next-gen athletes", accent)
     store.futureChampions.forEach { c ->
         ChampionCard(c, accent)
@@ -213,7 +214,9 @@ private fun VijayContent(store: UrjaAppStore, accent: com.khetantechnologies.urj
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
         PrimaryButton(
             text = "Predict & Win",
-            onClick = { onPredictOpen(store.matches.firstOrNull { it.status == com.khetantechnologies.urja.model.MatchStatus.UPCOMING }?.id ?: "m_bball_up") },
+            onClick = { nextPredictableMatchId?.let(onPredictOpen) },
+        // No hard-coded demo match: with nothing upcoming there is nothing to predict (#93).
+        enabled = nextPredictableMatchId != null,
             modifier = Modifier.weight(1f),
             dark = true,
         )

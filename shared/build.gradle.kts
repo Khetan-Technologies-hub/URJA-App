@@ -53,6 +53,7 @@ kotlin {
             implementation(libs.kotlinx.serialization.json)
             implementation(libs.gitlive.firebase.auth)
             implementation(libs.gitlive.firebase.firestore)
+            implementation(libs.gitlive.firebase.functions)
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)
             implementation(libs.compose.material3)
@@ -85,6 +86,7 @@ dependencies {
     add("androidMainImplementation", platform("com.google.firebase:firebase-bom:35.2.0"))
     add("androidMainImplementation", "com.google.firebase:firebase-auth")
     add("androidMainImplementation", "com.google.firebase:firebase-firestore")
+    add("androidMainImplementation", "com.google.firebase:firebase-functions")
     add("androidMainImplementation", "com.google.firebase:firebase-messaging")
     androidRuntimeClasspath(libs.compose.uiTooling)
 }

@@ -2,6 +2,7 @@ package com.khetantechnologies.urja.data
 
 import com.khetantechnologies.urja.auth.GoogleSignInResult
 import com.khetantechnologies.urja.auth.launchGoogleSignIn
+import com.khetantechnologies.urja.model.FestMatch
 import com.khetantechnologies.urja.model.PointSource
 import com.khetantechnologies.urja.model.PointTransaction
 import com.khetantechnologies.urja.model.PointsConfig
@@ -11,17 +12,20 @@ import dev.gitlive.firebase.Firebase
 import dev.gitlive.firebase.auth.GoogleAuthProvider
 import dev.gitlive.firebase.auth.auth
 import dev.gitlive.firebase.firestore.firestore
+import dev.gitlive.firebase.functions.functions
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Firebase-backed implementation of the URJA repository contracts.
  *
  * - Auth: Google Sign-In only (via Firebase Authentication).
- * - Catalog / matches / engagement: reuses the curated demo seed data.
+ * - Matches: the organisers' fixtures from the `getMatches` callable (#93). Never demo matches.
+ * - Catalog / engagement: reuses the curated demo seed data.
  * - User state: persisted as a single JSON document in Firestore so registrations, predictions,
  *   points and check-ins sync across devices. Only the owning user can read or write it.
  */
@@ -29,6 +33,24 @@ import kotlinx.serialization.json.Json
 class FirebaseUrjaRepository : DemoUrjaRepository(), UserStateRepository, ProfileRepository {
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+
+    override val servesServerFixtures: Boolean get() = true
+
+    /**
+     * Calls `getMatches` and maps the response. Throws on any failure (network, auth, server
+     * error, bad data) so the store shows an error with Retry; it never falls back to the demo
+     * matches this class inherits.
+     */
+    override suspend fun getInitialMatches(): List<FestMatch> =
+        Firebase.functions
+            .httpsCallable("getMatches", timeout = MATCHES_TIMEOUT)
+            .invoke()
+            .data(FixtureListDto.serializer())
+            .toFestMatches()
+
+    private companion object {
+        val MATCHES_TIMEOUT = 20.seconds
+    }
 
     private val users get() = Firebase.firestore.collection("users")
 

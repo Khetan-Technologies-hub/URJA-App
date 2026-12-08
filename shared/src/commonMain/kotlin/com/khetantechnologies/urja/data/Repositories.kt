@@ -60,7 +60,17 @@ interface CatalogRepository {
 }
 
 interface MatchRepository {
+    /**
+     * The fixtures to show. A server-backed implementation throws when they can't be loaded;
+     * callers must not substitute demo data for a signed-in athlete (#93).
+     */
     suspend fun getInitialMatches(): List<FestMatch>
+
+    /**
+     * True when [getInitialMatches] returns the organisers' real fixtures from the server, so a
+     * signed-in (non-demo) session must use it and nothing else. Demo data says false.
+     */
+    val servesServerFixtures: Boolean get() = false
 
     /**
      * Demo-only, pure transform used by the offline score ticker. A real backend pushes score

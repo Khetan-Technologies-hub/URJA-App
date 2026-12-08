@@ -10,13 +10,22 @@ Documents live in `matches/{matchId}`. The `id` exposed to clients is the Firest
 Each fixture contains `sport`, `stage`, `dayNumber`, `dayLabel`, `startTimeLabel`, `countdownLabel`,
 `clockOrDetail`, `venueId`, `venueName`, `teamA`, `teamAShort`, `teamB`, `teamBShort`, `scoreA`,
 `scoreB`, `status`, `isStreamed`, `streamChannel`, `streamViewers`, and `bonusQuestions`; optional
-`lockedAtLabel` and `officialWinner` match the shared `FestMatch` model. Status is `UPCOMING`,
+`lockedAtLabel` and `officialWinner` match the shared `FestMatch` model. Optional `kickoffAt` (a
+Firestore Timestamp, or epoch milliseconds) is the kickoff time: the reminder job queries it, and
+`getMatches` returns it as epoch milliseconds so the app can compute countdowns (#93). Status is `UPCOMING`,
 `LIVE`, or `COMPLETED`. Result fields are returned only after the match is `COMPLETED`.
 
 Each `bonusQuestions` item contains `id`, `kind` (`WINNING_MARGIN` or `TOP_PERFORMER`), `prompt`,
 integer `pointsReward`, and string-array `options`; `officialAnswer` is optional and is returned
 only after completion. A completed match also stores `officialWinner`, `officialBonusAnswers`
 (question ID to selected option), `resultPostedAt`, and `updatedAt`.
+
+## Sample fixtures (emulator only)
+
+`npm run seed:matches` (with `FIRESTORE_EMULATOR_HOST` set) writes five sample fixtures, IDs
+`sample_*` and stages marked "(Sample)", with kickoff times relative to now: one LIVE, three
+upcoming across three days, one completed. It refuses to run without the emulator and replaces
+only `sample_*` documents.
 
 ## Callables
 

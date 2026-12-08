@@ -3,6 +3,11 @@ package com.khetantechnologies.urja.ui.screens
 import androidx.compose.ui.platform.LocalDensity
 import com.khetantechnologies.urja.ui.theme.isLargeText
 import com.khetantechnologies.urja.ui.components.SpreadRow
+import com.khetantechnologies.urja.ui.components.MatchesLoadState
+import com.khetantechnologies.urja.ui.components.rememberNowMillis
+import com.khetantechnologies.urja.util.MatchTiming
+import com.khetantechnologies.urja.util.currentTimeMillis
+import com.khetantechnologies.urja.util.localUtcOffsetMinutes
 
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -89,7 +94,11 @@ fun MatchDetailScreen(
         Spacer(Modifier.height(Space.md))
 
         if (match == null) {
-            Text("Match not found.", style = type.meta, color = Paper.mutedInk)
+            // A notification tap can open this before the session's fixtures arrive (#93):
+            // show loading or the error with Retry, and "not found" only once they're loaded.
+            if (!MatchesLoadState(store, emptyText = null)) {
+                Text("Match not found.", style = type.meta, color = Paper.mutedInk)
+            }
             return
         }
 
@@ -147,6 +156,16 @@ fun MatchDetailScreen(
             Hairline()
             DetailRow("Kickoff", match.startTimeLabel)
             Hairline()
+            // From the server's kickoffAt when it has one, else the stored labels (#93).
+            DetailRow("Starts", MatchTiming.countdownText(match, rememberNowMillis()))
+            Hairline()
+            MatchTiming.lockedAtText(
+                match,
+                localUtcOffsetMinutes(match.kickoffAtMillis ?: currentTimeMillis()),
+            )?.let { locked ->
+                DetailRow("Predictions", locked)
+                Hairline()
+            }
             DetailRow("Venue", match.venueName)
             Hairline()
             DetailRow("Status", match.status.label)

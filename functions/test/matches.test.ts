@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, test } from "node:test";
 import { deleteApp, initializeApp, type App } from "firebase-admin/app";
-import { getFirestore, type Firestore } from "firebase-admin/firestore";
+import { getFirestore, Timestamp, type Firestore } from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/v2/https";
 import {
   listMatchesHandler,
@@ -123,6 +123,38 @@ test("match reads require auth and return matches in stable ID order", async () 
 
   const result = await listMatchesHandler({ data: {}, auth: { uid: "athlete-1", isOrganizer: false } }, firestore);
   assert.deepEqual(result.matches.map((match) => match.id), ["a_match", "z_match"]);
+});
+
+test("match reads return kickoffAt as epoch millis and omit it when absent", async () => {
+  const kickoff = Date.UTC(2027, 1, 20, 10, 30);
+  await firestore
+    .collection("matches")
+    .doc("a_timestamp")
+    .set(matchFixture({ kickoffAt: Timestamp.fromMillis(kickoff) }));
+  await firestore.collection("matches").doc("b_millis").set(matchFixture({ kickoffAt: kickoff }));
+  await firestore.collection("matches").doc("c_none").set(matchFixture());
+
+  const result = await listMatchesHandler(
+    { data: {}, auth: { uid: "athlete-1", isOrganizer: false } },
+    firestore,
+  );
+  const byId = new Map(result.matches.map((match) => [match.id, match]));
+  assert.equal(byId.get("a_timestamp")?.kickoffAt, kickoff);
+  assert.equal(byId.get("b_millis")?.kickoffAt, kickoff);
+  assert.equal(byId.get("c_none")?.kickoffAt, undefined);
+});
+
+test("match reads reject a kickoffAt that is not a timestamp or positive integer", async () => {
+  for (const kickoffAt of ["2027-02-20", -5, 1.5]) {
+    await firestore.collection("matches").doc("bad").set(matchFixture({ kickoffAt }));
+    await assert.rejects(
+      listMatchesHandler({ data: {}, auth: { uid: "athlete-1", isOrganizer: false } }, firestore),
+      (error: unknown) =>
+        error instanceof HttpsError &&
+        error.code === "data-loss" &&
+        error.message.includes("kickoff"),
+    );
+  }
 });
 
 test("match reads hide official answers until the result is completed", async () => {

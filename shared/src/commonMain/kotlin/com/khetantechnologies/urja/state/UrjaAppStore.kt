@@ -66,6 +66,8 @@ class UrjaAppStore(
     private val userStateRepo: UserStateRepository? = (authRepo as? UserStateRepository),
     val grader: PredictionGrader = DefaultPredictionGrader,
     private val profileRepo: ProfileRepository? = (authRepo as? ProfileRepository),
+    /** Matches for the demo athlete, who never sees server fixtures (#93). */
+    private val demoMatchRepo: MatchRepository = DemoUrjaRepository(),
 ) {
     private val storeScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -111,9 +113,24 @@ class UrjaAppStore(
     val isSignedIn: Boolean
         get() = currentUser != null
 
-    // Live fest data (populated by loadInitialData, which is suspend)
+    // Live fest data. Matches belong to the session (#93): a signed-in athlete gets the server's
+    // fixtures, the demo athlete gets demo matches, and a signed-out app has none.
     var matches by mutableStateOf<List<FestMatch>>(emptyList())
         private set
+
+    /** Where the current session's matches stand; screens show loading / error / empty from it. */
+    var matchesLoad by mutableStateOf<MatchesLoad>(MatchesLoad.Idle)
+        private set
+
+    /**
+     * True while a real (non-demo) athlete is signed in on a server-backed store. Such a session
+     * only ever sees server fixtures, and the demo-only match actions do nothing in it.
+     */
+    var isServerSession by mutableStateOf(false)
+        private set
+
+    // Bumped on every load and on sign-out, so a slow response for an old session is dropped.
+    private var matchesGeneration = 0
     var liveTickCount by mutableIntStateOf(0)
         private set
     var lastLiveSyncLabel by mutableStateOf("Live • synced just now")
@@ -396,7 +413,12 @@ class UrjaAppStore(
         futureChampions = catalogRepo.getVijayFutureChampions()
         events = catalogRepo.getEvents()
         venues = catalogRepo.getVenues()
-        matches = matchRepo.getInitialMatches()
+        // A demo-only store has its matches before sign-in (links opened at launch resolve against
+        // them). A server-backed store loads them when a session starts, never demo data first.
+        if (!matchRepo.servesServerFixtures && currentUser == null) {
+            matches = matchRepo.getInitialMatches()
+            matchesLoad = MatchesLoad.Ready
+        }
         goodies = engagementRepo.getGoodies()
         seedLeaderboard = engagementRepo.getSeedLeaderboard()
         isDataLoaded = true
@@ -718,10 +740,61 @@ class UrjaAppStore(
 
     suspend fun signInWithDemoAccount() {
         val demo = authRepo.demoUser()
-        completeSignIn(demo, "Signed in with Demo Athlete Pass (${demo.name} · ${demo.college}).")
+        completeSignIn(demo, "Signed in with Demo Athlete Pass (${demo.name} · ${demo.college}).", isDemo = true)
+        // Demo data is local and instant, so it is in place before this returns.
+        loadMatches()
     }
 
-    private fun completeSignIn(profile: UserProfile, toast: String) {
+    /**
+     * Loads the session's matches (#93). A server session calls the server and, on failure or an
+     * empty list, shows that state: it never falls back to demo matches. Also the Retry action.
+     */
+    suspend fun loadMatches() {
+        if (currentUser == null) return
+        val generation = ++matchesGeneration
+        val source = if (isServerSession) matchRepo else demoMatchRepo
+        matchesLoad = MatchesLoad.Loading
+        val result = try {
+            Result.success(source.getInitialMatches())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+        if (generation != matchesGeneration) return
+        result
+            .onSuccess {
+                matches = it
+                matchesLoad = MatchesLoad.Ready
+            }
+            .onFailure {
+                matches = emptyList()
+                matchesLoad = MatchesLoad.Error(MATCHES_LOAD_ERROR)
+            }
+    }
+
+    /**
+     * The next match that can still be predicted, for the "Predict" shortcuts on Home, the era
+     * pages and Rewards. Null when nothing is upcoming, so those buttons disable instead of
+     * opening a hard-coded demo match (#93).
+     */
+    val nextPredictableMatch: FestMatch?
+        get() = matches
+            .filter { grader.canPredict(it) }
+            .minWithOrNull(compareBy<FestMatch> { it.dayNumber }.thenBy { it.kickoffAtMillis ?: Long.MAX_VALUE })
+
+    /** Retry from an error state, without blocking the caller. */
+    fun retryMatches() {
+        storeScope.launch { loadMatches() }
+    }
+
+    private fun completeSignIn(profile: UserProfile, toast: String, isDemo: Boolean = false) {
+        isServerSession = !isDemo && matchRepo.servesServerFixtures
+        if (isServerSession) {
+            // Clear anything from a previous session; the fixtures load below, once signed in.
+            matches = emptyList()
+            matchesLoad = MatchesLoad.Loading
+        }
         hasFinishedIntro = true
         currentUser = profile
         backStack = listOf(UrjaRoute.Hub)
@@ -732,6 +805,7 @@ class UrjaAppStore(
         }
         feedbackMessage = toast
         celebrationTick += 1
+        if (isServerSession) storeScope.launch { loadMatches() }
         // Pull persisted state from the backend so it syncs across devices.
         userStateRepo?.let { repo ->
             storeScope.launch {
@@ -780,6 +854,13 @@ class UrjaAppStore(
             claimedBonusIds = emptySet()
         }
         currentUser = null
+        // The next session loads its own matches; a late response for this one is dropped.
+        matchesGeneration++
+        if (isServerSession) {
+            matches = emptyList()
+            matchesLoad = MatchesLoad.Idle
+        }
+        isServerSession = false
         activeEra = UrjaEra.AADI
         backStack = listOf(UrjaRoute.Welcome)
         // A link held for this sign-in must not open for the next account.
@@ -872,13 +953,18 @@ class UrjaAppStore(
 
     // --- Live Simulation & Match State Progression (E0.6, E3.4) ---
 
+    // The three functions below are demo-only: they invent scores and results on the device.
+    // A server session gets scores and results from the organisers (#93, #94), so they do nothing.
+
     fun tickLiveMatches() {
+        if (isServerSession) return
         liveTickCount++
         matches = matches.map { matchRepo.simulateLiveScoreTick(it, liveTickCount) }
         lastLiveSyncLabel = "Live • updated ${liveTickCount * 5}s ago"
     }
 
     fun startUpcomingMatchForDemo(matchId: String) {
+        if (isServerSession) return
         val target = matches.firstOrNull { it.id == matchId } ?: return
         if (target.status != MatchStatus.UPCOMING) return
         val started = target.copy(
@@ -899,6 +985,7 @@ class UrjaAppStore(
         officialWinner: String? = null,
         officialBonusAnswers: Map<String, String>? = null,
     ) {
+        if (isServerSession) return
         val target = matches.firstOrNull { it.id == matchId } ?: return
         if (target.status == MatchStatus.COMPLETED) return
 
@@ -1217,3 +1304,18 @@ fun selectCheckInMatch(matches: List<FestMatch>): FestMatch? =
         .filter { it.status == MatchStatus.LIVE }
         .sortedBy { it.dayNumber }
         .firstOrNull()
+
+/** The current session's match list load (#93). */
+sealed interface MatchesLoad {
+    /** Signed out: nothing to load. */
+    data object Idle : MatchesLoad
+
+    data object Loading : MatchesLoad
+
+    /** Loaded. The list may be empty when no fixtures are published yet. */
+    data object Ready : MatchesLoad
+
+    data class Error(val message: String) : MatchesLoad
+}
+
+internal const val MATCHES_LOAD_ERROR = "Couldn't load the fixtures. Check your connection and try again."

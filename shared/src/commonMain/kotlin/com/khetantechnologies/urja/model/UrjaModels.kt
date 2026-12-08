@@ -285,6 +285,12 @@ data class FestMatch(
     val lockedAtLabel: String? = null,
     val officialWinner: String? = null,
     val bonusQuestions: List<PredictionBonusQuestion> = emptyList(),
+    /**
+     * Kickoff in epoch milliseconds, from the server (#93). When set, the countdown and lock
+     * text are computed from it ([com.khetantechnologies.urja.util.MatchTiming]); demo matches
+     * leave it null and keep [countdownLabel] / [lockedAtLabel].
+     */
+    val kickoffAtMillis: Long? = null,
 )
 
 @Serializable
