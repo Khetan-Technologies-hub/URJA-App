@@ -90,6 +90,49 @@ are not spendable for Firebase accounts.
 `getMyPredictions` includes grading fields after a result is processed. Client-writable user state
 is not an authority for prediction grades or prediction-source transactions.
 
+## Admin roles and audit log
+
+URJA Admin access uses a `role` custom claim: `owner`, `organiser`, `scorer`, `desk` or `viewer`.
+`owner`, `organiser` and `scorer` also carry `organizer: true`, so `publishMatchUpdate` accepts
+them unchanged. `desk` and `viewer` do not. A role change reaches the app on the next ID-token
+refresh. Other custom claims on the account are kept when a role changes.
+
+Every admin callable checks access with `requireRole(request, ...roles)` (`src/roles.ts`). The uid,
+email and role come only from the verified ID token. A signed-out caller gets `unauthenticated`; any
+other role gets `permission-denied`.
+
+- `setAdminRole({ email, role, platform, reason? })`, owner only. `role` is one of the five roles or
+  `null` to revoke. `platform` is `android`, `ios` or `desktop`. `reason` is optional text up to 500
+  characters. Returns `{ uid, role, changed }`. The account must have signed in once (`not-found`
+  otherwise). An owner can't remove or lower their own role (`failed-precondition`). Setting the
+  role an account already has writes nothing and returns `changed: false`, but re-applies the
+  claims, so a call that failed while setting claims can simply be retried.
+- `getAuditLog({ pageSize?, pageToken? })`, owner only. Returns `{ entries, nextPageToken }`, newest
+  first. `pageSize` is 1–100 (default 50). Pass the returned `nextPageToken` to get the next page;
+  it is `null` on the last page. Timestamps are ISO-8601 strings.
+
+`adminUsers/{uid}` holds `email`, `role`, `grantedBy`, `grantedAt` and `active`. A revoke sets
+`role: null`, `active: false`, `revokedBy` and `revokedAt`, and keeps the record.
+
+`adminAuditLog/{id}` holds `actorUid`, `actorEmail`, `role` (the actor's), `platform`, `action` (the
+callable name), `target` (document path), `before`, `after`, optional `reason`, and a server `at`
+timestamp. Entries are written with `writeAuditEntry` (`src/audit.ts`) inside the same transaction
+as the change. `before`/`after` are redacted: emails become `a***@domain`, and `phone`,
+`phoneNumber` and `rollNumber` keep only their last two characters. Firestore rules deny all client
+access to both collections.
+
+### First owner
+
+`scripts/bootstrap-owner.mjs <email>` makes the first owner and refuses if an active owner already
+exists. The account must have signed in once. Build first with `npm run build`.
+
+- **Emulator (default):** it refuses to run unless `FIRESTORE_EMULATOR_HOST` and
+  `FIREBASE_AUTH_EMULATOR_HOST` are set, and marks the record `isSample: true`.
+- **Production:** run by the Manager only, with `--production --project <id>` and the emulator
+  variables unset.
+
+Its audit entry uses `platform: "script"` and `action: "bootstrapOwner"`.
+
 ## Local checks
 
 Run `npm test` from this package. It builds the functions and runs handler and Firestore rule tests
