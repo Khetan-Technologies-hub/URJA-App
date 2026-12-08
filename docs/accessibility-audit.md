@@ -87,6 +87,7 @@ Screenshots are in [`docs/screenshots/ticket-66/`](screenshots/ticket-66/). Prof
 | `fix-match-detail-200.jpg` | Fix 1, before and after |
 | `fix-entry-pass-200.jpg` | Fix 2, before and after |
 | `phone-landscape-200-rail.jpg` | Exception E1: the nav rail runs off the bottom in phone landscape |
+| `tablet-live-hero-landscape.jpg` | The capped Live hero on a landscape tablet, at 100% and 200% |
 | `tablet-nav-portrait-landscape.jpg` | The tablet nav after #120: a bottom bar in portrait and a full-height rail in landscape, at 100% and 200% |
 
 The `android-tablet-landscape-*` grids were recaptured on 8 Dec 2026, after the #120 change (full width, full-height rail). The `android-tablet-portrait-*` grids predate it, so they still show the side rail. Portrait now has the bottom bar, as `tablet-nav-portrait-landscape.jpg` shows.
@@ -134,7 +135,9 @@ The Product Owner asked during the audit for the tablet nav to be fixed in this 
 - **The rail's five tabs** spread evenly down its full height, instead of bunching under the logo.
 - **Tablets fill the screen.** The app used to be capped at 820/1080 dp wide and centred, which left the rail floating in an empty band. Now it runs edge to edge.
 
-Checked on the Lenovo tablet in both orientations, at 100% and 200%. New test: `railTabsSpreadOverItsFullHeight`. The layout unit test now expects a bottom bar in tablet portrait.
+- **The Live hero on a landscape tablet** has a height cap. A full-width 16:9 photo filled the screen, so it now takes 45% of the screen height, growing with text size up to 80% so the pills and caption still fit. Phones and tablet portrait keep 16:9. Evidence: `tablet-live-hero-landscape.jpg`.
+
+Checked on the Lenovo tablet in both orientations, at 100% and 200%. New tests: `railTabsSpreadOverItsFullHeight`, `liveHeroIsCappedOnALandscapeTablet` and `liveHeroKeepsItsShapeOnAPhone`. The layout unit test now expects a bottom bar in tablet portrait.
 
 ## Accepted Scanner suggestions
 

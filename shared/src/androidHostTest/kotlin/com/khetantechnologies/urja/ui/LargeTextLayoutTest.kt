@@ -354,6 +354,23 @@ class LargeTextLayoutTest {
         assertTrue("Spoken names don't start with the visible label: ${namesNotStartingWithLabel()}", namesNotStartingWithLabel().isEmpty())
     }
 
+    /** On a landscape tablet the Live hero is capped, so the match cards show without scrolling (#66 / #120). */
+    @Test
+    fun liveHeroIsCappedOnALandscapeTablet() {
+        show(fontScale = 1f, width = 1280.dp, height = 800.dp) { LiveScreen(store = store, onModal = {}) }
+        val hero = compose.onNodeWithTag("live-hero").getUnclippedBoundsInRoot()
+        val tall = hero.bottom - hero.top
+        assertTrue("Hero is $tall tall on an 800 dp screen: expected at most half", tall <= 400.dp)
+    }
+
+    @Test
+    fun liveHeroKeepsItsShapeOnAPhone() {
+        show(fontScale = 1f) { LiveScreen(store = store, onModal = {}) }
+        val hero = compose.onNodeWithTag("live-hero").getUnclippedBoundsInRoot()
+        val ratio = (hero.right - hero.left).value / (hero.bottom - hero.top).value
+        assertTrue("Phone hero ratio $ratio: expected 16:9", ratio in 1.76f..1.79f)
+    }
+
     /** #120: the real tab shell puts a bottom bar under a portrait tablet's content. */
     @Test
     fun tabletPortraitShellHasABottomBar() {

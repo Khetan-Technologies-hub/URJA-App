@@ -64,7 +64,8 @@ Each fix except the contrast one has a regression test in `LargeTextLayoutTest`;
   - **`useNavigationRail`** is now `isTablet && isLandscape`, so tablet portrait gets the bottom bar.
   - **`contentMaxWidth`** is `Dp.Infinity` on tablets, so the app fills the screen. It was 820/1080 dp, centred.
 - `.../ui/components/PaperKit.kt`: `UrjaNavigationRail` has a weighted spacer around each tab, so the tabs spread down the rail's full height.
-- `docs/screenshots/ticket-66/tablet-nav-portrait-landscape.jpg`: the tablet in both orientations, at 100% and 200%.
+- `.../ui/screens/LiveScreen.kt`: on a landscape tablet, `StreamPlate` takes 45% of the screen height instead of a full-width 16:9, growing with text size up to 80%. Phones and tablet portrait keep 16:9. Tagged `live-hero` for tests.
+- `docs/screenshots/ticket-66/tablet-nav-portrait-landscape.jpg` and `tablet-live-hero-landscape.jpg`: the tablet nav in both orientations, and the capped Live hero, at 100% and 200%.
 
 ### Tests
 - `shared/src/androidHostTest/.../ui/LargeTextLayoutTest.kt`: new tests:
@@ -77,6 +78,7 @@ Each fix except the contrast one has a regression test in `LargeTextLayoutTest`;
   - `liveCardButtonsNameTheirMatch` and `scheduleTicketButtonsNameTheirMatch`.
   - `railBesideHeaderNamesTheLogoOnce`.
   - `railTabsSpreadOverItsFullHeight`.
+  - `liveHeroIsCappedOnALandscapeTablet` and `liveHeroKeepsItsShapeOnAPhone`.
   - `tabletPortraitShellHasABottomBar` and `tabletLandscapeShellHasASideRail`: these render the real tab shell (`TabShell` in `App.kt` is now `internal` so tests can use it).
   - The Live and Schedule button tests also check that each spoken name starts with its visible label (WCAG 2.5.3).
 - `shared/src/commonTest/.../UrjaAppLogicTest.kt`: the layout test now expects a bottom bar in tablet portrait, and `Dp.Infinity` as the max width on tablets.
@@ -90,7 +92,7 @@ Each fix except the contrast one has a regression test in `LargeTextLayoutTest`;
    ./gradlew :shared:testAndroidHostTest
    ./gradlew :androidApp:assembleDebug
    ```
-   All 91 host tests should pass.
+   All 93 host tests should pass.
 2. Install the debug APK on an Android phone. Set **Settings → Display → Font size** to the largest (200%), then open:
    - **Match detail** for "TIET Patiala vs PEC Chandigarh" (`adb shell am start -a android.intent.action.VIEW -d urja://match/m_cric_live`). "Chandigarh" stays whole.
    - **Profile → View full stub.** "OFFLINE READY" is one pill, and "#URJ-4092" is on one line.
@@ -140,5 +142,4 @@ Each fix except the contrast one has a regression test in `LargeTextLayoutTest`;
 - **Scanner on the sign-in sheet:** needs a signed-out device.
 - **PO sign-off:** exception E4 and Scanner suggestions S1–S6.
 - **#121:** phones stay in portrait, and a full-screen live stream in landscape.
-- **Live hero on a landscape tablet:** now that the app is full width, the 16:9 hero photo fills most of the screen before the cards. It's usable, but it might want a height cap.
 - **CI:** `build-and-test` and `iOS build and test` pass on PR #122. iOS is untested on a device, and the PR says so.
