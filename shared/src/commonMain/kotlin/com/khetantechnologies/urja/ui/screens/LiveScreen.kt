@@ -1,5 +1,8 @@
 package com.khetantechnologies.urja.ui.screens
 
+import androidx.compose.ui.platform.testTag
+import com.khetantechnologies.urja.ui.theme.LocalUrjaLayoutInfo
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.platform.LocalDensity
 import com.khetantechnologies.urja.ui.components.ButtonPair
 
@@ -136,7 +139,16 @@ private fun StreamPlate(match: FestMatch, onCheer: () -> Unit) {
         // Taller at large text so the pills on top and the caption below don't meet; the
         // picture crops to fill, so it still never letterboxes.
         val tallness = LocalDensity.current.fontScale.coerceIn(1f, 2f)
-        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f / tallness)) {
+        // On a landscape tablet a full-width 16:9 plate would fill the screen before the match
+        // cards, so it gets a height cap instead: 45% of the screen, more at large text so the
+        // pills and caption still fit (#66 / #120).
+        val layout = LocalUrjaLayoutInfo.current
+        val plateSize = if (layout.isTablet && layout.isLandscape) {
+            Modifier.height((layout.screenHeight * (0.45f * tallness)).coerceAtMost(layout.screenHeight * 0.8f))
+        } else {
+            Modifier.aspectRatio(16f / 9f / tallness)
+        }
+        Box(Modifier.fillMaxWidth().then(plateSize).testTag("live-hero")) {
             Image(
                 painterResource(Res.drawable.stream_cricket),
                 contentDescription = null,
@@ -155,7 +167,10 @@ private fun StreamPlate(match: FestMatch, onCheer: () -> Unit) {
             Box(
                 Modifier.fillMaxSize().background(
                     Brush.verticalGradient(
-                        0.55f to Color.Transparent,
+                        // Dark from the caption's top down: the stands behind the venue name are
+                        // bright, and Scanner flagged its contrast (audit #66).
+                        0.35f to Color.Transparent,
+                        0.6f to Paper.dark.copy(alpha = 0.8f),
                         1f to Paper.dark.copy(alpha = 0.92f),
                     ),
                 ),
@@ -273,10 +288,11 @@ private fun ScoreboardCard(match: FestMatch, store: UrjaAppStore, onModal: (Fest
         Spacer(Modifier.height(Space.sm))
         ButtonPair(
             first = { m ->
-                SecondaryButton("Watch Stream", onClick = { onLiveStreamOpen(match.id) }, modifier = m, dark = true)
+                // Each card repeats these buttons, so readers also hear which match (Scanner, audit #66).
+                SecondaryButton("Watch Stream", onClick = { onLiveStreamOpen(match.id) }, modifier = m.semantics { contentDescription = "Watch stream, ${match.teamA} vs ${match.teamB}" }, dark = true)
             },
             second = { m ->
-                PrimaryButton("Check-In", onClick = { onModal(FestModal.OFFLINE_VERIFICATION) }, modifier = m, dark = true)
+                PrimaryButton("Check-In", onClick = { onModal(FestModal.OFFLINE_VERIFICATION) }, modifier = m.semantics { contentDescription = "Check-In, ${match.teamA} vs ${match.teamB}" }, dark = true)
             },
         )
     }

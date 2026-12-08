@@ -59,8 +59,9 @@ fun computeUrjaLayoutInfo(maxWidth: Dp, maxHeight: Dp): UrjaLayoutInfo {
     }
     val isLandscape = maxWidth > maxHeight
     val isTablet = maxWidth >= 600.dp
-    // Use side NavigationRail on tablets/foldables or wide landscape viewports
-    val useNavigationRail = maxWidth >= 600.dp
+    // Side rail only on wide landscape screens; a tablet in portrait keeps the phone's bottom
+    // bar (Product Owner, 7 Dec 2026, #66 / #120).
+    val useNavigationRail = isTablet && isLandscape
     val useSplitAuthLayout = maxWidth >= 700.dp && maxHeight >= 460.dp
 
     val horizontalPadding = when (sizeClass) {
@@ -70,10 +71,11 @@ fun computeUrjaLayoutInfo(maxWidth: Dp, maxHeight: Dp): UrjaLayoutInfo {
         UrjaWindowSizeClass.EXPANDED_TABLET -> 28.dp
     }
 
+    // On tablets the app, rail and bar included, fills the screen edge to edge rather than
+    // sitting in a centred column with empty bands either side (#66 / #120).
     val contentMaxWidth = when (sizeClass) {
         UrjaWindowSizeClass.COMPACT_PHONE, UrjaWindowSizeClass.PHONE -> Dp.Unspecified
-        UrjaWindowSizeClass.MEDIUM_TABLET -> 820.dp
-        UrjaWindowSizeClass.EXPANDED_TABLET -> 1080.dp
+        UrjaWindowSizeClass.MEDIUM_TABLET, UrjaWindowSizeClass.EXPANDED_TABLET -> Dp.Infinity
     }
 
     val formMaxWidth = if (isTablet) 540.dp else Dp.Unspecified

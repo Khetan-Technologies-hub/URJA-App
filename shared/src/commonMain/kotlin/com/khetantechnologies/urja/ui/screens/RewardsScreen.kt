@@ -1,5 +1,6 @@
 package com.khetantechnologies.urja.ui.screens
 
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.platform.LocalDensity
 import com.khetantechnologies.urja.ui.theme.isLargeText
 import com.khetantechnologies.urja.ui.components.SpreadRow
@@ -240,12 +241,14 @@ private fun ProductCard(item: GoodieItem, coins: Int, modifier: Modifier, onRede
                 if (image != null) {
                     Image(
                         painterResource(image),
-                        contentDescription = item.name,
+                        // Not just the name, which the title below already reads (audit #66).
+                        contentDescription = "Photo of ${item.name}",
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop,
                     )
                 } else {
-                    Text("🎫", style = type.monoBig, modifier = Modifier.align(Alignment.Center))
+                    // Stand-in for a missing photo: decoration, hidden from readers (audit #66).
+                    Text("🎫", style = type.monoBig, modifier = Modifier.align(Alignment.Center).clearAndSetSemantics {})
                 }
                 Pill(item.tag.uppercase(), Paper.white, Paper.goldInk, Modifier.padding(6.dp))
             }
@@ -293,12 +296,13 @@ private fun WideRewardRow(item: GoodieItem, coins: Int, onRedeem: () -> Unit) {
                 if (image != null) {
                     Image(
                         painterResource(image),
-                        contentDescription = item.name,
+                        // Not just the name, which the title below already reads (audit #66).
+                        contentDescription = "Photo of ${item.name}",
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop,
                     )
                 } else {
-                    Text("🎫", style = type.monoBig)
+                    Text("🎫", style = type.monoBig, modifier = Modifier.clearAndSetSemantics {})
                 }
             }
             },

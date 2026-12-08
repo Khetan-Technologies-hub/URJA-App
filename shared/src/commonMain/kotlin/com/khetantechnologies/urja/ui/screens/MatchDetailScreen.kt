@@ -201,7 +201,15 @@ private fun TeamScoreColumn(code: String, score: String, name: String, modifier:
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         )
         Spacer(Modifier.height(4.dp))
-        Text(name, style = type.title, color = Paper.page, textAlign = TextAlign.Center)
+        // One line per word at most: a word too wide for the column makes an extra line, so the
+        // name steps down in size rather than breaking mid-word ("Chandiga / rh", audit #66).
+        BasicText(
+            name,
+            style = type.title.copy(textAlign = TextAlign.Center),
+            color = { Paper.page },
+            maxLines = name.split(' ').size,
+            autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = type.title.fontSize),
+        )
     }
 }
 

@@ -1,5 +1,9 @@
 package com.khetantechnologies.urja.ui
 
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import com.khetantechnologies.urja.TabShell
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
@@ -27,6 +31,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.khetantechnologies.urja.model.FestModal
 import com.khetantechnologies.urja.model.FestTab
 import com.khetantechnologies.urja.model.UrjaEra
 import com.khetantechnologies.urja.state.UrjaAppStore
@@ -42,8 +47,11 @@ import com.khetantechnologies.urja.ui.components.UrjaNavBar
 import com.khetantechnologies.urja.ui.components.UrjaNavigationRail
 import com.khetantechnologies.urja.ui.screens.AuthSheet
 import com.khetantechnologies.urja.ui.screens.EraDetailScreen
+import com.khetantechnologies.urja.ui.screens.FestModalSheet
 import com.khetantechnologies.urja.ui.screens.HomeScreen
+import com.khetantechnologies.urja.ui.screens.LegendDetailPopup
 import com.khetantechnologies.urja.ui.screens.LegendDetailScreen
+import com.khetantechnologies.urja.ui.screens.VenueDetailPopup
 import com.khetantechnologies.urja.ui.screens.LiveScreen
 import com.khetantechnologies.urja.ui.screens.LiveStreamScreen
 import com.khetantechnologies.urja.ui.screens.MatchDetailScreen
@@ -299,6 +307,162 @@ class LargeTextLayoutTest {
         assertNothingClipped("Schedule")
     }
 
+    // ------------------------------------------------------------ Accessibility Scanner (audit #66)
+
+    /** Image descriptions that only repeat a text already on screen, which Scanner flags as duplicates. */
+    private fun imagesRepeatingText(): List<String> {
+        val nodes = compose.onAllNodes(SemanticsMatcher("any") { true }).fetchSemanticsNodes()
+        val texts = nodes.flatMap { n -> n.config.getOrElseNullable(SemanticsProperties.Text) { null }.orEmpty().map { t -> t.text } }.toSet()
+        return nodes.flatMap { n -> n.config.getOrElseNullable(SemanticsProperties.ContentDescription) { null }.orEmpty() }
+            .filter { it in texts }
+    }
+
+    /** Buttons a reader can't tell apart: the same name on more than one clickable item. */
+    private fun repeatedButtonNames(): List<String> {
+        val buttons = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick)).fetchSemanticsNodes()
+        val names = buttons.map { n ->
+            n.config.getOrElseNullable(SemanticsProperties.ContentDescription) { null }?.joinToString()
+                ?: n.config.getOrElseNullable(SemanticsProperties.Text) { null }.orEmpty().joinToString { t -> t.text }
+        }
+        return names.groupingBy { it }.eachCount().filter { it.value > 1 }.keys.toList()
+    }
+
+    /**
+     * WCAG 2.5.3 (label in name): a button whose spoken name differs from its visible text must
+     * start with that text, so voice-control users can say what they see. Review of PR #122 found
+     * "Check in, …" on a button showing "Check-In".
+     */
+    private fun namesNotStartingWithLabel(): List<String> =
+        compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick)).fetchSemanticsNodes().mapNotNull { n ->
+            val name = n.config.getOrElseNullable(SemanticsProperties.ContentDescription) { null }?.joinToString()
+                ?: return@mapNotNull null
+            val label = n.config.getOrElseNullable(SemanticsProperties.Text) { null }.orEmpty().joinToString { t -> t.text }
+            "'$name' shows '$label'".takeIf { label.isNotBlank() && !name.lowercase().startsWith(label.lowercase()) }
+        }
+
+    @Test
+    fun liveCardButtonsNameTheirMatch() {
+        show(fontScale = 1f, height = 4000.dp) { LiveScreen(store = store, onModal = {}) }
+        assertTrue("Live repeats button names: ${repeatedButtonNames()}", repeatedButtonNames().isEmpty())
+        assertTrue("Spoken names don't start with the visible label: ${namesNotStartingWithLabel()}", namesNotStartingWithLabel().isEmpty())
+    }
+
+    @Test
+    fun scheduleTicketButtonsNameTheirMatch() {
+        show(fontScale = 1f, height = 4000.dp) { ScheduleScreen(store = store, onModal = {}) }
+        assertTrue("Schedule repeats button names: ${repeatedButtonNames()}", repeatedButtonNames().isEmpty())
+        assertTrue("Spoken names don't start with the visible label: ${namesNotStartingWithLabel()}", namesNotStartingWithLabel().isEmpty())
+    }
+
+    /** On a landscape tablet the Live hero is capped, so the match cards show without scrolling (#66 / #120). */
+    @Test
+    fun liveHeroIsCappedOnALandscapeTablet() {
+        show(fontScale = 1f, width = 1280.dp, height = 800.dp) { LiveScreen(store = store, onModal = {}) }
+        val hero = compose.onNodeWithTag("live-hero").getUnclippedBoundsInRoot()
+        val tall = hero.bottom - hero.top
+        assertTrue("Hero is $tall tall on an 800 dp screen: expected at most half", tall <= 400.dp)
+    }
+
+    @Test
+    fun liveHeroKeepsItsShapeOnAPhone() {
+        show(fontScale = 1f) { LiveScreen(store = store, onModal = {}) }
+        val hero = compose.onNodeWithTag("live-hero").getUnclippedBoundsInRoot()
+        val ratio = (hero.right - hero.left).value / (hero.bottom - hero.top).value
+        assertTrue("Phone hero ratio $ratio: expected 16:9", ratio in 1.76f..1.79f)
+    }
+
+    /** #120: the real tab shell puts a bottom bar under a portrait tablet's content. */
+    @Test
+    fun tabletPortraitShellHasABottomBar() {
+        show(fontScale = 1f, width = 800.dp, height = 1280.dp) { TabShell(store, rememberSaveableStateHolder()) }
+        val home = compose.onNodeWithText("Home").getUnclippedBoundsInRoot()
+        val profile = compose.onNodeWithText("Profile").getUnclippedBoundsInRoot()
+        assertTrue("Home tab at ${home.top}: expected in the bottom bar", home.top > 1180.dp)
+        assertTrue("Tabs should share one row: Home ${home.top}, Profile ${profile.top}", home.top == profile.top)
+    }
+
+    /** #120: the real tab shell puts a full-height rail at the left edge of a landscape tablet. */
+    @Test
+    fun tabletLandscapeShellHasASideRail() {
+        show(fontScale = 1f, width = 1280.dp, height = 800.dp) { TabShell(store, rememberSaveableStateHolder()) }
+        val home = compose.onNodeWithText("Home").getUnclippedBoundsInRoot()
+        val profile = compose.onNodeWithText("Profile").getUnclippedBoundsInRoot()
+        assertTrue("Home tab at x=${home.left}: expected in a rail at the left edge", home.right < 100.dp)
+        assertTrue("Tabs should share one column: Home ${home.left}, Profile ${profile.left}", home.left == profile.left)
+        assertTrue("Profile tab at ${profile.bottom}: expected near the bottom of the rail", profile.bottom > 640.dp)
+    }
+
+    /** Product Owner (#66 / #120): the rail's tabs spread over its full height, not bunched at the top. */
+    @Test
+    fun railTabsSpreadOverItsFullHeight() {
+        show(fontScale = 1f, width = 1280.dp, height = 800.dp) {
+            UrjaNavigationRail(selected = FestTab.HOME, onSelect = {})
+        }
+        val home = compose.onNodeWithText("Home").getUnclippedBoundsInRoot()
+        val profile = compose.onNodeWithText("Profile").getUnclippedBoundsInRoot()
+        assertTrue("Home label at ${home.top}: expected a gap under the logo", home.top > 100.dp)
+        assertTrue("Profile label at ${profile.bottom}: expected in the bottom fifth", profile.bottom > 640.dp)
+    }
+
+    @Test
+    fun railBesideHeaderNamesTheLogoOnce() {
+        show(fontScale = 1f, width = 800.dp) {
+            Row {
+                UrjaNavigationRail(selected = FestTab.HOME, onSelect = {})
+                UrjaHeader(era = UrjaEra.AADI, coins = 100, unread = false, onCoins = {}, onBell = {})
+            }
+        }
+        val logos = compose.onAllNodes(
+            SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("URJA Logo")),
+        ).fetchSemanticsNodes().size
+        assertTrue("The logo is named $logos times", logos == 1)
+    }
+
+    @Test
+    fun legendPhotoIsNotNamedLikeItsHeading() {
+        show(fontScale = 1f) { LegendDetailPopup(store.legends.first(), onClose = {}) }
+        assertTrue("Images repeat on-screen text: ${imagesRepeatingText()}", imagesRepeatingText().isEmpty())
+    }
+
+    @Test
+    fun venuePhotoIsNotNamedLikeItsHeading() {
+        show(fontScale = 1f) { VenueDetailPopup(store.venues.first(), onClose = {}) }
+        assertTrue("Images repeat on-screen text: ${imagesRepeatingText()}", imagesRepeatingText().isEmpty())
+    }
+
+    @Test
+    fun rewardPhotosAreNotNamedLikeTheirTitles() {
+        show(fontScale = 1f) { RewardsScreen(store = store, onModal = {}) }
+        assertTrue("Images repeat on-screen text: ${imagesRepeatingText()}", imagesRepeatingText().isEmpty())
+    }
+
+    @Test
+    fun passportStampsReadAsOneItemEach() {
+        show(fontScale = 1f) { ProfileScreen(store = store, onModal = {}) }
+        val lone = SemanticsMatcher(
+            description = "a lone stamp state",
+            matcher = { node ->
+                val words = node.config.getOrElseNullable(SemanticsProperties.Text) { null }.orEmpty().map { t -> t.text } +
+                    node.config.getOrElseNullable(SemanticsProperties.ContentDescription) { null }.orEmpty()
+                words.isNotEmpty() && words.all { it in setOf("Verified", "Locked", "VERIFIED OFFLINE", "LOCKED") }
+            },
+        )
+        val count = compose.onAllNodes(lone).fetchSemanticsNodes().size
+        assertTrue("Passport has $count reader items that only say a stamp's state", count == 0)
+    }
+
+    /** Accessibility Scanner (audit #66): a lone "IST" on every slot was flagged as a duplicate description. */
+    @Test
+    fun scheduleReadsEachTimeAsOneItem() {
+        show(fontScale = 1f) { ScheduleScreen(store = store, onModal = {}) }
+        val loneIst = SemanticsMatcher(
+            description = "reads only 'IST'",
+            matcher = { node -> node.config.getOrElseNullable(SemanticsProperties.Text) { null }?.map { text -> text.text } == listOf("IST") },
+        )
+        val count = compose.onAllNodes(loneIst).fetchSemanticsNodes().size
+        assertTrue("Schedule has $count reader items that only say 'IST'", count == 0)
+    }
+
     @Test
     fun liveAt200Percent() {
         show { LiveScreen(store = store, onModal = {}) }
@@ -337,6 +501,52 @@ class LargeTextLayoutTest {
         show { MatchDetailScreen(matchId = matchId, store = store, onBack = {}) }
         assertNothingClipped("Match detail")
     }
+
+    /**
+     * Team names are exempt from the clipping check (they may ellipsize in one-line score rows),
+     * but match detail wraps them under the score, so a word must never break mid-word there.
+     * Audit #66 found "PEC Chandigarh" splitting as "Chandiga / rh" on a Galaxy A15 at 200%.
+     */
+    /** Offline verification, notifications and the ticket stub: audit #66 found the stub's pill and pass code split. */
+    @Test
+    fun festSheetsAt200Percent() {
+        var modal by mutableStateOf(FestModal.entries.first())
+        show { AnimatedVisibility(visible = true) { FestModalSheet(modal, store, onClose = {}) } }
+        FestModal.entries.forEach {
+            modal = it
+            assertNothingClipped("$it sheet")
+        }
+    }
+
+    @Test
+    fun matchDetailNeverSplitsATeamNameWordAt200Percent() {
+        var shown by mutableStateOf(store.matches.first().id)
+        show { MatchDetailScreen(matchId = shown, store = store, onBack = {}) }
+        val split = store.matches.flatMap { match ->
+            shown = match.id
+            compose.waitForIdle()
+            splitTexts().filter { it in setOf(match.teamA, match.teamB) }
+        }
+        assertTrue("Match detail splits a team name mid-word at 200%: $split", split.isEmpty())
+    }
+
+    /** Texts with a word broken across two lines, team names included. */
+    private fun splitTexts(): List<String> =
+        compose.onAllNodes(
+            SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult),
+            useUnmergedTree = true,
+        ).fetchSemanticsNodes().mapNotNull { node ->
+            val results = mutableListOf<TextLayoutResult>()
+            node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+            val layout = results.firstOrNull() ?: return@mapNotNull null
+            val text = layout.layoutInput.text.text
+            text.takeIf {
+                (0 until layout.lineCount - 1).any { line ->
+                    val end = layout.getLineEnd(line)
+                    end in 1 until text.length && text[end - 1].isLetterOrDigit() && text[end].isLetterOrDigit()
+                }
+            }
+        }
 
     @Test
     fun predictMatchAt200Percent() {

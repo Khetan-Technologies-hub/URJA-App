@@ -1,5 +1,6 @@
 package com.khetantechnologies.urja.ui.screens
 
+import androidx.compose.ui.semantics.semantics
 import com.khetantechnologies.urja.ui.components.StackAtLargeText
 import com.khetantechnologies.urja.ui.components.SpreadRow
 import androidx.compose.foundation.layout.FlowRow
@@ -238,7 +239,9 @@ private fun StampTile(stamp: FestShowcase.PassportStamp, modifier: Modifier) {
     val stampBorder = if (stamp.verified) {
         if (modern) Paper.goldInk else accent.ink
     } else Paper.ruleStrong
-    Box(modifier) {
+    // One reader item per stamp ("ERA 1, Verified, AADI…"), not a lone "Verified" and
+    // "VERIFIED OFFLINE" repeated on every card (Accessibility Scanner, audit #66).
+    Box(modifier.semantics(mergeDescendants = true) {}) {
         PaperCard(
             modifier = Modifier.heightIn(min = 140.dp).fillMaxHeight(),
             padding = Space.sm,

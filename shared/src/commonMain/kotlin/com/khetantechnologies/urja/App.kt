@@ -318,9 +318,9 @@ private fun AnimatedContentTransitionScope<UrjaRoute?>.overlayTransition(): Cont
     return (enter togetherWith exit).using(null)
 }
 
-/** Header, the selected tab's content and the bottom bar (or side rail on wide screens). */
+/** Header, the selected tab's content and the bottom bar (or side rail on wide screens). Internal for tests. */
 @Composable
-private fun TabShell(store: UrjaAppStore, tabStates: SaveableStateHolder) {
+internal fun TabShell(store: UrjaAppStore, tabStates: SaveableStateHolder) {
     val layout = LocalUrjaLayoutInfo.current
     val header = @Composable {
         UrjaHeader(
