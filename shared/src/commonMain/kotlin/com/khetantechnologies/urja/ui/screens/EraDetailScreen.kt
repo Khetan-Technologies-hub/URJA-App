@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.sp
 import com.khetantechnologies.urja.model.HeritageSport
 import com.khetantechnologies.urja.model.LegendProfile
 import com.khetantechnologies.urja.model.UrjaEra
+import com.khetantechnologies.urja.state.CHECK_IN_CLOSED_NOTE
 import com.khetantechnologies.urja.state.UrjaAppStore
 import com.khetantechnologies.urja.ui.components.BackButton
 import com.khetantechnologies.urja.ui.components.PageMargin
@@ -188,6 +189,7 @@ private fun UdaanContent(store: UrjaAppStore, accent: com.khetantechnologies.urj
 @Composable
 private fun VijayContent(store: UrjaAppStore, accent: com.khetantechnologies.urja.ui.theme.EraAccent, onPredictOpen: (String) -> Unit = {}, onVenueCheckInOpen: (String) -> Unit = {}) {
     val type = LocalPaperType.current
+    val checkInMatch = store.checkInMatch
     SectionHeader("Future champions", "Next-gen athletes", accent)
     store.futureChampions.forEach { c ->
         ChampionCard(c, accent)
@@ -213,10 +215,15 @@ private fun VijayContent(store: UrjaAppStore, accent: com.khetantechnologies.urj
         )
         PrimaryButton(
             text = "Check-In",
-            onClick = { onVenueCheckInOpen(store.matches.firstOrNull { it.status == com.khetantechnologies.urja.model.MatchStatus.UPCOMING }?.id ?: "m_cric_live") },
+            onClick = { checkInMatch?.let { onVenueCheckInOpen(it.id) } },
             modifier = Modifier.weight(1f),
+            enabled = checkInMatch != null,
             dark = true,
         )
+    }
+    if (checkInMatch == null) {
+        Spacer(Modifier.height(6.dp))
+        Text(CHECK_IN_CLOSED_NOTE, style = type.meta, color = Paper.mutedInk)
     }
 }
 

@@ -1189,6 +1189,13 @@ class UrjaAppStore(
 
     fun getMatchById(matchId: String): FestMatch? = matches.firstOrNull { it.id == matchId }
 
+    /**
+     * The match every Check-In entry point opens: the first LIVE match in schedule order, or
+     * `null` when nothing is live (the buttons are then disabled). See [selectCheckInMatch].
+     */
+    val checkInMatch: FestMatch?
+        get() = selectCheckInMatch(matches)
+
     private fun computePredictionAccuracy(): Int {
         val graded = predictions.values.filter { it.isGraded }
         if (graded.isEmpty()) return 80
@@ -1196,3 +1203,17 @@ class UrjaAppStore(
         return ((won * 100) / graded.size).coerceIn(0, 100)
     }
 }
+
+/** Shown under every disabled Check-In entry point when no match is LIVE (#67). */
+const val CHECK_IN_CLOSED_NOTE = "Check-in opens when a match is live"
+
+/**
+ * Venue check-in is only accepted while a match is LIVE ([UrjaAppStore.submitVenueCheckIn]), so
+ * check-in always targets a LIVE match. With several LIVE, the first in schedule order wins:
+ * earliest [FestMatch.dayNumber], then list order within a day (the order the Schedule shows).
+ */
+fun selectCheckInMatch(matches: List<FestMatch>): FestMatch? =
+    matches
+        .filter { it.status == MatchStatus.LIVE }
+        .sortedBy { it.dayNumber }
+        .firstOrNull()

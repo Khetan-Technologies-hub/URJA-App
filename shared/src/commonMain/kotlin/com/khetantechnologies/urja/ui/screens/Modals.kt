@@ -66,6 +66,7 @@ import com.khetantechnologies.urja.model.FestModal
 import com.khetantechnologies.urja.notifications.NotificationPermissionStatus
 import com.khetantechnologies.urja.notifications.getNotificationPermissionStatus
 import com.khetantechnologies.urja.notifications.openNotificationSettings
+import com.khetantechnologies.urja.state.CHECK_IN_CLOSED_NOTE
 import com.khetantechnologies.urja.state.UrjaAppStore
 import com.khetantechnologies.urja.ui.components.EraBadge
 import com.khetantechnologies.urja.ui.components.Hairline
@@ -199,7 +200,8 @@ private fun SheetHeading(eyebrow: String, title: String, subtitle: String, onClo
 private fun CheckInSheet(store: UrjaAppStore, onClose: () -> Unit) {
     val type = LocalPaperType.current
     var option by remember { mutableStateOf(0) }
-    val match = store.matches.firstOrNull { it.id == "m_cric_live" }
+    // Only a LIVE match can be checked in to; null means nothing is live and the sheet cannot submit (#67).
+    val match = store.checkInMatch
 
     SheetHeading(
         eyebrow = "PROOF OF PRESENCE",
@@ -254,7 +256,11 @@ private fun CheckInSheet(store: UrjaAppStore, onClose: () -> Unit) {
     }
 
     Spacer(Modifier.height(Space.sm))
-    if (match != null) {
+    if (match == null) {
+        PaperCard(padding = Space.sm) {
+            Text(CHECK_IN_CLOSED_NOTE, style = type.meta, color = Paper.mutedInk)
+        }
+    } else {
         PaperCard(padding = Space.sm) {
             // At large text the badge moves up beside the eyebrow, so the match name gets the full
             // width instead of splitting "Chandigarh" (audit #66).
@@ -313,14 +319,16 @@ private fun CheckInSheet(store: UrjaAppStore, onClose: () -> Unit) {
         PrimaryButton(
             text = "Submit & Claim +150",
             onClick = {
+                val live = match ?: return@PrimaryButton
                 store.submitVenueCheckIn(
-                    matchId = match?.id ?: "m_cric_live",
+                    matchId = live.id,
                     photoSourceLabel = if (option == 0) "Arena QR" else "Camera + GPS",
                     distanceMeters = 22,
                 )
                 onClose()
             },
             modifier = Modifier.weight(1.6f),
+            enabled = match != null,
         )
     }
 }
