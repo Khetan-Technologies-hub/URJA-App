@@ -7,7 +7,8 @@ Tickets #66 and #123 · Part of #78 · Audit of the fixes in #81, #82, #83 and #
 > the [reader-order pass](#talkback-pass-123). Every exception and Scanner item has a sign-off. Still open:
 >
 > 1. **iOS**: every iPhone row, VoiceOver and Xcode Accessibility Inspector need a Mac. Tracked in #123.
-> 2. **Fails linked to open tickets**: #127 (profile-setup field labels) and #128 (spoken scores).
+> 2. **Fails linked to open tickets**: #128 (spoken scores). #127 (profile-setup field labels) is fixed:
+>    each field's label is now part of its edit box (host test `profileSetupFieldsReadTheirLabelAndValue`).
 > 3. **A live TalkBack listen** by a person, before release. The reader-order pass below covers
 >    what TalkBack is given, not what it says. See [its limits](#what-this-pass-doesnt-cover).
 
@@ -52,7 +53,7 @@ The **names / roles** and **touch targets** columns come from the tree audit, wh
 |---|---|---|---|---|---|---|---|---|---|
 | Splash | P | P (logo labelled) | — | P | P | P | P | P (logo only) | — (shown for 2 s) |
 | Sign-in sheet | P | P | P | P (test) | P | P | P (split layout) | P | P ([#123](#sign-in-sheet-scanner-123)) |
-| Profile setup | P | **F** ([#127](#talkback-pass-123)) | P | X ([E4](#accepted-exceptions)) | P | P | P | **F** ([#127](#talkback-pass-123)) | P |
+| Profile setup | P | F→P ([#127](https://github.com/Khetan-Technologies-hub/URJA-App/issues/127)) | P | X ([E4](#accepted-exceptions)) | P | P | P | F→P ([#127](https://github.com/Khetan-Technologies-hub/URJA-App/issues/127)) | P |
 | Home | P | P | P | P | P | P (ticker stops) | P | F→P ([13](#fixed-in-this-pr)); **F** ([#128](#talkback-pass-123)) | P |
 | Era detail: AADI | P | P | P | P | P | P | P | F→P ([14](#fixed-in-this-pr)) | P |
 | Era detail: VIRASAT | P | P | P | P | P | P | P | F→P ([14](#fixed-in-this-pr)) | P |
@@ -182,7 +183,7 @@ Scanned on 8 Dec 2026 on the Galaxy A15, signed out, at 100% text, with Accessib
 |---|---|---|
 | #120: tablet layout | Bottom nav bar in tablet portrait and side rail in landscape. The rail's items spread over its full height. The app fills the whole screen. | **Done in this PR**, at the PO's request (8 Dec 2026). See the tablet nav change below. |
 | #121: phone orientation | Phones stay in portrait. A full-screen button on the live stream opens it in landscape. | New behaviour. The stream screen is still a placeholder. |
-| #127: profile-setup field labels | Each field's spoken name is its placeholder, not its visible label, and a filled field reads only its value. Fails WCAG 1.3.1, 2.5.3 and 4.1.2. | Needs a change to how the field and its label are built, and a check that the 200% layout still holds. More than a one-line fix. |
+| #127: profile-setup field labels | Each field's spoken name was its placeholder, not its visible label, and a filled field read only its value. Failed WCAG 1.3.1, 2.5.3 and 4.1.2. | **Fixed by #127:** the label is drawn inside the field's decoration, so the edit box's name is "ROLL NUMBER" followed by its value or hint, and the label isn't a separate item. Checked by a host test and the 200% layout test; still to hear on a device in the live TalkBack listen. |
 | #128: spoken scores | "164/4" is read as written, and Match detail reads "TIET, 164/4, TIET Patiala". | A spoken-score helper used on five screens. More than a one-line fix. |
 | #126: iOS VoiceOver focus return | `AccessibilityFocusReturn.ios.kt` is a no-op, so VoiceOver focus doesn't return to the trigger when a sheet closes. From #83's handoff. | Not a small fix: it needs UIKit accessibility calls, and a Mac to build and verify. Filed as its own ticket from #123. |
 
