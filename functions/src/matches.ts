@@ -43,7 +43,19 @@ type MatchRecord = {
   officialWinner?: string | null;
   bonusQuestions: BonusQuestion[];
   officialBonusAnswers?: Record<string, string>;
+  /**
+   * Stable sport ID, e.g. `athletics_400m`, keying `checkInSites/{sportId}` (#85). Stored on the
+   * match document and validated when present, but never returned by `getMatches`.
+   */
+  sportId?: string;
 };
+
+const SPORT_ID_PATTERN = /^[a-z0-9_]{1,64}$/;
+
+/** A sport ID is lowercase letters, digits and underscores, 1–64 characters. */
+export function isValidSportId(value: unknown): value is string {
+  return typeof value === "string" && SPORT_ID_PATTERN.test(value);
+}
 
 type HandlerRequest<T> = {
   data: T;
@@ -171,6 +183,9 @@ function readMatch(id: string, value: Record<string, unknown>): MatchRecord {
   }
   if (typeof value.isStreamed !== "boolean") {
     throw new HttpsError("data-loss", `Match ${id} has an invalid stream status.`);
+  }
+  if (value.sportId !== undefined && !isValidSportId(value.sportId)) {
+    throw new HttpsError("data-loss", `Match ${id} has an invalid sport ID.`);
   }
 
   const isCompleted = value.status === "COMPLETED";

@@ -50,6 +50,17 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Venue check-ins are written by trusted callables; athletes may only read their own (#85).
+    match /checkIns/{userId}/matches/{matchId} {
+      allow read: if request.auth != null && request.auth.uid == userId;
+      allow write: if false;
+    }
+
+    // Per-sport venue settings are read only by callables through the Admin SDK.
+    match /checkInSites/{sportId} {
+      allow read, write: if false;
+    }
+
     match /pointsAccounts/{userId} {
       allow read, write: if false;
     }
