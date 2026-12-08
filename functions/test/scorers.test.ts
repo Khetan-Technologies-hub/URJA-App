@@ -12,6 +12,7 @@ import {
   applyPendingScorer,
   assignSportScorerHandler,
   getMyAdminProfileHandler,
+  getScoringDefinitionsHandler,
   listScorersHandler,
   pendingId,
 } from "../src/scorers.js";
@@ -263,4 +264,15 @@ test("owners and organisers still update any match", async () => {
   await match("m_none", null);
   assert.equal((await publishAs(ORGANISER, { matchId: "m_football", status: "LIVE" })).status, "LIVE");
   assert.equal((await publishAs(OWNER, { matchId: "m_none", status: "LIVE" })).status, "LIVE");
+});
+
+test("getScoringDefinitions gives scorers only their sports", async () => {
+  await assignSportScorerHandler(await requestAs(OWNER, assign("cricket", SCORER)), firestore, auth);
+  const mine = await getScoringDefinitionsHandler(await requestAs(SCORER, {}), firestore);
+  assert.deepEqual(mine.sports.map((entry) => entry.id), ["cricket"]);
+  assert.deepEqual(mine.sports[0].scoring, STARTER_PRESETS.cricket);
+  const all = await getScoringDefinitionsHandler(await requestAs(ORGANISER, {}), firestore);
+  assert.deepEqual(all.sports.map((entry) => [entry.id, entry.scoring === null]), [["cricket", false], ["football", true]]);
+  await auth.createUser({ email: LATER, password });
+  await assert.rejects(getScoringDefinitionsHandler(await requestAs(LATER, {}), firestore), rejectsWith("permission-denied"));
 });

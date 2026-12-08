@@ -16,6 +16,7 @@ Backend for URJA Admin #19, #20 and #21.
   - `assignSportScorer` (owner only) adds or removes a sport for an email. The first sport grants `scorer`; the last one removed takes it away. It sets claims (`role`, `organizer`, `sportIds`), revokes refresh tokens, and audits every change.
   - An email that has never signed in gets a pending assignment, applied on first sign-in (auth trigger) or by `getMyAdminProfile`.
   - `listScorers` (owner/organiser) lists accounts with sports and pending assignments.
+  - `getScoringDefinitions` (owner/organiser/scorer) returns the sports the caller may score with their scoring. URJA Admin #21's scorer portal needs it, because scorers can't call `listCatalog`.
 - **`publishMatchUpdate`:** a `scorer` may update only matches whose `sportId` is in their `sportIds` claim. Otherwise it's refused with `SPORT_NOT_ASSIGNED`, or `NO_SPORT` when the match has no `sportId`; nothing is written. Owners and organisers are unchanged.
 
 ## Files changed
@@ -36,7 +37,7 @@ Backend for URJA Admin #19, #20 and #21.
 
 ## How to test
 
-1. `npm --prefix functions test`: 69/69 pass against the emulators. I used a copy of `firebase.json` on other ports, as 9099 was taken.
+1. `npm --prefix functions test`: 70/70 pass against the emulators. I used a copy of `firebase.json` on other ports, as 9099 was taken.
 2. `npm run seed:catalog` (after `npm run build`, with the Firestore emulator): 11 sports, 9 of them with a scoring preset.
 
 ## Acceptance criteria
@@ -65,7 +66,8 @@ Backend for URJA Admin #19, #20 and #21.
    Admin #19's shared rule must use the same limits.
 6. **`GAMES` display renders as a plain number.** Badminton's "21-18, 12-10" game history can't be built from counters that only move by steps. The badminton preset shows games won and current points ("2 (14)"); chess counts board wins and draws.
 7. The **first-sign-in trigger** uses the v1 `auth.user().onCreate` trigger; v2 has no plain onCreate without Identity Platform blocking functions.
-8. `matches.scorerUids` (the old per-match design) was never built, so nothing had to be removed.
+8. **Added `getScoringDefinitions`** in a follow-up commit for Admin #21. Scorers can't call the owner/organiser-only `listCatalog`, so they had no way to read their buttons.
+9. `matches.scorerUids` (the old per-match design) was never built, so nothing had to be removed.
 
 ## Open questions
 

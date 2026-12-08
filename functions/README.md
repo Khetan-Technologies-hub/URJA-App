@@ -208,6 +208,10 @@ when the match has no `sportId`. Nothing is written. Owners and organisers are u
 - `listScorers()`, owner or organiser. Returns `{ scorers }`: every account with sports, and every
   pending assignment, with `uid` (`null` when pending), `email`, `role`, `sportIds`, `assignedBy`,
   `assignedAt` and `pending`, sorted by email.
+- `getScoringDefinitions()`, owner, organiser or scorer. Returns `{ sports: [{ id, name, scoring }] }`
+  sorted by id: every sport for owners and organisers, only a scorer's own sports for a scorer.
+  `scoring` is `null` for a sport that isn't set up. URJA Admin's scorer portal (#21) builds its
+  board from it.
 - `getMyAdminProfile()`, any signed-in account. Applies a pending assignment and returns
   `{ role, sportIds, applied }`. After `applied: true` the app refreshes its ID token.
 

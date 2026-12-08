@@ -293,3 +293,36 @@ export async function listScorersHandler(
 }
 
 
+
+export type ScoringDefinitionEntry = { id: string; name: string; scoring: unknown };
+
+/**
+ * `getScoringDefinitions()`, owner, organiser or scorer (#114, for URJA Admin #21). Returns the
+ * sports the caller may score with their scoring definitions: every sport for owners and
+ * organisers, only the `sportIds` in a scorer's record. Sports without scoring are included with
+ * `scoring: null`, so the portal can say a sport isn't set up.
+ */
+export async function getScoringDefinitionsHandler(
+  request: AdminRequest<unknown>,
+  firestore: Firestore,
+): Promise<{ sports: ScoringDefinitionEntry[] }> {
+  const caller = requireRole(request, "owner", "organiser", "scorer");
+  let ids: string[] | null = null;
+  if (caller.role === "scorer") {
+    const record = (await firestore.collection(ADMIN_USERS_COLLECTION).doc(caller.uid).get()).data();
+    ids = sportIdsOf(record?.sportIds);
+  }
+  const snapshot = await firestore.collection("sports").get();
+  const sports = snapshot.docs
+    .filter((document) => ids === null || ids.includes(document.id))
+    .map((document) => {
+      const data = document.data();
+      return {
+        id: document.id,
+        name: typeof data.name === "string" ? data.name : document.id,
+        scoring: data.scoring ?? null,
+      };
+    })
+    .sort((a, b) => a.id.localeCompare(b.id));
+  return { sports };
+}

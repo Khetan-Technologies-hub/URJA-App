@@ -34,6 +34,7 @@ import {
   applyPendingScorer,
   assignSportScorerHandler,
   getMyAdminProfileHandler,
+  getScoringDefinitionsHandler,
   listScorersHandler,
 } from "./scorers.js";
 
@@ -99,6 +100,10 @@ export const assignSportScorer = onCall(async (request) =>
 
 export const listScorers = onCall(async (request) =>
   listScorersHandler(toAdminRequest(request.data, request.auth), firestore),
+);
+
+export const getScoringDefinitions = onCall(async (request) =>
+  getScoringDefinitionsHandler(toAdminRequest(request.data, request.auth), firestore),
 );
 
 export const getMyAdminProfile = onCall(async (request) =>
