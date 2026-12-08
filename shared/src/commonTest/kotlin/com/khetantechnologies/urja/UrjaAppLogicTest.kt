@@ -4,6 +4,7 @@ import androidx.compose.ui.unit.dp
 import com.khetantechnologies.urja.data.DefaultPredictionGrader
 import com.khetantechnologies.urja.data.clearCachedProfile
 import com.khetantechnologies.urja.model.CheckInStatus
+import com.khetantechnologies.urja.model.FestMatch
 import com.khetantechnologies.urja.model.MatchStatus
 import com.khetantechnologies.urja.model.NotificationCategory
 import com.khetantechnologies.urja.model.PointsConfig
@@ -12,6 +13,7 @@ import com.khetantechnologies.urja.model.UrjaRoute
 import com.khetantechnologies.urja.model.UserPrediction
 import com.khetantechnologies.urja.model.formatPoints
 import com.khetantechnologies.urja.state.UrjaAppStore
+import com.khetantechnologies.urja.state.selectCheckInMatch
 import com.khetantechnologies.urja.ui.content.FestShowcase
 import com.khetantechnologies.urja.ui.theme.UrjaWindowSizeClass
 import com.khetantechnologies.urja.ui.theme.computeUrjaLayoutInfo
@@ -20,6 +22,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class UrjaAppLogicTest {
@@ -204,6 +207,67 @@ class UrjaAppLogicTest {
         // Upcoming match rejected
         val upcomingAttempt = store.submitVenueCheckIn("m_bball_up", "Camera", 40)
         assertTrue(upcomingAttempt.isFailure)
+    }
+
+    // ---- #67: every Check-In entry point targets the LIVE match ----
+
+    /** Seed matches re-labelled with the given statuses, so each case uses real match shapes. */
+    private suspend fun seedMatches(vararg statuses: Pair<String, MatchStatus>): List<FestMatch> {
+        val seed = loadedStore().matches
+        return statuses.map { (id, status) -> seed.first { it.id == id }.copy(status = status) }
+    }
+
+    @Test
+    fun checkInMatchPicksLiveOverUpcoming() = runTest {
+        val matches = seedMatches(
+            "m_bball_up" to MatchStatus.UPCOMING,
+            "m_cric_live" to MatchStatus.LIVE,
+            "m_foot_up" to MatchStatus.UPCOMING,
+        )
+        assertEquals("m_cric_live", selectCheckInMatch(matches)?.id)
+    }
+
+    @Test
+    fun checkInMatchIsNullWithOnlyUpcomingOnlyCompletedOrNoMatches() = runTest {
+        assertNull(selectCheckInMatch(seedMatches("m_bball_up" to MatchStatus.UPCOMING, "m_foot_up" to MatchStatus.UPCOMING)))
+        assertNull(selectCheckInMatch(seedMatches("m_hockey_done" to MatchStatus.COMPLETED, "m_foot_done" to MatchStatus.COMPLETED)))
+        assertNull(selectCheckInMatch(emptyList()))
+    }
+
+    @Test
+    fun checkInMatchUsesFirstLiveInScheduleOrder() = runTest {
+        // A day-2 LIVE match listed before a day-1 LIVE match: the earlier day wins.
+        val acrossDays = seedMatches(
+            "m_foot_up" to MatchStatus.LIVE, // day 2
+            "m_kab_live" to MatchStatus.LIVE, // day 1
+        )
+        assertEquals("m_kab_live", selectCheckInMatch(acrossDays)?.id)
+
+        // Same day: list order (the order the Schedule shows) decides.
+        val sameDay = seedMatches(
+            "m_kab_live" to MatchStatus.LIVE, // day 1
+            "m_cric_live" to MatchStatus.LIVE, // day 1
+        )
+        assertEquals("m_kab_live", selectCheckInMatch(sameDay)?.id)
+    }
+
+    @Test
+    fun seededStoreChecksInToALiveMatchAndSubmitStillRejectsOthers() = runTest {
+        val store = loadedStore()
+        store.signInWithDemoAccount()
+
+        assertEquals(MatchStatus.LIVE, assertNotNull(store.checkInMatch).status)
+        assertEquals("m_cric_live", store.checkInMatch?.id)
+        val checkInsBefore = store.checkIns
+
+        val upcoming = store.submitVenueCheckIn("m_bball_up", "Camera", 10)
+        assertEquals("Venue check-in is only open while a match is LIVE.", upcoming.exceptionOrNull()?.message)
+        val completed = store.submitVenueCheckIn("m_hockey_done", "Camera", 10)
+        assertEquals("Venue check-in is only open while a match is LIVE.", completed.exceptionOrNull()?.message)
+        val unknown = store.submitVenueCheckIn("m_does_not_exist", "Camera", 10)
+        assertEquals("Match not found.", unknown.exceptionOrNull()?.message)
+        // Rejected attempts record nothing.
+        assertEquals(checkInsBefore, store.checkIns)
     }
 
     @Test

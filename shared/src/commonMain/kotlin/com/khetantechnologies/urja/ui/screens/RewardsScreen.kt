@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import com.khetantechnologies.urja.model.FestModal
 import com.khetantechnologies.urja.model.GoodieItem
 import com.khetantechnologies.urja.model.formatPoints
+import com.khetantechnologies.urja.state.CHECK_IN_CLOSED_NOTE
 import com.khetantechnologies.urja.state.UrjaAppStore
 import com.khetantechnologies.urja.ui.components.CoinButton
 import com.khetantechnologies.urja.ui.components.PageMargin
@@ -75,6 +76,7 @@ import urjaapp.shared.generated.resources.merch_sipper
 fun RewardsScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onPredictOpen: (String) -> Unit = {}, onVenueCheckInOpen: (String) -> Unit = {}) {
     val type = LocalPaperType.current
     val coins = store.pointsBalance
+    val checkInMatch = store.checkInMatch
     val remaining = (FestShowcase.NEXT_RANK_POINTS - coins).coerceAtLeast(0)
     val progress = coins.toFloat() / FestShowcase.NEXT_RANK_POINTS
     val grid = store.goodies.take(4)
@@ -135,13 +137,18 @@ fun RewardsScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onPredictOp
                 second = { m ->
                     PrimaryButton(
                         text = "Check-In",
-                        onClick = { onVenueCheckInOpen(store.matches.firstOrNull { it.status == com.khetantechnologies.urja.model.MatchStatus.UPCOMING }?.id ?: "m_cric_live") },
+                        onClick = { checkInMatch?.let { onVenueCheckInOpen(it.id) } },
+                        enabled = checkInMatch != null,
                         modifier = m,
                         icon = Icons.Outlined.PhotoCamera,
                         dark = true,
                     )
                 },
             )
+            if (checkInMatch == null) {
+                Spacer(Modifier.height(6.dp))
+                Text(CHECK_IN_CLOSED_NOTE, style = type.meta, color = Paper.muted)
+            }
         }
 
         Spacer(Modifier.height(SectionGap))
@@ -157,12 +164,17 @@ fun RewardsScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onPredictOp
             second = { m ->
                 PrimaryButton(
                     text = "Check-In",
-                    onClick = { onVenueCheckInOpen(store.matches.firstOrNull { it.status == com.khetantechnologies.urja.model.MatchStatus.UPCOMING }?.id ?: "m_cric_live") },
+                    onClick = { checkInMatch?.let { onVenueCheckInOpen(it.id) } },
+                    enabled = checkInMatch != null,
                     modifier = m,
                     dark = true,
                 )
             },
         )
+        if (checkInMatch == null) {
+            Spacer(Modifier.height(6.dp))
+            Text(CHECK_IN_CLOSED_NOTE, style = type.meta, color = Paper.mutedInk)
+        }
         Spacer(Modifier.height(SectionGap))
         SectionTitle("Ways to Earn")
         Spacer(Modifier.height(Space.sm))
