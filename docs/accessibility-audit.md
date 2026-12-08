@@ -59,20 +59,20 @@ The **names / roles** and **touch targets** columns come from the tree audit, wh
 | Era detail: VIRASAT | P | P | P | P | P | P | P | pending | P |
 | Era detail: UDAAN | P | P | P | P | P | P | P | pending | P |
 | Era detail: VIJAY | P | P | P | P | P | P | P | pending | P |
-| Schedule | P | P | P | P | P | P | P | pending | F→P ([5](#fixed-in-this-pr), [11](#fixed-in-this-pr)); [S6](#accepted-scanner-suggestions) |
-| Live | P | P | P | P | P | P (pulse stops) | P | pending | F→P ([9](#fixed-in-this-pr), [11](#fixed-in-this-pr)) |
+| Schedule | P | F→P ([5](#fixed-in-this-pr), [11](#fixed-in-this-pr)) | P | P | P | P | P | pending | F→P ([5](#fixed-in-this-pr), [11](#fixed-in-this-pr)); [S6](#accepted-scanner-suggestions) |
+| Live | F→P ([9](#fixed-in-this-pr)) | F→P ([11](#fixed-in-this-pr)) | P | P | P | P (pulse stops) | P | pending | F→P ([9](#fixed-in-this-pr), [11](#fixed-in-this-pr)) |
 | Match detail | P | P | P | **F→P** ([fix 1](#fixed-in-this-pr)) | P | P | P | pending | X ([S1](#accepted-scanner-suggestions)) |
 | Live stream | P | P | P | P | P | P | P | pending | P |
 | Predict | P | P | P | P | P | P | P | pending | P |
 | Venue check-in | P | P | P | P | P | P | P | pending | P |
-| Rewards | P | P | P | P | P | P | P | pending | F→P ([7](#fixed-in-this-pr)); X ([S2, S3](#accepted-scanner-suggestions)) |
-| Profile | P | P | P | P | P | P | P | pending | F→P ([8](#fixed-in-this-pr), [10](#fixed-in-this-pr)) |
+| Rewards | F→P ([7](#fixed-in-this-pr)); X ([S3](#accepted-scanner-suggestions)) | F→P ([7](#fixed-in-this-pr)) | P | P | P | P | P | pending | F→P ([7](#fixed-in-this-pr)); X ([S2, S3](#accepted-scanner-suggestions)) |
+| Profile | P | F→P ([8](#fixed-in-this-pr)) | P | P | P | P | P | pending | F→P ([8](#fixed-in-this-pr), [10](#fixed-in-this-pr)) |
 | Sheet: offline verification | P | P (Close action) | P | **F→P** ([fix 4](#fixed-in-this-pr)) | P | P | P | pending | P |
 | Sheet: notifications | P | P (switches labelled) | P | **F→P** ([fix 3](#fixed-in-this-pr)) | P | P | P | pending | P |
 | Sheet: ticket stub | P | P | P | **F→P** ([fix 2](#fixed-in-this-pr)) | P | P | P | pending | X ([S4](#accepted-scanner-suggestions)) |
-| Detail sheets (venue, sport, legend) | P | P (Close action) | — | P | P | P | P | pending | F→P ([6](#fixed-in-this-pr)); X ([S5](#accepted-scanner-suggestions)) |
+| Detail sheets (venue, sport, legend) | P | F→P ([6](#fixed-in-this-pr)); Close action | — | P | P | P | P | pending | F→P ([6](#fixed-in-this-pr)); X ([S5](#accepted-scanner-suggestions)) |
 
-Every screen also keeps working with the nav labels capped at 1.5× ([E2](#accepted-exceptions)).
+Every screen also keeps working with the nav labels capped at 1.5× ([E2](#accepted-exceptions)). On the tablet in landscape, every screen also had the rail's duplicate logo name ([fix 10](#fixed-in-this-pr)).
 
 ### Evidence
 
@@ -89,7 +89,7 @@ Screenshots are in [`docs/screenshots/ticket-66/`](screenshots/ticket-66/). Prof
 | `phone-landscape-200-rail.jpg` | Exception E1: the nav rail runs off the bottom in phone landscape |
 | `tablet-nav-portrait-landscape.jpg` | The tablet nav after #120: a bottom bar in portrait and a full-height rail in landscape, at 100% and 200% |
 
-The `android-tablet-*` grids were captured before the #120 nav change, so tablet portrait still shows the side rail there.
+The `android-tablet-landscape-*` grids were recaptured on 8 Dec 2026, after the #120 change (full width, full-height rail). The `android-tablet-portrait-*` grids predate it, so they still show the side rail. Portrait now has the bottom bar, as `tablet-nav-portrait-landscape.jpg` shows.
 
 **Reduce motion.** With every animation scale at 0, the only pixels that change on Home between two frames 1.5 s apart are the countdown's seconds digit. On Live, nothing changes. In the control run with animations on, the score ticker on Home moves (changed area 984 × 165 px).
 
@@ -121,7 +121,7 @@ These need the Product Owner's sign-off.
 
 | # | What | Why it's accepted | Sign-off |
 |---|---|---|---|
-| E1 | **Phone landscape** (everything except the live stream) is out of scope. At 200% the nav rail's last item runs off the bottom. | Product Owner decision, 7 Dec 2026: phones are used in portrait. Only the live stream is watched in landscape, full screen. Tracked in #121. | PO, 7 Dec 2026 (in chat) |
+| E1 | **Phone landscape** (everything except the live stream) is out of scope. At 200% the nav rail's last item runs off the bottom. Since #120, phone landscape also fills the screen width (it was capped at 820 dp). | Product Owner decision, 7 Dec 2026: phones are used in portrait. Only the live stream is watched in landscape, full screen. Tracked in #121. | PO, 7 Dec 2026 (in chat) |
 | E2 | **Bottom nav labels** stop growing at 1.5×. Holding a tab shows its name at full size. | Five tabs don't fit at 2× on a 360 dp phone. Agreed on #84 (option A). | Agreed on #84 |
 | E3 | Under reduce motion, the **text cursor** keeps blinking. | Platform convention: system cursors keep blinking too. Decided on #81 / PR #117. | Decided on #81 |
 | E4 | **Profile setup at 200%**: a long email address wraps mid-address ("…@gm / ail.com"). | An address has no spaces to break at, so wrapping is the only way to show it all. Nothing is cut off. | **Needs PO sign-off** |

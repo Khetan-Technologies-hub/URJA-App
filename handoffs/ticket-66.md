@@ -55,10 +55,11 @@ Each fix except the contrast one has a regression test in `LargeTextLayoutTest`;
 - `.../ui/screens/ProfileScreen.kt`: `StampTile` merges its descendants, so each passport stamp is one reader item (fix 8).
 - `.../ui/screens/LiveScreen.kt`:
   - **Hero caption:** the scrim under it starts at 35% and is 80% dark by 60% (fix 9).
-  - **"Watch Stream" and "Check-In" on each card:** the content descriptions name the match (fix 11).
+  - **"Watch Stream" and "Check-In" on each card:** the content descriptions name the match, starting with the visible label so voice control still matches (WCAG 2.5.3; fix 11).
 - `.../ui/components/PaperKit.kt`: the logo in `UrjaNavigationRail` is decorative (`contentDescription = null`), because the header beside it already names the logo (fix 10).
 
 ### Tablet nav (#120)
+- `shared/src/commonMain/.../App.kt`: `TabShell` changed from `private` to `internal`, for the shell tests.
 - `.../ui/theme/ResponsiveLayout.kt`:
   - **`useNavigationRail`** is now `isTablet && isLandscape`, so tablet portrait gets the bottom bar.
   - **`contentMaxWidth`** is `Dp.Infinity` on tablets, so the app fills the screen. It was 820/1080 dp, centred.
@@ -76,6 +77,8 @@ Each fix except the contrast one has a regression test in `LargeTextLayoutTest`;
   - `liveCardButtonsNameTheirMatch` and `scheduleTicketButtonsNameTheirMatch`.
   - `railBesideHeaderNamesTheLogoOnce`.
   - `railTabsSpreadOverItsFullHeight`.
+  - `tabletPortraitShellHasABottomBar` and `tabletLandscapeShellHasASideRail`: these render the real tab shell (`TabShell` in `App.kt` is now `internal` so tests can use it).
+  - The Live and Schedule button tests also check that each spoken name starts with its visible label (WCAG 2.5.3).
 - `shared/src/commonTest/.../UrjaAppLogicTest.kt`: the layout test now expects a bottom bar in tablet portrait, and `Dp.Infinity` as the max width on tablets.
 
   Each new test was run without its fix and failed, then passed with it.
@@ -87,7 +90,7 @@ Each fix except the contrast one has a regression test in `LargeTextLayoutTest`;
    ./gradlew :shared:testAndroidHostTest
    ./gradlew :androidApp:assembleDebug
    ```
-   All 89 host tests should pass.
+   All 91 host tests should pass.
 2. Install the debug APK on an Android phone. Set **Settings → Display → Font size** to the largest (200%), then open:
    - **Match detail** for "TIET Patiala vs PEC Chandigarh" (`adb shell am start -a android.intent.action.VIEW -d urja://match/m_cric_live`). "Chandigarh" stays whole.
    - **Profile → View full stub.** "OFFLINE READY" is one pill, and "#URJ-4092" is on one line.
@@ -121,7 +124,8 @@ Each fix except the contrast one has a regression test in `LargeTextLayoutTest`;
 - **Phone landscape is out of scope (E1).** Product Owner decision on 7 Dec 2026: phones are used in portrait, and only the live stream goes landscape, full screen. Filed as #121. At 200% the nav rail's last item runs off the bottom in phone landscape; that isn't fixed here.
 - **Tablet layout changes were requested during the audit:** bottom nav in portrait, a full-height rail in landscape, and the app filling the screen. They were filed as #120. On 8 Dec 2026 the PO asked for them to be built in this PR, so this PR closes #120.
   - **The cost of filling the screen:** page content on a landscape tablet now stretches to the full width (up to about 1200 dp) instead of stopping at 1080 dp.
-  - **Phones:** unchanged (the 430 dp cap stays).
+  - **Phones in portrait:** unchanged (the 430 dp cap stays).
+  - **Phones in landscape:** at 832 dp they're now uncapped too (the cap was 820 dp). That's out of scope (#121), and it's recorded in exception E1.
   - **Phone landscape:** still gets the rail, but it's out of scope (#121).
 - **Screen-reader checks were partly automated.** The checks were a `uiautomator` tree audit, Accessibility Scanner and Compose semantics tests. TalkBack couldn't be driven over adb: its speech log is encrypted and it asks for phone permissions. So focus order is left to the manual script in the audit doc.
 - **Device settings were changed during the audit and then restored:** font scale, animation scales, rotation, TalkBack and Scanner. On the tablet, the app's notification permission prompt was declined.
@@ -136,4 +140,5 @@ Each fix except the contrast one has a regression test in `LargeTextLayoutTest`;
 - **Scanner on the sign-in sheet:** needs a signed-out device.
 - **PO sign-off:** exception E4 and Scanner suggestions S1–S6.
 - **#121:** phones stay in portrait, and a full-screen live stream in landscape.
-- **CI:** not run yet. It runs when the PR is opened. iOS is untested, and the PR should say so.
+- **Live hero on a landscape tablet:** now that the app is full width, the 16:9 hero photo fills most of the screen before the cards. It's usable, but it might want a height cap.
+- **CI:** `build-and-test` and `iOS build and test` pass on PR #122. iOS is untested on a device, and the PR says so.

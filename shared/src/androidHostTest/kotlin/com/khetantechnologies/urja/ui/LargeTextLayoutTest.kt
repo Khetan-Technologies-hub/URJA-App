@@ -1,5 +1,7 @@
 package com.khetantechnologies.urja.ui
 
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import com.khetantechnologies.urja.TabShell
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Box
@@ -325,16 +327,52 @@ class LargeTextLayoutTest {
         return names.groupingBy { it }.eachCount().filter { it.value > 1 }.keys.toList()
     }
 
+    /**
+     * WCAG 2.5.3 (label in name): a button whose spoken name differs from its visible text must
+     * start with that text, so voice-control users can say what they see. Review of PR #122 found
+     * "Check in, …" on a button showing "Check-In".
+     */
+    private fun namesNotStartingWithLabel(): List<String> =
+        compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick)).fetchSemanticsNodes().mapNotNull { n ->
+            val name = n.config.getOrElseNullable(SemanticsProperties.ContentDescription) { null }?.joinToString()
+                ?: return@mapNotNull null
+            val label = n.config.getOrElseNullable(SemanticsProperties.Text) { null }.orEmpty().joinToString { t -> t.text }
+            "'$name' shows '$label'".takeIf { label.isNotBlank() && !name.lowercase().startsWith(label.lowercase()) }
+        }
+
     @Test
     fun liveCardButtonsNameTheirMatch() {
         show(fontScale = 1f, height = 4000.dp) { LiveScreen(store = store, onModal = {}) }
         assertTrue("Live repeats button names: ${repeatedButtonNames()}", repeatedButtonNames().isEmpty())
+        assertTrue("Spoken names don't start with the visible label: ${namesNotStartingWithLabel()}", namesNotStartingWithLabel().isEmpty())
     }
 
     @Test
     fun scheduleTicketButtonsNameTheirMatch() {
         show(fontScale = 1f, height = 4000.dp) { ScheduleScreen(store = store, onModal = {}) }
         assertTrue("Schedule repeats button names: ${repeatedButtonNames()}", repeatedButtonNames().isEmpty())
+        assertTrue("Spoken names don't start with the visible label: ${namesNotStartingWithLabel()}", namesNotStartingWithLabel().isEmpty())
+    }
+
+    /** #120: the real tab shell puts a bottom bar under a portrait tablet's content. */
+    @Test
+    fun tabletPortraitShellHasABottomBar() {
+        show(fontScale = 1f, width = 800.dp, height = 1280.dp) { TabShell(store, rememberSaveableStateHolder()) }
+        val home = compose.onNodeWithText("Home").getUnclippedBoundsInRoot()
+        val profile = compose.onNodeWithText("Profile").getUnclippedBoundsInRoot()
+        assertTrue("Home tab at ${home.top}: expected in the bottom bar", home.top > 1180.dp)
+        assertTrue("Tabs should share one row: Home ${home.top}, Profile ${profile.top}", home.top == profile.top)
+    }
+
+    /** #120: the real tab shell puts a full-height rail at the left edge of a landscape tablet. */
+    @Test
+    fun tabletLandscapeShellHasASideRail() {
+        show(fontScale = 1f, width = 1280.dp, height = 800.dp) { TabShell(store, rememberSaveableStateHolder()) }
+        val home = compose.onNodeWithText("Home").getUnclippedBoundsInRoot()
+        val profile = compose.onNodeWithText("Profile").getUnclippedBoundsInRoot()
+        assertTrue("Home tab at x=${home.left}: expected in a rail at the left edge", home.right < 100.dp)
+        assertTrue("Tabs should share one column: Home ${home.left}, Profile ${profile.left}", home.left == profile.left)
+        assertTrue("Profile tab at ${profile.bottom}: expected near the bottom of the rail", profile.bottom > 640.dp)
     }
 
     /** Product Owner (#66 / #120): the rail's tabs spread over its full height, not bunched at the top. */

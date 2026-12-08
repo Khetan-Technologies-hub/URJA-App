@@ -281,7 +281,7 @@ private fun ScoreboardCard(match: FestMatch, store: UrjaAppStore, onModal: (Fest
                 SecondaryButton("Watch Stream", onClick = { onLiveStreamOpen(match.id) }, modifier = m.semantics { contentDescription = "Watch stream, ${match.teamA} vs ${match.teamB}" }, dark = true)
             },
             second = { m ->
-                PrimaryButton("Check-In", onClick = { onModal(FestModal.OFFLINE_VERIFICATION) }, modifier = m.semantics { contentDescription = "Check in, ${match.teamA} vs ${match.teamB}" }, dark = true)
+                PrimaryButton("Check-In", onClick = { onModal(FestModal.OFFLINE_VERIFICATION) }, modifier = m.semantics { contentDescription = "Check-In, ${match.teamA} vs ${match.teamB}" }, dark = true)
             },
         )
     }
