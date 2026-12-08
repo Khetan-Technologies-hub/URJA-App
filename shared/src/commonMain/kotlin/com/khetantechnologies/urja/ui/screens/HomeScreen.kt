@@ -229,7 +229,9 @@ fun HomeScreen(
 
         Spacer(Modifier.height(Space.sm))
 
-        LiveTicker(matches = store.matches, accent = accent)
+        // With no fixtures (loading, failed, none published) there is nothing to scroll (#93).
+
+        if (store.matches.isNotEmpty()) LiveTicker(matches = store.matches, accent = accent)
 
         // Fixtures still loading, or failed with Retry (#93). An empty list just hides the match cards.
 
