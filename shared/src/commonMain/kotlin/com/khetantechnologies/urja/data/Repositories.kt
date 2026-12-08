@@ -12,6 +12,8 @@ import com.khetantechnologies.urja.model.TransformationMilestone
 import com.khetantechnologies.urja.model.UserPrediction
 import com.khetantechnologies.urja.model.UserProfile
 import com.khetantechnologies.urja.model.VenueInfo
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 
 /**
  * Clean domain repository contracts (E0.6).
@@ -77,6 +79,13 @@ interface MatchRepository {
      * updates instead, which is why this one stays synchronous while [getInitialMatches] does not.
      */
     fun simulateLiveScoreTick(match: FestMatch, tickCount: Int): FestMatch
+
+    /**
+     * Live score updates for the server's fixtures (#94): a cold flow that listens while
+     * collected and stops when cancelled. Each emission is the whole feed. It may throw if the
+     * listener fails (e.g. permission denied). Demo data has no feed and emits nothing.
+     */
+    fun liveFeed(): Flow<LiveFeedSnapshot> = emptyFlow()
 }
 
 /** Pure prediction rules — no I/O, no suspending. */

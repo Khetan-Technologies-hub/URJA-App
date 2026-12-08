@@ -6,6 +6,9 @@ import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.platform.LocalDensity
 import com.khetantechnologies.urja.ui.components.MatchesLoadState
+import com.khetantechnologies.urja.ui.components.LiveFeedEffect
+import com.khetantechnologies.urja.ui.components.LiveFeedOfflineNote
+import com.khetantechnologies.urja.ui.components.MatchesPullToRefresh
 import com.khetantechnologies.urja.ui.components.ButtonPair
 
 import com.khetantechnologies.urja.ui.components.SpreadRow
@@ -101,6 +104,8 @@ fun LiveScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onMatchOpen: (
         sport == "All Live" || it.sport.equals(sport, ignoreCase = true)
     }
 
+    LiveFeedEffect(store)
+    MatchesPullToRefresh(store) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         if (featured != null) {
             StreamPlate(featured, onCheer = { store.cheerLiveTeamA() })
@@ -116,6 +121,7 @@ fun LiveScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onMatchOpen: (
             )
 
             Spacer(Modifier.height(SectionGap))
+            LiveFeedOfflineNote(store)
             // Loading, or the error with Retry (#93). With no fixtures at all, the feed's own empty
             // text below says there's nothing live.
             if (MatchesLoadState(store, emptyText = null)) {
@@ -134,6 +140,7 @@ fun LiveScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onMatchOpen: (
             PredictionStrip(store)
             Spacer(Modifier.height(Space.lg))
         }
+    }
     }
 }
 

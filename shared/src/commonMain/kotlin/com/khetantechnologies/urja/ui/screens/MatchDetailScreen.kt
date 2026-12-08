@@ -4,6 +4,8 @@ import androidx.compose.ui.platform.LocalDensity
 import com.khetantechnologies.urja.ui.theme.isLargeText
 import com.khetantechnologies.urja.ui.components.SpreadRow
 import com.khetantechnologies.urja.ui.components.MatchesLoadState
+import com.khetantechnologies.urja.ui.components.LiveFeedEffect
+import com.khetantechnologies.urja.ui.components.LiveFeedOfflineNote
 import com.khetantechnologies.urja.ui.components.rememberNowMillis
 import com.khetantechnologies.urja.util.MatchTiming
 import com.khetantechnologies.urja.util.currentTimeMillis
@@ -73,6 +75,7 @@ fun MatchDetailScreen(
 ) {
     val type = LocalPaperType.current
     val match = store.matches.firstOrNull { it.id == matchId }
+    LiveFeedEffect(store)
 
     Column(
         Modifier
@@ -104,6 +107,8 @@ fun MatchDetailScreen(
 
         val era = FestShowcase.eraForDay(match.dayNumber)
         val accent = accentFor(era)
+
+        LiveFeedOfflineNote(store)
 
         // Hero plate: teams + score.
         Scoreboard {

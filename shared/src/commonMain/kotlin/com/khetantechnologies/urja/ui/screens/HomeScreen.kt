@@ -1,6 +1,9 @@
 package com.khetantechnologies.urja.ui.screens
 
 import com.khetantechnologies.urja.ui.components.MatchesLoadState
+import com.khetantechnologies.urja.ui.components.LiveFeedEffect
+import com.khetantechnologies.urja.ui.components.LiveFeedOfflineNote
+import com.khetantechnologies.urja.ui.components.MatchesPullToRefresh
 
 import com.khetantechnologies.urja.ui.components.SpreadRow
 import androidx.compose.foundation.layout.FlowRow
@@ -201,8 +204,9 @@ fun HomeScreen(
 
     val accent = accentFor(activeEra)
 
+    LiveFeedEffect(store)
 
-
+    MatchesPullToRefresh(store) {
     Column(
 
         Modifier
@@ -339,6 +343,8 @@ fun HomeScreen(
         }
 
         Spacer(Modifier.height(Space.sm))
+
+        LiveFeedOfflineNote(store)
 
         LazyRow(
 
@@ -490,6 +496,7 @@ fun HomeScreen(
 
         Spacer(Modifier.height(Space.lg))
 
+    }
     }
 
 }
