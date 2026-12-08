@@ -1,4 +1,4 @@
-import { FieldPath, FieldValue, type Firestore } from "firebase-admin/firestore";
+import { FieldPath, FieldValue, Timestamp, type Firestore } from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/v2/https";
 
 type MatchStatus = "UPCOMING" | "LIVE" | "COMPLETED";
@@ -36,6 +36,8 @@ type MatchRecord = {
   streamChannel: string;
   streamViewers: number;
   lockedAtLabel?: string | null;
+  /** Kickoff time in epoch milliseconds. Omitted when the fixture has no `kickoffAt`. */
+  kickoffAt?: number;
   officialWinner?: string | null;
   bonusQuestions: BonusQuestion[];
   officialBonusAnswers?: Record<string, string>;
@@ -87,6 +89,19 @@ function optionalNullableString(
 ): string | null | undefined {
   if (value === undefined || value === null) return value;
   return requiredString(value, matchId, field);
+}
+
+/**
+ * `kickoffAt` is stored as a Firestore Timestamp (the reminder job queries it). Older or
+ * hand-written fixtures may hold epoch milliseconds instead. Anything else is corrupt data.
+ */
+function optionalKickoffMillis(value: unknown, matchId: string): number | undefined {
+  if (value === undefined || value === null) return undefined;
+  const millis = value instanceof Timestamp ? value.toMillis() : value;
+  if (typeof millis !== "number" || !Number.isSafeInteger(millis) || millis <= 0) {
+    throw new HttpsError("data-loss", `Match ${matchId} has an invalid kickoff time.`);
+  }
+  return millis;
 }
 
 function isStringRecord(value: unknown): value is Record<string, string> {
@@ -178,6 +193,7 @@ function readMatch(id: string, value: Record<string, unknown>): MatchRecord {
     streamChannel: requiredString(value.streamChannel, id, "stream channel"),
     streamViewers: requiredInteger(value.streamViewers, id, "stream viewers"),
     lockedAtLabel: optionalNullableString(value.lockedAtLabel, id, "lock time"),
+    kickoffAt: optionalKickoffMillis(value.kickoffAt, id),
     officialWinner: isCompleted
       ? optionalNullableString(value.officialWinner, id, "official winner")
       : undefined,
