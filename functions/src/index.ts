@@ -8,6 +8,11 @@ import { onCall } from "firebase-functions/v2/https";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { setAdminRoleHandler } from "./admin.js";
 import { getAuditLogHandler } from "./audit.js";
+import {
+  claimVenueCheckInHandler,
+  getVenueCheckInHandler,
+  startVenueCheckInHandler,
+} from "./checkins.js";
 import { listMatchesHandler, publishMatchUpdateHandler, toHandlerRequest } from "./matches.js";
 import {
   claimLiveUpdateSlot,
@@ -43,6 +48,24 @@ export const publishMatchUpdate = onCall(async (request) =>
     ),
     firestore,
   ),
+);
+
+// Venue check-in (#85). The uid comes from Firebase Auth only; any uid in the request is ignored.
+const checkInRequest = (request: { data: unknown; auth?: { uid: string } }) => ({
+  data: request.data,
+  auth: request.auth ? { uid: request.auth.uid } : null,
+});
+
+export const getVenueCheckIn = onCall(async (request) =>
+  getVenueCheckInHandler(checkInRequest(request), firestore),
+);
+
+export const startVenueCheckIn = onCall(async (request) =>
+  startVenueCheckInHandler(checkInRequest(request), firestore),
+);
+
+export const claimVenueCheckIn = onCall(async (request) =>
+  claimVenueCheckInHandler(checkInRequest(request), firestore),
 );
 
 export const setAdminRole = onCall(async (request) =>

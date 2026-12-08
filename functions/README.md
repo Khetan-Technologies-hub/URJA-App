@@ -13,7 +13,9 @@ Each fixture contains `sport`, `stage`, `dayNumber`, `dayLabel`, `startTimeLabel
 `lockedAtLabel` and `officialWinner` match the shared `FestMatch` model. Optional `kickoffAt` (a
 Firestore Timestamp, or epoch milliseconds) is the kickoff time: the reminder job queries it, and
 `getMatches` returns it as epoch milliseconds so the app can compute countdowns (#93). Status is `UPCOMING`,
-`LIVE`, or `COMPLETED`. Result fields are returned only after the match is `COMPLETED`.
+`LIVE`, or `COMPLETED`. Result fields are returned only after the match is `COMPLETED`. Optional
+`sportId` links the match to its venue check-in settings; it is never returned to clients (see
+"Venue check-in").
 
 Each `bonusQuestions` item contains `id`, `kind` (`WINNING_MARGIN` or `TOP_PERFORMER`), `prompt`,
 integer `pointsReward`, and string-array `options`; `officialAnswer` is optional and is returned
@@ -50,15 +52,6 @@ only `sample_*` documents.
   timestamp.
   Authenticated clients may read this projection; client writes and direct access to authoritative
   match documents are denied by Firestore rules.
-- `savePrediction` accepts `{ matchId, pickedWinner, bonusAnswers }`. It derives the athlete ID from
-  Firebase Auth, checks the current match and answer options, rejects any match not `UPCOMING`, and
-  creates or revises the athlete's single record for that match.
-- `getMyPredictions` returns only the authenticated athlete's prediction records.
-
-Prediction records live at `predictions/{uid}/matches/{matchId}`. The callable sets `createdAt` and
-`updatedAt` using Firestore server timestamps; Firestore rules allow athletes to read only their
-own records and deny client writes.
-
 ## Live-update push throttling
 
 `deliverMatchNotifications` runs on every `matches/{matchId}` update:
@@ -75,55 +68,92 @@ own records and deny client writes.
   logged, not queued. A retried trigger event reuses the slot it already claimed.
 - `config/*` and `notificationThrottle/*` are server-only. Firestore rules deny client access.
 
-## Prediction grading and points
+## Venue check-in (#85)
 
-When a match transitions from `LIVE` to `COMPLETED`, `gradePredictionsOnResult` grades its saved
-predictions using the winner, bonus-question rewards, and perfect-sweep rules. Each athlete's
-grading fields, deterministic ledger entry at
-`pointLedgers/{uid}/transactions/prediction_{matchId}`, and aggregate record at
-`pointsAccounts/{uid}` are written atomically. Reprocessing the same result cannot award the
-prediction twice. A zero-point prediction still receives a ledger entry and counts toward accuracy.
+Check-in is GPS only and decided by the server. It has two steps with a minimum stay: **start**
+inside the venue radius while the match is `LIVE`, then **claim** with a second fix inside the
+radius once the stay has passed by the server clock. A verified claim earns 150 points. The app
+doesn't track location between the two steps.
 
-Point accounts and ledgers are server-owned; Firestore rules deny client access to accounts and
-allow athletes to read only their own ledger. `getMyPointLedger` returns the authenticated athlete's
-complete wallet ledger. `pointsAccounts/{uid}.totalPoints` remains the prediction-only leaderboard
-total; `availablePoints` is the spendable wallet and includes server-issued awards and redemptions.
-Prediction grading increments both fields. Client-writable `userStates` balances are not migrated
-or used to authorize spending.
+### Data contract
 
-## Rewards and wallet
+| Path | Fields | Written by |
+|---|---|---|
+| `checkInSites/{sportId}` | `lat` (−90…90), `lng` (−180…180), `radiusMeters` (integer 25–2000), `minStayMinutes` (integer 0–480), `updatedAt` | The organiser dashboard (future). Functions only read it. |
+| `matches/{matchId}.sportId` | Optional string: lowercase letters, digits and `_`, 1–64 characters, e.g. `athletics_400m` | Organiser tooling (future); `seed:checkins` now |
+| `checkIns/{uid}/matches/{matchId}` | `matchId`, `sportId`, `status` (`PENDING` or `VERIFIED`), `startedAt`, `startDistanceMeters`, `minStayMinutes` (copied at start), `claimableAt`, `verifiedAt?`, `claimDistanceMeters?`, `pointsAwarded` | The check-in callables |
+| `pointLedgers/{uid}/transactions/checkin_{matchId}` | `source: "ATTENDANCE"`, `pointsDelta: 150`, `title`, `matchId`, `createdAt` | `claimVenueCheckIn` |
 
-- `awardWelcomeBonus` awards 100 points once and only to a Firebase Auth account created within the
-  previous seven days.
-- `registerTeamForEvent` validates the event ID, team size, and required fields against server-owned
-  event policies. The 50-point registration award is issued once per athlete and event.
-- `submitVenueCheckIn` requires a LIVE match, valid GPS coordinates, and a JPEG/PNG photo payload
-  under 512 KB. It calculates distance against `venueGeofences/{venueId}` on the server, allows
-  up to five verified check-ins per India-local day, and awards 150 points once per match. The image
-  is hashed during processing and is not stored; only its hash and the result are retained.
-- `getRewardsData` returns the signed-in athlete's goodies, complete ledger, registrations,
-  check-ins, and redemption history.
-- `redeemGoodie` derives the athlete from Firebase Auth and atomically checks the current wallet
-  balance and stock, deducts points, decrements stock, and creates a voucher and negative ledger
-  entry. `requestId` makes retries of the same request idempotent.
+A missing `checkInSites` document, or one with a missing or out-of-range field, means the sport is
+not configured: its check-in reports `NOT_OPEN` and never fails. A match without a valid `sportId`
+is not configured either. `getMatches` validates `sportId` when present but never returns it;
+`null` counts as absent, so clearing the link is safe.
 
-The six catalogue items are sample inventory. Only `demo-*` projects seed missing documents in
-`goodies/{goodieId}` with `isSample: true`; existing stock is never reset. Sample goods cannot be
-redeemed outside a `demo-*` project. Production projects need an authorized administrative process
-to create the real catalogue with `isSample: false`. Voucher codes are reserved in
-`voucherCodes/{code}` in the same transaction as the redemption.
-Venue geofences are not seeded from the demo coordinates: create
-`venueGeofences/{venueId}` documents with numeric `latitude` and `longitude` using verified
-organizer-provided coordinates and set `isSample: false`. Missing, sample, or unverified geofences
-cannot issue points. Firestore
-rules deny client reads and writes to wallet, registration, check-in, inventory, and geofence data.
+Firestore rules: athletes may read only their own `checkIns` and `pointLedgers` entries, clients
+can't write either, and `checkInSites` is closed to clients (the callables use the Admin SDK).
 
-Signup, registration, attendance, and redemption awards update `availablePoints` and their ledger
-entry in one transaction. Historical client-only point balances and unverified interactive bonuses
-are not spendable for Firebase accounts.
+### Callables
 
-`getMyPredictions` includes grading fields after a result is processed. Client-writable user state
-is not an authority for prediction grades or prediction-source transactions.
+All three take the uid from Firebase Auth only (a uid in the request is ignored) and reject
+signed-out calls with `unauthenticated`. `fix` is `{ lat, lng, accuracyMeters, takenAtMillis, isMock }`
+as sent by the app.
+
+- `getVenueCheckIn({ matchId })` returns `{ state, minStayMinutes?, radiusMeters?, startedAtMillis?,
+  claimableAtMillis?, pointsAwarded? }`. `state` is:
+  - `NOT_OPEN`: no record, and the match is unknown, not `LIVE`, or has no valid sport settings
+  - `AVAILABLE`: no record yet, and the match is `LIVE` and configured
+  - `PENDING`: started and within the claim window
+  - `VERIFIED`: claimed
+  - `EXPIRED`: started, but the claim window has passed
+- `startVenueCheckIn({ matchId, fix })` needs a `LIVE` match with valid settings. Inside the radius it
+  creates a `PENDING` record with `claimableAt = startedAt + minStayMinutes`. Outside the radius it
+  rejects and writes nothing. If a record already exists it is returned unchanged, so the timer is
+  never reset. Returns the same shape as `getVenueCheckIn`.
+- `claimVenueCheckIn({ matchId, fix })` needs a `PENDING` record, server time ≥ `claimableAt` and
+  ≤ `startedAt + 6 h`, a fix inside the radius, and fewer than 5 verified check-ins for the user on
+  the current IST calendar day (counted by `verifiedAt`). In one transaction it sets the record to
+  `VERIFIED` and writes the `checkin_{matchId}` ledger entry, so a repeated claim never pays twice.
+
+### Stay rules
+
+- A claim is accepted up to **6 hours after start**, even if the match has completed since.
+- A claim outside the radius is rejected, but the record stays `PENDING`, so the fan can move closer
+  and claim again within the window.
+- `minStayMinutes` is copied onto the record at start. Changing a sport's setting affects new starts
+  only. Coordinates and radius are read from the current settings at claim time.
+- A fix is rejected if `isMock` is true, `accuracyMeters` is over 100, `takenAtMillis` is more than
+  2 minutes from server time, or any field is missing or out of range.
+- Server constants (`src/checkins.ts`) mirror the app's `PointsConfig`: 150 points
+  (`VENUE_CHECKIN_POINTS`) and 5 per day (`MAX_CHECKINS_PER_DAY`).
+
+### Reason codes
+
+Errors are `HttpsError`s with a stable `details.reason` for the app to show:
+
+| Reason | Code | When |
+|---|---|---|
+| `NOT_OPEN` | `failed-precondition` | Unknown match, no `sportId`, or no valid settings |
+| `NOT_LIVE` | `failed-precondition` | Start on a match that isn't `LIVE` |
+| `ALREADY_VERIFIED` | `failed-precondition` | Start or claim after the check-in was verified |
+| `NO_START` | `failed-precondition` | Claim with no start |
+| `TOO_EARLY` | `failed-precondition` | Claim before `claimableAt` |
+| `WINDOW_EXPIRED` | `failed-precondition` | Claim more than 6 h after start |
+| `OUTSIDE_RADIUS` | `failed-precondition` | Fix outside the radius; `details` also has `distanceMeters` and `radiusMeters` |
+| `DAILY_LIMIT` | `resource-exhausted` | 5 check-ins already verified on this IST day |
+| `INACCURATE_FIX` | `invalid-argument` | `accuracyMeters` over 100 |
+| `STALE_FIX` | `invalid-argument` | `takenAtMillis` more than 2 minutes from server time |
+| `MOCK_LOCATION` | `invalid-argument` | `isMock` is true |
+| `INVALID_FIX` | `invalid-argument` | Fix missing, malformed or out of range |
+
+A malformed `matchId` is rejected with `invalid-argument` and no reason code.
+
+### Sample settings (emulator only)
+
+`npm run seed:checkins` (with `FIRESTORE_EMULATOR_HOST` set) writes sample `checkInSites` for each
+sample sport, each with a `note` marking it as sample, and sets `sportId` on the `sample_*` fixtures
+from `seed:matches` and on any of the app's demo match IDs present. Run `seed:matches` first. It
+refuses to run without the emulator. Real coordinates come from the organisers through the
+dashboard.
 
 ## Admin roles and audit log
 
