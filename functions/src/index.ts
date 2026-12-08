@@ -9,6 +9,14 @@ import { onSchedule } from "firebase-functions/v2/scheduler";
 import { setAdminRoleHandler } from "./admin.js";
 import { getAuditLogHandler } from "./audit.js";
 import {
+  listCatalogHandler,
+  upsertCollegeHandler,
+  upsertEventHandler,
+  upsertSportHandler,
+  upsertTeamHandler,
+  upsertVenueHandler,
+} from "./catalog.js";
+import {
   claimVenueCheckInHandler,
   getVenueCheckInHandler,
   startVenueCheckInHandler,
@@ -74,6 +82,31 @@ export const setAdminRole = onCall(async (request) =>
 
 export const getAuditLog = onCall(async (request) =>
   getAuditLogHandler(toAdminRequest(request.data, request.auth), firestore),
+);
+
+// Fest catalogue (#96). Owner or organiser; uid and role come from Firebase Auth only.
+export const upsertSport = onCall(async (request) =>
+  upsertSportHandler(toAdminRequest(request.data, request.auth), firestore),
+);
+
+export const upsertEvent = onCall(async (request) =>
+  upsertEventHandler(toAdminRequest(request.data, request.auth), firestore),
+);
+
+export const upsertCollege = onCall(async (request) =>
+  upsertCollegeHandler(toAdminRequest(request.data, request.auth), firestore),
+);
+
+export const upsertTeam = onCall(async (request) =>
+  upsertTeamHandler(toAdminRequest(request.data, request.auth), firestore),
+);
+
+export const upsertVenue = onCall(async (request) =>
+  upsertVenueHandler(toAdminRequest(request.data, request.auth), firestore),
+);
+
+export const listCatalog = onCall(async (request) =>
+  listCatalogHandler(toAdminRequest(request.data, request.auth), firestore),
 );
 
 export const deliverMatchNotifications = onDocumentUpdated(

@@ -198,6 +198,72 @@ exists. The account must have signed in once. Build first with `npm run build`.
 
 Its audit entry uses `platform: "script"` and `action: "bootstrapOwner"`.
 
+## Fest catalogue (#96)
+
+URJA Admin keeps the fest catalogue in five collections: `sports`, `events`, `colleges`, `teams` and
+`venues`. Clients never write them. Signed-in users may read a document only when
+`published == true`, so Users-app queries must filter on `published == true`. An unfiltered list is
+refused.
+
+### Callables
+
+All six are **owner or organiser** only, checked with `requireRole`: a signed-out caller gets
+`unauthenticated`; scorer, desk, viewer and accounts with no role get `permission-denied`.
+
+- `upsertSport`, `upsertEvent`, `upsertCollege`, `upsertTeam`, `upsertVenue` take
+  `{ id, platform, reason?, ...fields }` and return `{ id, created, changed }`.
+  - **Create** when no document has that `id`. Every required field must be sent; the others take
+    the defaults below. New documents start as drafts (`published: false`).
+  - **Edit** when it exists. Send only the fields that change; the merged document is validated as a
+    whole. To unpublish, send `{ id, platform, published: false }`. Nothing is ever deleted.
+  - `id` is 1–128 characters of `[a-z0-9_-]` and can't change. Suggested prefixes: `ev_`, `v_`,
+    `col_`, `team_`; sports use a plain slug such as `cricket` or `kho_kho`.
+  - `platform` is `android`, `ios` or `desktop`; `reason` is optional text up to 500 characters.
+  - An edit that changes nothing writes nothing and returns `changed: false`.
+  - Every change is written in one transaction with an `adminAuditLog` entry: `action` is the
+    callable name, `target` the document path, `before`/`after` the stored fields.
+- `listCatalog({ collection? })` returns `{ sports, events, colleges, teams, venues }`, or only the
+  named collection, with drafts included. Each list is ordered by `sortOrder`, then `id`.
+  Timestamps are ISO-8601 strings.
+
+### Errors
+
+Invalid input is refused with `invalid-argument`. The message names the field, and
+`details.field` holds its path, such as `maxTeamSize`, `eligibility.gender` or `players[2].name`,
+so URJA Admin can mark the input. These are refused the same way:
+- an unknown field
+- a field the server owns
+- a link to a document that doesn't exist
+
+### Fields
+
+Common to all five (set by the caller): `published` (bool, default `false`), `isSample` (bool,
+default `false`), `sortOrder` (whole number −100000…100000, default `0`). Server-owned:
+`createdAt`, `updatedAt`, `updatedBy` (the caller's uid from the ID token).
+
+| Collection | Required on create | Optional (default) | Server-owned |
+|---|---|---|---|
+| `sports` | `name` 2–60, `category` `TRADITIONAL`\|`MODERN`, `eraLink` `AADI`\|`VIRASAT`\|`UDAAN`\|`VIJAY`, `iconKey` 1–40 `[a-z0-9_-]` | `predictionsEnabled` (`true`), `checkInEnabled` (`true`) | |
+| `events` | `name` 3–60, `sportId` → `sports`, `category`, `eraLink`, `minTeamSize` and `maxTeamSize` with 1 ≤ min ≤ max ≤ 50, `venueId` → `venues`, `maxSlots` 1–10000 | `rulesSummary` ≤ 300 (`""`), `scheduleLabel` ≤ 60 (`""`), `prizePool` ≤ 60 (`""`), `registrationOpen` (`false`), `registrationOpensAt` / `registrationClosesAt` ISO-8601 with a zone, closes after opens (`null`), `eligibility` `{ collegeIds?: id[] → colleges, gender?: MEN\|WOMEN\|MIXED }` (`null`) | `slotsTaken` (`0` on create; `maxSlots` can't go below it), `venueName` (copied from the venue) |
+| `colleges` | `name` 3–80, unique ignoring case; `shortName` 2–6 of `A-Z0-9`; `city` 2–60 | `emailDomains` up to 10 lowercase domains (`[]`), `logoUrl` https (`null`) | |
+| `teams` | `eventId` → `events`, `collegeId` → `colleges`, `name` 2–60, `shortName` 2–6 of `A-Z0-9` | `players` up to 50 `{ name 1–60, jerseyNo? 0–999, role? 1–30 }` (`[]`), `registrationId` (`null`) | |
+| `venues` | `name` 3–60, `lat` −90…90, `lng` −180…180, `addressText` 3–200, `capacity` 0–1000000 | `campusZone` ≤ 60 (`""`), `mapsUrl` https (`null`), `sportsHosted` up to 20 labels (`[]`), `photoUrl` https (`null`) | `coordinatesLabel` (from `lat`/`lng`, e.g. `30.3564° N, 76.3647° E`) |
+
+Optional link and URL fields accept `null` to clear them. Renaming a venue also updates
+`venueName` on its events, in the same transaction. Registration deadlines are stored here; they
+are enforced once registrations move to the server (#110), which will also maintain `slotsTaken`.
+
+### Sample catalogue (emulator only)
+
+`npm run seed:catalog` writes the app's demo catalogue to the Firestore emulator:
+- 11 sports, 9 events, 10 colleges, 12 teams (the sides of the demo matches that have an event) and
+  6 venues
+- every document is `isSample: true` and `published: true`
+- event slot counts and venue coordinates are the demo values, not real ones
+
+It refuses to run without `FIRESTORE_EMULATOR_HOST`. Running it again overwrites the same
+documents.
+
 ## Local checks
 
 Run `npm test` from this package. It builds the functions and runs handler and Firestore rule tests
