@@ -12,6 +12,12 @@ export interface PushSender {
   sendEachForMulticast(message: MulticastMessage): Promise<BatchResponse>;
 }
 
+/** A push chosen for a match write. `throttled` pushes are limited per match by `claimLiveUpdateSlot`. */
+export type MatchNotificationDecision = MatchNotification & { throttled: boolean };
+
+/** Used when `config/notifications.liveUpdateMinIntervalSec` is missing or invalid. */
+export const DEFAULT_LIVE_UPDATE_MIN_INTERVAL_SEC = 300;
+
 type MatchStatus = "UPCOMING" | "LIVE" | "COMPLETED";
 type MatchSnapshot = {
   status: MatchStatus;
@@ -24,7 +30,7 @@ type MatchSnapshot = {
 export function matchNotificationForUpdate(
   beforeValue: Record<string, unknown>,
   afterValue: Record<string, unknown>,
-): MatchNotification | null {
+): MatchNotificationDecision | null {
   const before = readMatchSnapshot(beforeValue);
   const after = readMatchSnapshot(afterValue);
   if (!before || !after) return null;
@@ -34,17 +40,24 @@ export function matchNotificationForUpdate(
       category: "liveUpdates",
       title: "Match is live",
       body: `${after.teamA} vs ${after.teamB} has started.`,
+      throttled: false,
     };
   }
+  // Live updates push only when the scorer asked: `publishMatchUpdate` writes a fresh
+  // `liveNotifyRequestedAt` for each `notify: true` request.
   if (
     before.status === "LIVE" &&
     after.status === "LIVE" &&
-    (before.scoreA !== after.scoreA || before.scoreB !== after.scoreB)
+    afterValue.liveNotifyRequestedAt !== undefined &&
+    !sameMarker(beforeValue.liveNotifyRequestedAt, afterValue.liveNotifyRequestedAt)
   ) {
+    const clock =
+      typeof afterValue.clockOrDetail === "string" ? afterValue.clockOrDetail.trim() : "";
     return {
       category: "liveUpdates",
       title: `${after.teamA} vs ${after.teamB} — live update`,
-      body: `Score: ${after.scoreA} - ${after.scoreB}`,
+      body: `Score: ${after.scoreA} - ${after.scoreB}${clock ? ` · ${clock}` : ""}`,
+      throttled: true,
     };
   }
   if (before.status !== "COMPLETED" && after.status === "COMPLETED") {
@@ -52,9 +65,48 @@ export function matchNotificationForUpdate(
       category: "resultsPosted",
       title: "Final result posted",
       body: `${after.teamA} ${after.scoreA} - ${after.scoreB} ${after.teamB}`,
+      throttled: false,
     };
   }
   return null;
+}
+
+function sameMarker(before: unknown, after: unknown): boolean {
+  if (before instanceof Timestamp && after instanceof Timestamp) return before.isEqual(after);
+  return before === after;
+}
+
+/**
+ * Reserves the match's live-update push slot. Returns false when the last live-update push for
+ * this match was less than `config/notifications.liveUpdateMinIntervalSec` before `now`.
+ * A retry of the event that already holds the slot claims it again.
+ */
+export async function claimLiveUpdateSlot(
+  firestore: Firestore,
+  matchId: string,
+  eventId: string,
+  now: Timestamp,
+): Promise<boolean> {
+  const configRef = firestore.collection("config").doc("notifications");
+  const throttleRef = firestore.collection("notificationThrottle").doc(matchId);
+  return firestore.runTransaction(async (transaction) => {
+    const [config, throttle] = await Promise.all([
+      transaction.get(configRef),
+      transaction.get(throttleRef),
+    ]);
+    const configured = config.get("liveUpdateMinIntervalSec");
+    const intervalSec =
+      typeof configured === "number" && Number.isFinite(configured) && configured >= 0
+        ? configured
+        : DEFAULT_LIVE_UPDATE_MIN_INTERVAL_SEC;
+    if (throttle.get("lastEventId") === eventId) return true;
+    const last = throttle.get("lastLiveUpdatePushAt");
+    if (last instanceof Timestamp && now.toMillis() - last.toMillis() < intervalSec * 1000) {
+      return false;
+    }
+    transaction.set(throttleRef, { matchId, lastEventId: eventId, lastLiveUpdatePushAt: now });
+    return true;
+  });
 }
 
 function readMatchSnapshot(value: Record<string, unknown>): MatchSnapshot | null {

@@ -26,9 +26,19 @@ only after completion. A completed match also stores `officialWinner`, `official
   completed-result payload with scores, winner, and one official answer per bonus question. Score
   updates require both non-empty scores (up to 32 characters). Allowed transitions are
   `UPCOMING -> LIVE -> COMPLETED`; completed results are immutable.
+- `LIVE` updates also accept optional `clockOrDetail` (live clock or situation text such as
+  `"16.4 Ov"` or `"2nd Half 35:10"`, trimmed, at most 80 characters; `""` clears it) and optional
+  `notify` (boolean, default `false`). Starting a match may set the clock. A live match accepts new
+  scores, new clock text, or both, so a clock-only update leaves the scores unchanged. A `LIVE`
+  update with neither is rejected. `notify` is ignored when starting a match, because the start
+  push is always sent.
+- With `notify: true` on a live match, the callable writes a fresh server timestamp to
+  `matches/{matchId}.liveNotifyRequestedAt`. That marker is how `deliverMatchNotifications` knows
+  the scorer asked for a push; see "Live-update push throttling".
 - Every successful match publication atomically updates the authoritative `matches/{matchId}`
   document and its sanitized `liveMatchFeed/{matchId}` projection. The projection contains only
-  `matchId`, `status`, `scoreA`, `scoreB`, and the server-generated `updatedAt` timestamp.
+  `matchId`, `status`, `scoreA`, `scoreB`, `clockOrDetail`, and the server-generated `updatedAt`
+  timestamp.
   Authenticated clients may read this projection; client writes and direct access to authoritative
   match documents are denied by Firestore rules.
 - `savePrediction` accepts `{ matchId, pickedWinner, bonusAnswers }`. It derives the athlete ID from
@@ -39,6 +49,22 @@ only after completion. A completed match also stores `officialWinner`, `official
 Prediction records live at `predictions/{uid}/matches/{matchId}`. The callable sets `createdAt` and
 `updatedAt` using Firestore server timestamps; Firestore rules allow athletes to read only their
 own records and deny client writes.
+
+## Live-update push throttling
+
+`deliverMatchNotifications` runs on every `matches/{matchId}` update:
+
+- `UPCOMING -> LIVE` sends the "Match is live" push, and `-> COMPLETED` sends "Final result
+  posted". These two are never throttled.
+- A `LIVE` update sends a live-update push only when `liveNotifyRequestedAt` changed, meaning the
+  scorer sent `notify: true`. Score or clock changes without `notify` send no push. The body is
+  `Score: {a} - {b}`, followed by ` · {clockOrDetail}` when there is clock text.
+- A match gets at most one live-update push per `config/notifications.liveUpdateMinIntervalSec`
+  seconds (default `300` when the document or field is missing or not a non-negative number).
+  The last push time for each match is kept in `notificationThrottle/{matchId}`
+  (`lastLiveUpdatePushAt`, `lastEventId`). A `notify` request inside the interval is dropped and
+  logged, not queued. A retried trigger event reuses the slot it already claimed.
+- `config/*` and `notificationThrottle/*` are server-only. Firestore rules deny client access.
 
 ## Prediction grading and points
 

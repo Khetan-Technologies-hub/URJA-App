@@ -8,6 +8,7 @@ import {
   publishMatchUpdateHandler,
   toHandlerRequest,
 } from "../src/matches.js";
+import { matchNotificationForUpdate } from "../src/notifications.js";
 
 const projectId = "demo-urja-functions";
 let app: App;
@@ -245,7 +246,7 @@ test("organizer can transition a match from upcoming through live to completed",
   const liveFeed = await firestore.collection("liveMatchFeed").doc("match-1").get();
   assert.deepEqual(
     Object.keys(liveFeed.data() ?? {}).sort(),
-    ["matchId", "scoreA", "scoreB", "status", "updatedAt"],
+    ["clockOrDetail", "matchId", "scoreA", "scoreB", "status", "updatedAt"],
   );
   assert.equal(liveFeed.get("status"), "LIVE");
   assert.equal(liveFeed.get("scoreA"), "0");
@@ -272,7 +273,7 @@ test("organizer can transition a match from upcoming through live to completed",
   const completedFeed = await firestore.collection("liveMatchFeed").doc("match-1").get();
   assert.deepEqual(
     Object.keys(completedFeed.data() ?? {}).sort(),
-    ["matchId", "scoreA", "scoreB", "status", "updatedAt"],
+    ["clockOrDetail", "matchId", "scoreA", "scoreB", "status", "updatedAt"],
   );
   assert.equal(completedFeed.get("status"), "COMPLETED");
   assert.equal(completedFeed.get("scoreA"), "2");
@@ -322,6 +323,107 @@ test("organizer can transition a match from upcoming through live to completed",
   const unchangedAfterResubmission = await firestore.collection("matches").doc("match-1").get();
   assert.equal(unchangedAfterResubmission.get("scoreA"), "2");
   assert.equal(unchangedAfterResubmission.get("scoreB"), "1");
+});
+
+test("live updates carry clock text to the match and the live feed", async () => {
+  await firestore.collection("matches").doc("match-1").set(matchFixture());
+  const matchRef = firestore.collection("matches").doc("match-1");
+  const feedRef = firestore.collection("liveMatchFeed").doc("match-1");
+
+  await publishMatchUpdateHandler(
+    request({ matchId: "match-1", status: "LIVE", clockOrDetail: "1st Half 00:00" }, true),
+    firestore,
+  );
+  assert.equal((await matchRef.get()).get("clockOrDetail"), "1st Half 00:00");
+  assert.equal((await feedRef.get()).get("clockOrDetail"), "1st Half 00:00");
+
+  await publishMatchUpdateHandler(
+    request({ matchId: "match-1", status: "LIVE", scoreA: "1", scoreB: "0" }, true),
+    firestore,
+  );
+  assert.equal((await matchRef.get()).get("clockOrDetail"), "1st Half 00:00");
+  assert.equal((await feedRef.get()).get("scoreA"), "1");
+
+  // Clock-only update: scores are unchanged.
+  await publishMatchUpdateHandler(
+    request({ matchId: "match-1", status: "LIVE", clockOrDetail: "  2nd Half 35:10  " }, true),
+    firestore,
+  );
+  const stored = await matchRef.get();
+  assert.equal(stored.get("clockOrDetail"), "2nd Half 35:10");
+  assert.equal(stored.get("scoreA"), "1");
+  assert.equal(stored.get("scoreB"), "0");
+  const feed = await feedRef.get();
+  assert.equal(feed.get("clockOrDetail"), "2nd Half 35:10");
+  assert.equal(feed.get("scoreA"), "1");
+  assert.equal(stored.get("liveNotifyRequestedAt"), undefined);
+
+  for (const payload of [
+    { matchId: "match-1", status: "LIVE", clockOrDetail: "x".repeat(81) },
+    { matchId: "match-1", status: "LIVE", clockOrDetail: 16.4 },
+    { matchId: "match-1", status: "LIVE", scoreA: "2", scoreB: "0", notify: "yes" },
+  ]) {
+    await assert.rejects(
+      publishMatchUpdateHandler(request(payload, true), firestore),
+      (error: unknown) => error instanceof HttpsError && error.code === "invalid-argument",
+    );
+  }
+  await assert.rejects(
+    publishMatchUpdateHandler(request({ matchId: "match-1", status: "LIVE" }, true), firestore),
+    (error: unknown) => error instanceof HttpsError && error.code === "failed-precondition",
+  );
+  assert.equal((await matchRef.get()).get("clockOrDetail"), "2nd Half 35:10");
+
+  await publishMatchUpdateHandler(
+    request({ matchId: "match-1", status: "LIVE", clockOrDetail: "x".repeat(80) }, true),
+    firestore,
+  );
+  assert.equal((await feedRef.get()).get("clockOrDetail"), "x".repeat(80));
+});
+
+test("only live updates sent with notify request a live-update push", async () => {
+  await firestore.collection("matches").doc("match-1").set(matchFixture());
+  const matchRef = firestore.collection("matches").doc("match-1");
+  await publishMatchUpdateHandler(request({ matchId: "match-1", status: "LIVE" }, true), firestore);
+
+  const beforeQuiet = (await matchRef.get()).data() ?? {};
+  await publishMatchUpdateHandler(
+    request({ matchId: "match-1", status: "LIVE", scoreA: "1", scoreB: "0" }, true),
+    firestore,
+  );
+  const afterQuiet = (await matchRef.get()).data() ?? {};
+  assert.equal(matchNotificationForUpdate(beforeQuiet, afterQuiet), null);
+
+  await publishMatchUpdateHandler(
+    request(
+      { matchId: "match-1", status: "LIVE", scoreA: "2", scoreB: "0", clockOrDetail: "62'", notify: true },
+      true,
+    ),
+    firestore,
+  );
+  const afterNotify = (await matchRef.get()).data() ?? {};
+  assert.deepEqual(matchNotificationForUpdate(afterQuiet, afterNotify), {
+    category: "liveUpdates",
+    title: "TIET Patiala vs GNDU Amritsar — live update",
+    body: "Score: 2 - 0 · 62'",
+    throttled: true,
+  });
+
+  // A later update without notify does not reuse the earlier request.
+  await publishMatchUpdateHandler(
+    request({ matchId: "match-1", status: "LIVE", clockOrDetail: "63'" }, true),
+    firestore,
+  );
+  const afterClock = (await matchRef.get()).data() ?? {};
+  assert.equal(matchNotificationForUpdate(afterNotify, afterClock), null);
+
+  // A clock-only update may still ask for a push.
+  await publishMatchUpdateHandler(
+    request({ matchId: "match-1", status: "LIVE", clockOrDetail: "Penalty", notify: true }, true),
+    firestore,
+  );
+  const afterClockNotify = (await matchRef.get()).data() ?? {};
+  assert.equal(matchNotificationForUpdate(afterClock, afterClockNotify)?.body, "Score: 2 - 0 · Penalty");
 });
 
 test("rejects invalid results and invalid match-state transitions", async () => {
