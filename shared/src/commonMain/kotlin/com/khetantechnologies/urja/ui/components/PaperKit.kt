@@ -432,9 +432,11 @@ fun UrjaNavigationRail(
             )
         },
     ) {
-        Spacer(Modifier.height(Space.sm))
+        // The five tabs spread evenly down the rail's full height instead of bunching under
+        // the logo (Product Owner, #66 / #120).
         FestTab.entries.forEach { tab ->
             val active = tab == selected
+            Spacer(Modifier.weight(1f))
             NavigationRailItem(
                 selected = active,
                 onClick = { onSelect(tab) },
@@ -455,6 +457,7 @@ fun UrjaNavigationRail(
                 ),
             )
         }
+        Spacer(Modifier.weight(1f))
     }
 }
 

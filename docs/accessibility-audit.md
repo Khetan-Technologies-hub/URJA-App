@@ -87,6 +87,9 @@ Screenshots are in [`docs/screenshots/ticket-66/`](screenshots/ticket-66/). Prof
 | `fix-match-detail-200.jpg` | Fix 1, before and after |
 | `fix-entry-pass-200.jpg` | Fix 2, before and after |
 | `phone-landscape-200-rail.jpg` | Exception E1: the nav rail runs off the bottom in phone landscape |
+| `tablet-nav-portrait-landscape.jpg` | The tablet nav after #120: a bottom bar in portrait and a full-height rail in landscape, at 100% and 200% |
+
+The `android-tablet-*` grids were captured before the #120 nav change, so tablet portrait still shows the side rail there.
 
 **Reduce motion.** With every animation scale at 0, the only pixels that change on Home between two frames 1.5 s apart are the countdown's seconds digit. On Live, nothing changes. In the control run with animations on, the score ticker on Home moves (changed area 984 × 165 px).
 
@@ -123,6 +126,16 @@ These need the Product Owner's sign-off.
 | E3 | Under reduce motion, the **text cursor** keeps blinking. | Platform convention: system cursors keep blinking too. Decided on #81 / PR #117. | Decided on #81 |
 | E4 | **Profile setup at 200%**: a long email address wraps mid-address ("…@gm / ail.com"). | An address has no spaces to break at, so wrapping is the only way to show it all. Nothing is cut off. | **Needs PO sign-off** |
 
+## Tablet nav change (#120)
+
+The Product Owner asked during the audit for the tablet nav to be fixed in this PR.
+
+- **Tablet portrait** uses the phone's bottom bar. The side rail is only for landscape (`useNavigationRail = isTablet && isLandscape`).
+- **The rail's five tabs** spread evenly down its full height, instead of bunching under the logo.
+- **Tablets fill the screen.** The app used to be capped at 820/1080 dp wide and centred, which left the rail floating in an empty band. Now it runs edge to edge.
+
+Checked on the Lenovo tablet in both orientations, at 100% and 200%. New test: `railTabsSpreadOverItsFullHeight`. The layout unit test now expects a bottom bar in tablet portrait.
+
 ## Accepted Scanner suggestions
 
 Scanner reports *suggestions*, not WCAG failures. Each one left after the fixes was reviewed and is accepted for the reason given. They need the Product Owner's sign-off.
@@ -144,7 +157,7 @@ Before the fixes, the phone had 14 suggestions on 8 screens and the tablet 17 on
 
 | Ticket | What | Why it isn't in this PR |
 |---|---|---|
-| #120: tablet layout | Bottom nav bar in tablet portrait and side rail in landscape. The rail's items spread over its full height. The app fills the whole screen: today it's capped at 1080 dp wide and centred, which leaves empty bands in tablet landscape. | Layout change requested by the PO during the audit, not an accessibility fix. |
+| #120: tablet layout | Bottom nav bar in tablet portrait and side rail in landscape. The rail's items spread over its full height. The app fills the whole screen. | **Done in this PR**, at the PO's request (8 Dec 2026). See the tablet nav change below. |
 | #121: phone orientation | Phones stay in portrait. A full-screen button on the live stream opens it in landscape. | New behaviour. The stream screen is still a placeholder. |
 | iOS VoiceOver focus return | `AccessibilityFocusReturn.ios.kt` is a no-op, so VoiceOver focus doesn't return to the trigger when a sheet closes. From #83's handoff. | Needs a Mac to build and verify. Confirm during the iOS pass. |
 

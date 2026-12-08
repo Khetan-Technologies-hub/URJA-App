@@ -340,13 +340,17 @@ class UrjaAppLogicTest {
 
         val tabletPortrait = computeUrjaLayoutInfo(maxWidth = 768.dp, maxHeight = 1024.dp)
         assertEquals(UrjaWindowSizeClass.MEDIUM_TABLET, tabletPortrait.sizeClass)
-        assertTrue(tabletPortrait.useNavigationRail)
+        // A tablet in portrait keeps the phone's bottom bar (#66 / #120).
+        assertFalse(tabletPortrait.useNavigationRail)
+        // Tablets fill the screen: no centred column with empty bands.
+        assertEquals(androidx.compose.ui.unit.Dp.Infinity, tabletPortrait.contentMaxWidth)
         assertEquals(2, tabletPortrait.twoColOnTablet)
         assertEquals(2, tabletPortrait.catalogColumns)
 
         val tabletLandscape = computeUrjaLayoutInfo(maxWidth = 1194.dp, maxHeight = 834.dp)
         assertEquals(UrjaWindowSizeClass.EXPANDED_TABLET, tabletLandscape.sizeClass)
         assertTrue(tabletLandscape.useNavigationRail)
+        assertEquals(androidx.compose.ui.unit.Dp.Infinity, tabletLandscape.contentMaxWidth)
         assertEquals(2, tabletLandscape.twoColOnTablet)
         assertEquals(3, tabletLandscape.catalogColumns)
 

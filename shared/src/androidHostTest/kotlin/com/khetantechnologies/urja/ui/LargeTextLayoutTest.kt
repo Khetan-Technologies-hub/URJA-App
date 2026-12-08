@@ -337,6 +337,18 @@ class LargeTextLayoutTest {
         assertTrue("Schedule repeats button names: ${repeatedButtonNames()}", repeatedButtonNames().isEmpty())
     }
 
+    /** Product Owner (#66 / #120): the rail's tabs spread over its full height, not bunched at the top. */
+    @Test
+    fun railTabsSpreadOverItsFullHeight() {
+        show(fontScale = 1f, width = 1280.dp, height = 800.dp) {
+            UrjaNavigationRail(selected = FestTab.HOME, onSelect = {})
+        }
+        val home = compose.onNodeWithText("Home").getUnclippedBoundsInRoot()
+        val profile = compose.onNodeWithText("Profile").getUnclippedBoundsInRoot()
+        assertTrue("Home label at ${home.top}: expected a gap under the logo", home.top > 100.dp)
+        assertTrue("Profile label at ${profile.bottom}: expected in the bottom fifth", profile.bottom > 640.dp)
+    }
+
     @Test
     fun railBesideHeaderNamesTheLogoOnce() {
         show(fontScale = 1f, width = 800.dp) {
