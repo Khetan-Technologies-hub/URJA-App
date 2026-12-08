@@ -41,6 +41,7 @@ import {
   upsertUdaanMilestoneHandler,
 } from "./content.js";
 import { getMyPredictionsHandler, savePredictionHandler } from "./predictions.js";
+import { getAdminMatchesHandler, importFixturesHandler, upsertFixtureHandler } from "./fixtures.js";
 import { toAdminRequest } from "./roles.js";
 import {
   applyPendingScorer,
@@ -179,6 +180,18 @@ export const upsertUdaanMilestone = onCall(async (request) => upsertUdaanMilesto
 export const upsertFutureChampion = onCall(async (request) => upsertFutureChampionHandler(toAdminRequest(request.data, request.auth), firestore));
 export const factCheckContent = onCall(async (request) => factCheckContentHandler(toAdminRequest(request.data, request.auth), firestore));
 export const listContent = onCall(async (request) => listContentHandler(toAdminRequest(request.data, request.auth), firestore));
+// Fixtures (#97). Owner or organiser write; any admin role reads drafts.
+export const upsertFixture = onCall(async (request) =>
+  upsertFixtureHandler(toAdminRequest(request.data, request.auth), firestore),
+);
+
+export const importFixtures = onCall(async (request) =>
+  importFixturesHandler(toAdminRequest(request.data, request.auth), firestore),
+);
+
+export const getAdminMatches = onCall(async (request) =>
+  getAdminMatchesHandler(toAdminRequest(request.data, request.auth), firestore),
+);
 
 export const deliverMatchNotifications = onDocumentUpdated(
   { document: "matches/{matchId}", retry: true },

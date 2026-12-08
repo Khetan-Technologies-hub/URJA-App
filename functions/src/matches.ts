@@ -174,7 +174,7 @@ function readBonusQuestion(value: unknown, matchId: string): BonusQuestion {
   };
 }
 
-function readMatch(id: string, value: Record<string, unknown>): MatchRecord {
+export function readMatch(id: string, value: Record<string, unknown>): MatchRecord {
   if (!isMatchStatus(value.status) || !Array.isArray(value.bonusQuestions)) {
     throw new HttpsError("data-loss", `Match ${id} has an invalid stored schema.`);
   }
@@ -267,9 +267,11 @@ export async function listMatchesHandler(
   requireAuthenticated(request);
   const snapshot = await firestore.collection("matches").orderBy(FieldPath.documentId()).get();
   return {
-    matches: snapshot.docs.map((document) =>
-      readMatch(document.id, document.data() as Record<string, unknown>),
-    ),
+    // Draft fixtures (#97, `published: false`) are hidden. Fixtures written before #97 have no
+    // `published` field and stay visible.
+    matches: snapshot.docs
+      .filter((document) => document.get("published") !== false)
+      .map((document) => readMatch(document.id, document.data() as Record<string, unknown>)),
   };
 }
 
