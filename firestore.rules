@@ -54,6 +54,15 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Admin roles and the audit log are written only by Functions and read through callables.
+    match /adminUsers/{uid} {
+      allow read, write: if false;
+    }
+
+    match /adminAuditLog/{id} {
+      allow read, write: if false;
+    }
+
     // Everything else stays closed.
     match /{document=**} {
       allow read, write: if false;

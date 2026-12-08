@@ -1,0 +1,215 @@
+import { FieldValue, type Firestore } from "firebase-admin/firestore";
+import type { Auth, UserRecord } from "firebase-admin/auth";
+import { HttpsError } from "firebase-functions/v2/https";
+import {
+  parsePlatform,
+  parseReason,
+  writeAuditEntry,
+  type AuditActor,
+  type AuditPlatform,
+} from "./audit.js";
+import {
+  claimsForRole,
+  isAdminRole,
+  requireRole,
+  type AdminRequest,
+  type AdminRole,
+} from "./roles.js";
+
+export const ADMIN_USERS_COLLECTION = "adminUsers";
+
+type SetAdminRoleInput = {
+  email: string;
+  role: AdminRole | null;
+  platform: ReturnType<typeof parsePlatform>;
+  reason?: string;
+};
+
+export type SetAdminRoleResult = {
+  uid: string;
+  role: AdminRole | null;
+  /** False when the account already had this role; claims are still re-applied. */
+  changed: boolean;
+};
+
+function parseEmail(value: unknown): string {
+  if (typeof value !== "string") {
+    throw new HttpsError("invalid-argument", "Provide the account's email address.");
+  }
+  const email = value.trim().toLowerCase();
+  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new HttpsError("invalid-argument", "Provide a valid email address.");
+  }
+  return email;
+}
+
+function parseSetAdminRole(value: unknown): SetAdminRoleInput {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new HttpsError("invalid-argument", "Provide an email and a role.");
+  }
+  const data = value as Record<string, unknown>;
+  if (!("role" in data) || (data.role !== null && !isAdminRole(data.role))) {
+    throw new HttpsError(
+      "invalid-argument",
+      "Role must be owner, organiser, scorer, desk, viewer, or null to revoke.",
+    );
+  }
+  return {
+    email: parseEmail(data.email),
+    role: data.role as AdminRole | null,
+    platform: parsePlatform(data.platform),
+    reason: parseReason(data.reason),
+  };
+}
+
+async function findUserByEmail(auth: Auth, email: string): Promise<UserRecord> {
+  try {
+    return await auth.getUserByEmail(email);
+  } catch (error) {
+    if ((error as { code?: unknown }).code === "auth/user-not-found") {
+      throw new HttpsError(
+        "not-found",
+        "No account uses that email yet. Ask them to sign in once, then try again.",
+      );
+    }
+    throw error;
+  }
+}
+
+type RoleChange = {
+  actor: AuditActor;
+  platform: AuditPlatform;
+  action: string;
+  reason?: string;
+  user: UserRecord;
+  email: string;
+  role: AdminRole | null;
+  isSample?: boolean;
+};
+
+/**
+ * Records a role change in `adminUsers/{uid}` with its audit entry in one transaction, then sets
+ * the custom claims. Claims live in Firebase Auth, so they cannot join the transaction: if setting
+ * them fails, the call fails and can be retried. A retry finds the record already changed, writes
+ * no second audit entry, and applies the claims.
+ */
+async function applyRoleChange(
+  firestore: Firestore,
+  auth: Auth,
+  change: RoleChange,
+): Promise<SetAdminRoleResult> {
+  const { user, role } = change;
+  const recordRef = firestore.collection(ADMIN_USERS_COLLECTION).doc(user.uid);
+
+  const changed = await firestore.runTransaction(async (transaction) => {
+    const snapshot = await transaction.get(recordRef);
+    const current = snapshot.data();
+    const currentRole = current?.active === true && isAdminRole(current.role) ? current.role : null;
+    if (currentRole === role) return false;
+
+    const before = snapshot.exists
+      ? { email: current?.email ?? null, role: current?.role ?? null, active: current?.active === true }
+      : null;
+    const after = { email: change.email, role, active: role !== null };
+    const now = FieldValue.serverTimestamp();
+
+    transaction.set(
+      recordRef,
+      role !== null
+        ? {
+            email: change.email,
+            role,
+            grantedBy: change.actor.uid,
+            grantedAt: now,
+            active: true,
+            ...(change.isSample ? { isSample: true } : {}),
+          }
+        : {
+            email: change.email,
+            role: null,
+            active: false,
+            revokedBy: change.actor.uid,
+            revokedAt: now,
+          },
+      { merge: true },
+    );
+    writeAuditEntry(transaction, firestore, {
+      actor: change.actor,
+      platform: change.platform,
+      action: change.action,
+      target: recordRef.path,
+      before,
+      after,
+      reason: change.reason,
+    });
+    return true;
+  });
+
+  await auth.setCustomUserClaims(user.uid, claimsForRole(user.customClaims, role));
+  return { uid: user.uid, role, changed };
+}
+
+/** `setAdminRole({ email, role | null, platform, reason? })`, owner only. */
+export async function setAdminRoleHandler(
+  request: AdminRequest<unknown>,
+  firestore: Firestore,
+  auth: Auth,
+): Promise<SetAdminRoleResult> {
+  const caller = requireRole(request, "owner");
+  const input = parseSetAdminRole(request.data);
+  const user = await findUserByEmail(auth, input.email);
+
+  if (user.uid === caller.uid && input.role !== "owner") {
+    throw new HttpsError(
+      "failed-precondition",
+      "You can't remove or lower your own owner role. Ask another owner to do it.",
+    );
+  }
+
+  return applyRoleChange(firestore, auth, {
+    actor: caller,
+    platform: input.platform,
+    action: "setAdminRole",
+    reason: input.reason,
+    user,
+    email: input.email,
+    role: input.role,
+  });
+}
+
+export const BOOTSTRAP_ACTOR: AuditActor = { uid: "bootstrap-owner-script", email: null, role: null };
+
+/**
+ * Makes the first owner. Used by `scripts/bootstrap-owner.mjs`; refuses once any active owner
+ * exists, so it cannot be used to add or replace owners later.
+ */
+export async function bootstrapOwner(
+  firestore: Firestore,
+  auth: Auth,
+  options: { email: string; isSample: boolean },
+): Promise<SetAdminRoleResult> {
+  const email = parseEmail(options.email);
+  const existingOwners = await firestore
+    .collection(ADMIN_USERS_COLLECTION)
+    .where("role", "==", "owner")
+    .where("active", "==", true)
+    .limit(1)
+    .get();
+  if (!existingOwners.empty) {
+    throw new HttpsError(
+      "failed-precondition",
+      "An owner already exists. Use setAdminRole from an owner account instead.",
+    );
+  }
+
+  const user = await findUserByEmail(auth, email);
+  return applyRoleChange(firestore, auth, {
+    actor: BOOTSTRAP_ACTOR,
+    platform: "script",
+    action: "bootstrapOwner",
+    user,
+    email,
+    role: "owner",
+    isSample: options.isSample,
+  });
+}

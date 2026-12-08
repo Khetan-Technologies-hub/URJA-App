@@ -1,11 +1,15 @@
 import { initializeApp } from "firebase-admin/app";
+import { getAuth } from "firebase-admin/auth";
 import { getFirestore, Timestamp } from "firebase-admin/firestore";
 import { getMessaging } from "firebase-admin/messaging";
 import { onDocumentUpdated } from "firebase-functions/v2/firestore";
 import { onCall } from "firebase-functions/v2/https";
 import { onSchedule } from "firebase-functions/v2/scheduler";
+import { setAdminRoleHandler } from "./admin.js";
+import { getAuditLogHandler } from "./audit.js";
 import { listMatchesHandler, publishMatchUpdateHandler, toHandlerRequest } from "./matches.js";
 import { matchNotificationForUpdate, sendMatchNotification, sendUpcomingMatchReminders } from "./notifications.js";
+import { toAdminRequest } from "./roles.js";
 
 initializeApp();
 
@@ -33,6 +37,14 @@ export const publishMatchUpdate = onCall(async (request) =>
     ),
     firestore,
   ),
+);
+
+export const setAdminRole = onCall(async (request) =>
+  setAdminRoleHandler(toAdminRequest(request.data, request.auth), firestore, getAuth()),
+);
+
+export const getAuditLog = onCall(async (request) =>
+  getAuditLogHandler(toAdminRequest(request.data, request.auth), firestore),
 );
 
 export const deliverMatchNotifications = onDocumentUpdated(
