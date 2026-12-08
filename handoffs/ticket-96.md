@@ -55,7 +55,7 @@ Backend only. Nothing was deployed.
 ## How to test
 
 1. `git checkout ticket-96-catalogue`
-2. `npm --prefix functions test`. Expected: 40 tests, 40 pass. It starts the Firestore and Auth emulators on ports 8080 and 9099.
+2. `npm --prefix functions test`. Expected: 57 tests, 57 pass. It starts the Firestore and Auth emulators on ports 8080 and 9099.
    - If 9099 is busy (for example with another Auth emulator), run the tests with a copy of `firebase.json` that uses other ports. Pass it with `firebase emulators:exec --config <copy> …`.
    - If `lib/` holds files from another branch, delete it first so `npm run build` starts clean.
 3. Optional manual check of the seed:
@@ -77,7 +77,7 @@ Backend only. Nothing was deployed.
   - PATCH and DELETE return 403.
 
 Definition of done:
-- `npm --prefix functions test` passes locally: 40/40, against the emulators only. CI is not yet run; it will run on the PR.
+- `npm --prefix functions test` passes locally: 57/57 after rebasing onto `main` with #85, against the emulators only. CI is not yet run; it will run on the PR.
 - Callables take the uid and role from Firebase Auth only.
 - The seed refuses to run without `FIRESTORE_EMULATOR_HOST` and marks its data `isSample: true`.
 - The README documents the contract.
