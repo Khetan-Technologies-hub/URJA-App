@@ -1,4 +1,4 @@
-import { FieldValue, type Firestore } from "firebase-admin/firestore";
+import { FieldValue, Timestamp, type Firestore } from "firebase-admin/firestore";
 import type { Auth, UserRecord } from "firebase-admin/auth";
 import { HttpsError } from "firebase-functions/v2/https";
 import {
@@ -212,4 +212,51 @@ export async function bootstrapOwner(
     role: "owner",
     isSample: options.isSample,
   });
+}
+
+export type AdminUserEntry = {
+  uid: string;
+  email: string;
+  /** `null` once revoked. */
+  role: AdminRole | null;
+  active: boolean;
+  grantedBy: string | null;
+  grantedAt: string | null;
+  revokedBy: string | null;
+  revokedAt: string | null;
+};
+
+function isoOrNull(value: unknown): string | null {
+  return value instanceof Timestamp ? value.toDate().toISOString() : null;
+}
+
+/**
+ * `listAdminUsers()`, owner only. Returns every `adminUsers` record, revoked ones included, active
+ * first and then by email. The collection holds one record per account ever granted a role, so it
+ * stays small enough to return in one response.
+ */
+export async function listAdminUsersHandler(
+  request: AdminRequest<unknown>,
+  firestore: Firestore,
+): Promise<{ users: AdminUserEntry[] }> {
+  requireRole(request, "owner");
+  const snapshot = await firestore.collection(ADMIN_USERS_COLLECTION).get();
+  const users = snapshot.docs.map((document): AdminUserEntry => {
+    const data = document.data();
+    const active = data.active === true && isAdminRole(data.role);
+    return {
+      uid: document.id,
+      email: typeof data.email === "string" ? data.email : "",
+      role: active ? (data.role as AdminRole) : null,
+      active,
+      grantedBy: typeof data.grantedBy === "string" ? data.grantedBy : null,
+      grantedAt: isoOrNull(data.grantedAt),
+      revokedBy: typeof data.revokedBy === "string" ? data.revokedBy : null,
+      revokedAt: isoOrNull(data.revokedAt),
+    };
+  });
+  users.sort((a, b) =>
+    a.active !== b.active ? (a.active ? -1 : 1) : a.email.localeCompare(b.email),
+  );
+  return { users };
 }
