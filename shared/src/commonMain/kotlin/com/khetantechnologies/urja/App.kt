@@ -119,8 +119,11 @@ fun App() {
     var ready by remember { mutableStateOf(false) }
 
     // The setting can change while the app is in the background; pick it up on return.
+    // Fixtures may have changed too (#94): re-fetch them quietly. Before sign-in, and for the
+    // demo athlete, the refresh does nothing.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         store.setReducedMotion(isSystemReduceMotionEnabled())
+        store.refreshMatches()
     }
     val reducedMotion = store.reducedMotionEnabled
     // Keeps each tab's remembered state (scroll position) while a detail screen covers it.

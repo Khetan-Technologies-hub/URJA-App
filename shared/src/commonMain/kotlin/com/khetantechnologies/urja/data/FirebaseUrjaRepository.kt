@@ -11,10 +11,15 @@ import com.khetantechnologies.urja.notifications.getRemoteNotificationDeviceId
 import dev.gitlive.firebase.Firebase
 import dev.gitlive.firebase.auth.GoogleAuthProvider
 import dev.gitlive.firebase.auth.auth
+import dev.gitlive.firebase.firestore.DocumentSnapshot
+import dev.gitlive.firebase.firestore.Timestamp
 import dev.gitlive.firebase.firestore.firestore
 import dev.gitlive.firebase.functions.functions
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.nullable
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -25,6 +30,7 @@ import kotlin.time.Duration.Companion.seconds
  *
  * - Auth: Google Sign-In only (via Firebase Authentication).
  * - Matches: the organisers' fixtures from the `getMatches` callable (#93). Never demo matches.
+ *   Live scores come from the `liveMatchFeed` collection (#94).
  * - Catalog / engagement: reuses the curated demo seed data.
  * - User state: persisted as a single JSON document in Firestore so registrations, predictions,
  *   points and check-ins sync across devices. Only the owning user can read or write it.
@@ -47,6 +53,36 @@ class FirebaseUrjaRepository : DemoUrjaRepository(), UserStateRepository, Profil
             .invoke()
             .data(FixtureListDto.serializer())
             .toFestMatches()
+
+    /**
+     * Listens to the whole `liveMatchFeed` collection (#94). It holds one small document per
+     * match that has started, so listening to all of it is cheap, and it is the only way to see
+     * an UPCOMING match go LIVE (its document is created at that moment). Metadata changes are
+     * included so a drop to the offline cache is reported even when no score changed.
+     */
+    override fun liveFeed(): Flow<LiveFeedSnapshot> =
+        Firebase.firestore.collection("liveMatchFeed")
+            .snapshots(includeMetadataChanges = true)
+            .map { snapshot ->
+                LiveFeedSnapshot(
+                    updates = snapshot.documents.mapNotNull { it.toLiveFeedUpdate() },
+                    fromCache = snapshot.metadata.isFromCache,
+                )
+            }
+
+    private fun DocumentSnapshot.toLiveFeedUpdate(): LiveFeedUpdate? = runCatching {
+        val text = String.serializer().nullable
+        val status = get("status", text)?.let(::matchStatusOf) ?: return null
+        val updatedAt = get("updatedAt", Timestamp.serializer().nullable)
+        LiveFeedUpdate(
+            matchId = get("matchId", text) ?: id,
+            status = status,
+            scoreA = get("scoreA", text) ?: return null,
+            scoreB = get("scoreB", text) ?: return null,
+            clockOrDetail = get("clockOrDetail", text),
+            updatedAtMillis = updatedAt?.let { it.seconds * 1_000 + it.nanoseconds / 1_000_000 },
+        )
+    }.getOrNull()
 
     private companion object {
         val MATCHES_TIMEOUT = 20.seconds

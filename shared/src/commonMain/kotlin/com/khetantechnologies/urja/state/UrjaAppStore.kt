@@ -46,8 +46,12 @@ import com.khetantechnologies.urja.model.UserProfile
 import com.khetantechnologies.urja.model.VenueCheckInRecord
 import com.khetantechnologies.urja.model.VenueInfo
 import kotlinx.coroutines.CancellationException
+import com.khetantechnologies.urja.data.LiveFeedSnapshot
+import com.khetantechnologies.urja.data.LiveFeedUpdate
+import com.khetantechnologies.urja.data.mergeLiveFeed
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
@@ -134,6 +138,29 @@ class UrjaAppStore(
     var liveTickCount by mutableIntStateOf(0)
         private set
     var lastLiveSyncLabel by mutableStateOf("Live • synced just now")
+        private set
+
+    // Live feed (#94): the server's live scores, listened to only while a score screen is visible.
+    private var liveFeedUsers = 0
+    private var liveFeedJob: Job? = null
+    /** The feed's latest documents, re-applied after a fixtures fetch so a newer score isn't lost. */
+    private var latestFeed: List<LiveFeedUpdate> = emptyList()
+    /** Matches whose COMPLETED feed update already triggered a re-fetch of the official result. */
+    private var resultFetchedIds: Set<String> = emptySet()
+
+    /**
+     * True while the live feed is answering from the device cache because the server can't be
+     * reached (or the listener failed), so scores may be stale. Screens show [lastFeedUpdateMillis].
+     */
+    var liveFeedFromCache by mutableStateOf(false)
+        private set
+
+    /** The newest `updatedAt` in the live feed, in epoch millis; null before any update. */
+    var lastFeedUpdateMillis by mutableStateOf<Long?>(null)
+        private set
+
+    /** True while a quiet fixtures refresh (pull-to-refresh, app resume) is in flight. */
+    var isRefreshing by mutableStateOf(false)
         private set
 
     // Registrations (E2.5)
@@ -764,7 +791,7 @@ class UrjaAppStore(
         if (generation != matchesGeneration) return
         result
             .onSuccess {
-                matches = it
+                matches = withLatestFeed(it)
                 matchesLoad = MatchesLoad.Ready
             }
             .onFailure {
@@ -788,7 +815,140 @@ class UrjaAppStore(
         storeScope.launch { loadMatches() }
     }
 
+    /**
+     * Re-fetches a server session's fixtures without blocking the caller (#94): on app resume,
+     * and by pull-to-refresh when [userInitiated]. Does nothing for the demo athlete.
+     */
+    fun refreshMatches(userInitiated: Boolean = false) {
+        if (!isServerSession || currentUser == null) return
+        // Restarts the live feed if its listener had failed.
+        ensureLiveFeed()
+        storeScope.launch { refreshMatchesNow(userInitiated) }
+    }
+
+    /**
+     * A quiet re-fetch: unlike [loadMatches] it shows no spinner and, on failure, keeps the
+     * matches already on screen (the offline note says how old they are). From the error state
+     * it behaves like Retry, and during a first load it does nothing. A request that arrives
+     * while a refresh is running is not dropped: one more fetch follows it, so a result
+     * published mid-fetch still arrives.
+     */
+    suspend fun refreshMatchesNow(userInitiated: Boolean = false) {
+        if (!isServerSession || currentUser == null) return
+        when (matchesLoad) {
+            MatchesLoad.Loading, MatchesLoad.Idle -> return
+            is MatchesLoad.Error -> return loadMatches()
+            MatchesLoad.Ready -> Unit
+        }
+        if (isRefreshing) {
+            refreshAgain = true
+            return
+        }
+        do {
+            refreshAgain = false
+            val generation = ++matchesGeneration
+            isRefreshing = true
+            val result = try {
+                Result.success(matchRepo.getInitialMatches())
+            } catch (e: CancellationException) {
+                isRefreshing = false
+                throw e
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+            // Only one refresh runs at a time, so this one always clears the flag.
+            isRefreshing = false
+            // Signed out, or a full load started meanwhile: this answer belongs to nobody.
+            if (generation != matchesGeneration) return
+            result
+                .onSuccess { matches = withLatestFeed(it) }
+                .onFailure { if (userInitiated) feedbackMessage = MATCHES_REFRESH_ERROR }
+        } while (refreshAgain && result.isSuccess)
+    }
+
+    private var refreshAgain = false
+
+    // --- Live feed (#94) ---
+
+    /**
+     * A score screen became visible. The feed is reference-counted: moving from one score screen
+     * to another keeps a single listener running, and it stops when the last one goes.
+     */
+    fun startLiveFeed() {
+        liveFeedUsers++
+        ensureLiveFeed()
+    }
+
+    /** A score screen left (or the app went to the background). */
+    fun stopLiveFeed() {
+        if (liveFeedUsers > 0) liveFeedUsers--
+        if (liveFeedUsers == 0) cancelLiveFeed()
+    }
+
+    /** True while the live-feed listener is running; for tests and diagnostics. */
+    val isLiveFeedListening: Boolean
+        get() = liveFeedJob?.isActive == true
+
+    private fun ensureLiveFeed() {
+        if (liveFeedUsers == 0 || !isServerSession || currentUser == null) return
+        if (liveFeedJob?.isActive == true) return
+        liveFeedJob = storeScope.launch {
+            try {
+                matchRepo.liveFeed().collect { applyLiveFeed(it) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // The listener died (no permission, or the SDK gave up). Show the scores as stale;
+                // the next resume, refresh or screen visit starts it again.
+                if (isServerSession) liveFeedFromCache = true
+            }
+        }
+    }
+
+    private fun cancelLiveFeed() {
+        liveFeedJob?.cancel()
+        liveFeedJob = null
+    }
+
+    private fun applyLiveFeed(snapshot: LiveFeedSnapshot) {
+        if (!isServerSession) return
+        liveFeedFromCache = snapshot.fromCache
+        snapshot.updates.mapNotNull { it.updatedAtMillis }.maxOrNull()?.let { newest ->
+            lastFeedUpdateMillis = maxOf(newest, lastFeedUpdateMillis ?: newest)
+        }
+        // Cached documents can be older than fixtures fetched since, so only server data is kept
+        // for re-applying after a fetch.
+        if (!snapshot.fromCache) latestFeed = snapshot.updates
+
+        // A finished match's feed document has scores but no official result: fetch it once.
+        val known = matches.associateBy { it.id }
+        val newlyCompleted = snapshot.updates.filter { update ->
+            update.status == MatchStatus.COMPLETED &&
+                update.matchId !in resultFetchedIds &&
+                known[update.matchId]?.let { it.status != MatchStatus.COMPLETED || it.officialWinner == null } == true
+        }
+        matches = mergeLiveFeed(matches, snapshot.updates)
+        if (newlyCompleted.isNotEmpty()) {
+            resultFetchedIds = resultFetchedIds + newlyCompleted.map { it.matchId }
+            storeScope.launch { refreshMatchesNow() }
+        }
+    }
+
+    private fun withLatestFeed(fetched: List<FestMatch>): List<FestMatch> =
+        if (isServerSession) mergeLiveFeed(fetched, latestFeed) else fetched
+
+    private fun resetLiveFeed() {
+        cancelLiveFeed()
+        latestFeed = emptyList()
+        resultFetchedIds = emptySet()
+        liveFeedFromCache = false
+        lastFeedUpdateMillis = null
+        isRefreshing = false
+    }
+
     private fun completeSignIn(profile: UserProfile, toast: String, isDemo: Boolean = false) {
+        // A new session never inherits the previous one's feed or listener.
+        resetLiveFeed()
         isServerSession = !isDemo && matchRepo.servesServerFixtures
         if (isServerSession) {
             // Clear anything from a previous session; the fixtures load below, once signed in.
@@ -806,6 +966,8 @@ class UrjaAppStore(
         feedbackMessage = toast
         celebrationTick += 1
         if (isServerSession) storeScope.launch { loadMatches() }
+        // A score screen that was already counted (sign-in after a failed sign-out) listens again.
+        ensureLiveFeed()
         // Pull persisted state from the backend so it syncs across devices.
         userStateRepo?.let { repo ->
             storeScope.launch {
@@ -856,6 +1018,7 @@ class UrjaAppStore(
         currentUser = null
         // The next session loads its own matches; a late response for this one is dropped.
         matchesGeneration++
+        resetLiveFeed()
         if (isServerSession) {
             matches = emptyList()
             matchesLoad = MatchesLoad.Idle
@@ -1319,3 +1482,6 @@ sealed interface MatchesLoad {
 }
 
 internal const val MATCHES_LOAD_ERROR = "Couldn't load the fixtures. Check your connection and try again."
+
+/** Pull-to-refresh failed; the fixtures already on screen stay (#94). */
+internal const val MATCHES_REFRESH_ERROR = "Couldn't refresh. Showing the last scores received."

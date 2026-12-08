@@ -7,6 +7,9 @@ import com.khetantechnologies.urja.ui.theme.isLargeText
 import com.khetantechnologies.urja.ui.components.SpreadRow
 import com.khetantechnologies.urja.model.MatchStatus
 import com.khetantechnologies.urja.ui.components.MatchesLoadState
+import com.khetantechnologies.urja.ui.components.LiveFeedEffect
+import com.khetantechnologies.urja.ui.components.LiveFeedOfflineNote
+import com.khetantechnologies.urja.ui.components.MatchesPullToRefresh
 import com.khetantechnologies.urja.ui.components.rememberNowMillis
 import com.khetantechnologies.urja.util.MatchTiming
 import androidx.compose.foundation.selection.selectableGroup
@@ -95,6 +98,8 @@ fun ScheduleScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onMatchOpe
     }
     val visible = dayMatches.filter { sport == "All Sports" || it.sport == sport }
 
+    LiveFeedEffect(store)
+    MatchesPullToRefresh(store) {
     Column(
         Modifier
             .fillMaxSize()
@@ -129,6 +134,7 @@ fun ScheduleScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onMatchOpe
 
         Spacer(Modifier.height(SectionGap))
         if (view == 0) {
+            LiveFeedOfflineNote(store)
             // Loading, error with Retry, or "no fixtures yet" for the session's matches (#93).
             if (MatchesLoadState(store)) {
                 // Drawn by MatchesLoadState.
@@ -175,6 +181,7 @@ fun ScheduleScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onMatchOpe
             }
         }
         Spacer(Modifier.height(Space.xl))
+    }
     }
 }
 
