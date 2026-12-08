@@ -29,6 +29,8 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         FirebaseApp.configure()
+        // The full-screen stream turns the app to landscape and back (#121).
+        UrjaOrientation.shared.onChange = { [weak self] in self?.applyAllowedOrientations() }
         GoogleSignInBridgeRegistration.register()
         UNUserNotificationCenter.current().delegate = self
         clearLegacySampleNotifications()
@@ -71,6 +73,34 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
                 }
         }
         return true
+    }
+
+    /// Phones stay in portrait, tablets turn freely, and the full-screen stream is landscape (#121).
+    func application(_ application: UIApplication,
+                     supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
+        allowedOrientations
+    }
+
+    private var allowedOrientations: UIInterfaceOrientationMask {
+        let isPhone = UIDevice.current.userInterfaceIdiom == .phone
+        var mask: UIInterfaceOrientationMask = []
+        if UrjaOrientation.shared.allowsPortrait(isPhone: isPhone) {
+            mask.formUnion(isPhone ? .portrait : [.portrait, .portraitUpsideDown])
+        }
+        if UrjaOrientation.shared.allowsLandscape(isPhone: isPhone) {
+            mask.formUnion(.landscape)
+        }
+        return mask
+    }
+
+    private func applyAllowedOrientations() {
+        let mask = allowedOrientations
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            scene.keyWindow?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
+            scene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { error in
+                NSLog("Could not change orientation: %@", error.localizedDescription)
+            }
+        }
     }
 
     func application(_ application: UIApplication,

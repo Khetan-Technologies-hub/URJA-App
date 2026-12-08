@@ -79,6 +79,8 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
+        // Phones stay in portrait; tablets turn freely (#121). Set before the first frame.
+        applyUrjaOrientation()
         GoogleSignInActivityHolder.activity = this
         AndroidRemoteNotificationRegistration.ensureChannel(this)
         clearLegacySampleNotifications()

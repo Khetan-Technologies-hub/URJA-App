@@ -41,6 +41,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.SaveableStateHolder
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -68,6 +69,7 @@ import com.khetantechnologies.urja.ui.components.UrjaNavigationRail
 import com.khetantechnologies.urja.ui.screens.AuthSheet
 import com.khetantechnologies.urja.ui.screens.EraDetailScreen
 import com.khetantechnologies.urja.ui.screens.FestModalSheet
+import com.khetantechnologies.urja.ui.screens.FullScreenStream
 import com.khetantechnologies.urja.ui.screens.HomeScreen
 import com.khetantechnologies.urja.ui.screens.LegendDetailPopup
 import com.khetantechnologies.urja.ui.screens.LiveScreen
@@ -156,6 +158,16 @@ fun App() {
         else -> TAB_SHELL
     }
 
+    // The live stream's full-screen view (#121). It belongs to the stream screen, so leaving that
+    // screen (or signing out) ends it.
+    var streamFullScreen by rememberSaveable { mutableStateOf(false) }
+    val fullScreenMatchId = (baseRoute as? UrjaRoute.LiveStream)?.matchId
+        ?.takeIf { inApp && streamFullScreen && overlayRoute == null }
+    LaunchedEffect(inApp, baseRoute) {
+        if (!inApp || baseRoute !is UrjaRoute.LiveStream) streamFullScreen = false
+    }
+    FullScreenStreamEffect(active = fullScreenMatchId != null)
+
     /** Closes [route] only while it is on top, so a second tap during its exit can't pop twice. */
     fun close(route: UrjaRoute) {
         if (store.currentRoute == route) store.popBack()
@@ -182,6 +194,10 @@ fun App() {
     SystemBackHandler(enabled = inApp && store.canGoBack) {
         store.handleBack()
     }
+    // Declared after the handler above, so in full screen Back exits to portrait first.
+    SystemBackHandler(enabled = fullScreenMatchId != null) {
+        streamFullScreen = false
+    }
 
     UrjaTheme(era = store.activeEra, reducedMotion = reducedMotion) {
         ProvideUrjaLayoutInfo {
@@ -198,7 +214,13 @@ fun App() {
                         .statusBarsPadding()
                         // While a sheet or popup is open, the screen under it is hidden from
                         // TalkBack/VoiceOver so focus stays inside the overlay until it closes.
-                        .then(if (overlayRoute != null) Modifier.clearAndSetSemantics {} else Modifier),
+                        .then(
+                            if (overlayRoute != null || fullScreenMatchId != null) {
+                                Modifier.clearAndSetSemantics {}
+                            } else {
+                                Modifier
+                            },
+                        ),
                 ) {
                     AnimatedContent(
                         targetState = screenKey,
@@ -232,6 +254,7 @@ fun App() {
                                 matchId = key.matchId,
                                 store = store,
                                 onBack = { close(key) },
+                                onFullScreen = { streamFullScreen = true },
                             )
                             is UrjaRoute.PredictMatch -> PredictMatchScreen(
                                 matchId = key.matchId,
@@ -284,6 +307,15 @@ fun App() {
                         }
                         else -> Unit
                     }
+                }
+
+                // The full-screen stream covers everything, edge to edge, system bars included.
+                if (fullScreenMatchId != null) {
+                    FullScreenStream(
+                        matchId = fullScreenMatchId,
+                        store = store,
+                        onExit = { streamFullScreen = false },
+                    )
                 }
             }
         }
