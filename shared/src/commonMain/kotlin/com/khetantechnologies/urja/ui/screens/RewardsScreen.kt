@@ -79,6 +79,7 @@ fun RewardsScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onPredictOp
     val type = LocalPaperType.current
     val coins = store.pointsBalance
     val checkInMatch = store.checkInMatch
+    val nextPredictableMatchId = store.nextPredictableMatch?.id
     val remaining = (FestShowcase.NEXT_RANK_POINTS - coins).coerceAtLeast(0)
     val progress = coins.toFloat() / FestShowcase.NEXT_RANK_POINTS
     val grid = store.goodies.take(4)
@@ -158,7 +159,9 @@ fun RewardsScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onPredictOp
             first = { m ->
                 PrimaryButton(
                     text = "Predict Winner",
-                    onClick = { onPredictOpen(store.matches.firstOrNull { it.status == com.khetantechnologies.urja.model.MatchStatus.UPCOMING }?.id ?: "m_bball_up") },
+                    onClick = { nextPredictableMatchId?.let(onPredictOpen) },
+                    // No hard-coded demo match: with nothing upcoming there is nothing to predict (#93).
+                    enabled = nextPredictableMatchId != null,
                     modifier = m,
                     dark = true,
                 )

@@ -5,6 +5,7 @@ import com.khetantechnologies.urja.ui.theme.LocalUrjaLayoutInfo
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.platform.LocalDensity
+import com.khetantechnologies.urja.ui.components.MatchesLoadState
 import com.khetantechnologies.urja.ui.components.ButtonPair
 
 import com.khetantechnologies.urja.ui.components.SpreadRow
@@ -115,7 +116,11 @@ fun LiveScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onMatchOpen: (
             )
 
             Spacer(Modifier.height(SectionGap))
-            if (shown.isEmpty()) {
+            // Loading, or the error with Retry (#93). With no fixtures at all, the feed's own empty
+            // text below says there's nothing live.
+            if (MatchesLoadState(store, emptyText = null)) {
+                // Drawn by MatchesLoadState.
+            } else if (shown.isEmpty()) {
                 CenteredEmpty("No $sport feed right now — check the schedule.")
             }
             shown.forEach { match ->

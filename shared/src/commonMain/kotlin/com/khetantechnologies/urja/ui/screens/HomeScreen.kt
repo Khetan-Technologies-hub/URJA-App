@@ -1,5 +1,7 @@
 package com.khetantechnologies.urja.ui.screens
 
+import com.khetantechnologies.urja.ui.components.MatchesLoadState
+
 import com.khetantechnologies.urja.ui.components.SpreadRow
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -193,9 +195,7 @@ fun HomeScreen(
 
     val liveMatches = store.matches.filter { it.status == MatchStatus.LIVE }
 
-    val predictionMatch = store.matches.firstOrNull { it.id == "m_foot_up" }
-
-        ?: store.matches.firstOrNull { it.status == MatchStatus.UPCOMING }
+    val predictionMatch = store.nextPredictableMatch
 
     val hero = eraHero(activeEra)
 
@@ -230,6 +230,10 @@ fun HomeScreen(
         Spacer(Modifier.height(Space.sm))
 
         LiveTicker(matches = store.matches, accent = accent)
+
+        // Fixtures still loading, or failed with Retry (#93). An empty list just hides the match cards.
+
+        MatchesLoadState(store, emptyText = null)
 
         Spacer(Modifier.height(Space.md))
 

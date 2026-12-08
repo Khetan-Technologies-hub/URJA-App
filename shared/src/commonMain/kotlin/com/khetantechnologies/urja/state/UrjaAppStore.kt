@@ -773,6 +773,16 @@ class UrjaAppStore(
             }
     }
 
+    /**
+     * The next match that can still be predicted, for the "Predict" shortcuts on Home, the era
+     * pages and Rewards. Null when nothing is upcoming, so those buttons disable instead of
+     * opening a hard-coded demo match (#93).
+     */
+    val nextPredictableMatch: FestMatch?
+        get() = matches
+            .filter { grader.canPredict(it) }
+            .minWithOrNull(compareBy<FestMatch> { it.dayNumber }.thenBy { it.kickoffAtMillis ?: Long.MAX_VALUE })
+
     /** Retry from an error state, without blocking the caller. */
     fun retryMatches() {
         storeScope.launch { loadMatches() }

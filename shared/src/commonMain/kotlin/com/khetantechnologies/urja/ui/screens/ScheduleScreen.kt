@@ -5,6 +5,10 @@ import androidx.compose.ui.platform.LocalDensity
 import com.khetantechnologies.urja.ui.theme.isLargeText
 
 import com.khetantechnologies.urja.ui.components.SpreadRow
+import com.khetantechnologies.urja.model.MatchStatus
+import com.khetantechnologies.urja.ui.components.MatchesLoadState
+import com.khetantechnologies.urja.ui.components.rememberNowMillis
+import com.khetantechnologies.urja.util.MatchTiming
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -72,7 +76,7 @@ import com.khetantechnologies.urja.ui.theme.accentFor
 @Composable
 fun ScheduleScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onMatchOpen: (String) -> Unit = {}, onVenueOpen: (String) -> Unit = {}) {
     val type = LocalPaperType.current
-    var day by rememberSaveable { mutableStateOf(2) }
+    var savedDay by rememberSaveable { mutableStateOf(2) }
     var sport by rememberSaveable { mutableStateOf("All Sports") }
     var view by rememberSaveable { mutableStateOf(0) }
 
@@ -80,6 +84,9 @@ fun ScheduleScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onMatchOpe
         .map { it.dayNumber to it.dayLabel.substringAfter("·").trim().uppercase() }
         .distinct()
         .sortedBy { it.first }
+    // Day 2 opens by default (the demo's headline day). Server fixtures may not have a day 2,
+    // so fall back to the first day that has matches (#93).
+    val day = savedDay.takeIf { d -> days.any { it.first == d } } ?: days.firstOrNull()?.first ?: savedDay
     val dayMatches = store.matches.filter { it.dayNumber == day }
     val sportFilters = listOf("All Sports") + store.matches.map { it.sport }.distinct().sorted()
     val counts = buildMap {
@@ -113,7 +120,7 @@ fun ScheduleScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onMatchOpe
                     dateLabel = dateLabel,
                     selected = day == number,
                     modifier = Modifier.weight(1f),
-                ) { day = number }
+                ) { savedDay = number }
             }
         }
 
@@ -122,7 +129,10 @@ fun ScheduleScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onMatchOpe
 
         Spacer(Modifier.height(SectionGap))
         if (view == 0) {
-            if (visible.isEmpty()) {
+            // Loading, error with Retry, or "no fixtures yet" for the session's matches (#93).
+            if (MatchesLoadState(store)) {
+                // Drawn by MatchesLoadState.
+            } else if (visible.isEmpty()) {
                 CenteredEmpty("No $sport on day $day. Try another day or sport.")
             }
             visible.forEachIndexed { index, match ->
@@ -299,6 +309,11 @@ private fun TimelineCard(
             Text("${match.teamA} vs\n${match.teamB}", style = type.h2, color = Paper.ink)
             Spacer(Modifier.height(6.dp))
             Text("${match.venueName} • ${match.stage}", style = type.meta, color = Paper.mutedInk)
+            // Server fixtures carry kickoffAt, so upcoming cards count down to it (#93).
+            if (match.kickoffAtMillis != null && match.status == MatchStatus.UPCOMING) {
+                Spacer(Modifier.height(4.dp))
+                Text(MatchTiming.countdownText(match, rememberNowMillis()), style = type.monoCode, color = Paper.goldInk)
+            }
             Spacer(Modifier.height(Space.sm))
             SpreadRow {
                 if (availed) {
