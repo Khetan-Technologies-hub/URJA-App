@@ -14,6 +14,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -24,6 +25,8 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
@@ -48,6 +51,7 @@ import com.khetantechnologies.urja.ui.components.UrjaNavigationRail
 import com.khetantechnologies.urja.ui.screens.AuthSheet
 import com.khetantechnologies.urja.ui.screens.EraDetailScreen
 import com.khetantechnologies.urja.ui.screens.FestModalSheet
+import com.khetantechnologies.urja.ui.screens.FullScreenStream
 import com.khetantechnologies.urja.ui.screens.HomeScreen
 import com.khetantechnologies.urja.ui.screens.LegendDetailPopup
 import com.khetantechnologies.urja.ui.screens.LegendDetailScreen
@@ -562,8 +566,38 @@ class LargeTextLayoutTest {
 
     @Test
     fun liveStreamAt200Percent() {
-        show { LiveStreamScreen(matchId = matchId, store = store, onBack = {}) }
+        show { LiveStreamScreen(matchId = matchId, store = store, onBack = {}, onFullScreen = {}) }
         assertNothingClipped("Live stream")
+    }
+
+    /** #121: the full-screen stream on a phone turned sideways, with its labelled 48 dp control. */
+    @Test
+    fun fullScreenStreamInPhoneLandscapeAt200Percent() {
+        var exited = false
+        show(width = 780.dp, height = 360.dp) {
+            FullScreenStream(matchId = matchId, store = store, onExit = { exited = true })
+        }
+        assertNothingClipped("Full-screen stream")
+
+        val exit = compose.onNodeWithContentDescription("Exit full screen")
+        val bounds = exit.getUnclippedBoundsInRoot()
+        assertTrue("Exit full screen is under 48 dp", bounds.width >= 48.dp && bounds.height >= 48.dp)
+        exit.performClick()
+        assertTrue(exited)
+    }
+
+    @Test
+    fun liveStreamHasAFullScreenButton() {
+        var opened = false
+        show(fontScale = 1f) {
+            LiveStreamScreen(matchId = matchId, store = store, onBack = {}, onFullScreen = { opened = true })
+        }
+        val button = compose.onNodeWithContentDescription("Full screen")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+        val bounds = button.getUnclippedBoundsInRoot()
+        assertTrue("Full screen is under 48 dp", bounds.width >= 48.dp && bounds.height >= 48.dp)
+        button.performClick()
+        assertTrue(opened)
     }
 
     @Test
