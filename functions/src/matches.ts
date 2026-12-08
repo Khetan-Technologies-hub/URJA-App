@@ -3,6 +3,8 @@ import { HttpsError } from "firebase-functions/v2/https";
 
 type MatchStatus = "UPCOMING" | "LIVE" | "COMPLETED";
 
+const CLOCK_OR_DETAIL_MAX_LENGTH = 80;
+
 type BonusQuestionKind = "WINNING_MARGIN" | "TOP_PERFORMER";
 
 type BonusQuestion = {
@@ -54,6 +56,9 @@ type PublishMatchUpdate =
       status: "LIVE";
       scoreA?: string;
       scoreB?: string;
+      clockOrDetail?: string;
+      /** Ask for a live-update push. Throttled per match by `deliverMatchNotifications`. */
+      notify: boolean;
     }
   | {
       matchId: string;
@@ -222,6 +227,17 @@ function parseScore(value: unknown, field: string): string {
   return value;
 }
 
+/** Live clock or situation text, e.g. "16.4 Ov" or "2nd Half 35:10". Empty clears it. */
+function parseClockOrDetail(value: unknown): string {
+  if (typeof value !== "string" || value.trim().length > CLOCK_OR_DETAIL_MAX_LENGTH) {
+    throw new HttpsError(
+      "invalid-argument",
+      `Clock text must be at most ${CLOCK_OR_DETAIL_MAX_LENGTH} characters.`,
+    );
+  }
+  return value.trim();
+}
+
 export async function listMatchesHandler(
   request: HandlerRequest<unknown>,
   firestore: Firestore,
@@ -254,14 +270,23 @@ function parseUpdate(value: unknown): PublishMatchUpdate {
     if (hasScoreA !== hasScoreB) {
       throw new HttpsError("invalid-argument", "Provide both live scores.");
     }
-    return hasScoreA
-      ? {
-          matchId: data.matchId,
-          status: "LIVE",
-          scoreA: parseScore(data.scoreA, "team A"),
-          scoreB: parseScore(data.scoreB, "team B"),
-        }
-      : { matchId: data.matchId, status: "LIVE" };
+    if (data.notify !== undefined && typeof data.notify !== "boolean") {
+      throw new HttpsError("invalid-argument", "notify must be true or false.");
+    }
+    return {
+      matchId: data.matchId,
+      status: "LIVE",
+      ...(hasScoreA
+        ? {
+            scoreA: parseScore(data.scoreA, "team A"),
+            scoreB: parseScore(data.scoreB, "team B"),
+          }
+        : {}),
+      ...(data.clockOrDetail !== undefined
+        ? { clockOrDetail: parseClockOrDetail(data.clockOrDetail) }
+        : {}),
+      notify: data.notify === true,
+    };
   }
 
   if (
@@ -334,9 +359,12 @@ export async function publishMatchUpdateHandler(
       update.scoreA === undefined &&
       update.scoreB === undefined
     ) {
+      // The start push is always sent, so `notify` is ignored here.
       const updatedAt = FieldValue.serverTimestamp();
+      const clockOrDetail = update.clockOrDetail ?? match.clockOrDetail;
       transaction.update(matchRef, {
         status: "LIVE",
+        clockOrDetail,
         updatedAt,
       });
       transaction.set(feedRef, {
@@ -344,6 +372,7 @@ export async function publishMatchUpdateHandler(
         status: "LIVE",
         scoreA: match.scoreA,
         scoreB: match.scoreB,
+        clockOrDetail,
         updatedAt,
       });
       return { matchId: match.id, status: "LIVE" };
@@ -352,20 +381,26 @@ export async function publishMatchUpdateHandler(
     if (
       update.status === "LIVE" &&
       match.status === "LIVE" &&
-      update.scoreA !== undefined &&
-      update.scoreB !== undefined
+      (update.scoreA !== undefined || update.clockOrDetail !== undefined)
     ) {
       const updatedAt = FieldValue.serverTimestamp();
+      const scoreA = update.scoreA ?? match.scoreA;
+      const scoreB = update.scoreB ?? match.scoreB;
+      const clockOrDetail = update.clockOrDetail ?? match.clockOrDetail;
       transaction.update(matchRef, {
-        scoreA: update.scoreA,
-        scoreB: update.scoreB,
+        scoreA,
+        scoreB,
+        clockOrDetail,
         updatedAt,
+        // A fresh marker per request: the push trigger compares it before and after the write.
+        ...(update.notify ? { liveNotifyRequestedAt: updatedAt } : {}),
       });
       transaction.set(feedRef, {
         matchId: match.id,
         status: "LIVE",
-        scoreA: update.scoreA,
-        scoreB: update.scoreB,
+        scoreA,
+        scoreB,
+        clockOrDetail,
         updatedAt,
       });
       return { matchId: match.id, status: "LIVE" };
@@ -388,6 +423,7 @@ export async function publishMatchUpdateHandler(
         status: "COMPLETED",
         scoreA: update.scoreA,
         scoreB: update.scoreB,
+        clockOrDetail: match.clockOrDetail,
         updatedAt,
       });
       return { matchId: match.id, status: "COMPLETED" };

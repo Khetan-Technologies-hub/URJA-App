@@ -2,13 +2,19 @@ import { initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore, Timestamp } from "firebase-admin/firestore";
 import { getMessaging } from "firebase-admin/messaging";
+import { logger } from "firebase-functions";
 import { onDocumentUpdated } from "firebase-functions/v2/firestore";
 import { onCall } from "firebase-functions/v2/https";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { setAdminRoleHandler } from "./admin.js";
 import { getAuditLogHandler } from "./audit.js";
 import { listMatchesHandler, publishMatchUpdateHandler, toHandlerRequest } from "./matches.js";
-import { matchNotificationForUpdate, sendMatchNotification, sendUpcomingMatchReminders } from "./notifications.js";
+import {
+  claimLiveUpdateSlot,
+  matchNotificationForUpdate,
+  sendMatchNotification,
+  sendUpcomingMatchReminders,
+} from "./notifications.js";
 import { toAdminRequest } from "./roles.js";
 
 initializeApp();
@@ -57,13 +63,25 @@ export const deliverMatchNotifications = onDocumentUpdated(
     const notification = matchNotificationForUpdate(before, after);
     if (!notification) return;
 
+    const occurredAt = Timestamp.fromDate(new Date(event.time));
+    if (
+      notification.throttled &&
+      !(await claimLiveUpdateSlot(firestore, event.params.matchId, event.id, occurredAt))
+    ) {
+      logger.info("Skipped a live-update push inside the per-match interval.", {
+        matchId: event.params.matchId,
+        eventId: event.id,
+      });
+      return;
+    }
+
     await sendMatchNotification(
       firestore,
       getMessaging(),
       event.params.matchId,
       event.id,
       notification,
-      Timestamp.fromDate(new Date(event.time)),
+      occurredAt,
     );
   },
 );
