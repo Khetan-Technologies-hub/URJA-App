@@ -23,8 +23,9 @@ google-services = "4.4.4"
 kotlin = "2.4.21"
 material3 = "1.12.0-alpha03"
 materialIconsExtended = "1.7.3"
-# Legend images (#107): Coil loads https images over Ktor on both platforms.
-coil = "3.7.0"
+# Legend images (#107): Coil loads https images over Ktor on both platforms. 3.6.3 is the newest
+# Coil built with Kotlin 2.4; 3.7.0 needs Kotlin 2.5 and fails the iOS build.
+coil = "3.6.3"
 ktor = "3.6.0"
 
 [libraries]
