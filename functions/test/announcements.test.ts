@@ -108,7 +108,7 @@ test("a sent announcement reaches only devices with its category enabled, once",
 
   // Sending again is idempotent: nothing more is pushed.
   const again = await sendAnnouncementHandler(organiser({ platform: "desktop", id }), firestore, sender, () => Timestamp.now());
-  assert.deepEqual([again.status, again.alreadySent, again.delivered], ["SENT", true, 2]);
+  assert.deepEqual([again.status, again.alreadySent, again.delivered, again.failed], ["SENT", true, 2, 0]);
   assert.equal(sent.length, 1);
   const stored = (await firestore.collection("announcements").doc(id).get()).data();
   assert.deepEqual([stored?.status, stored?.sentCount, stored?.approvedBy], ["SENT", 2, "org-1"]);

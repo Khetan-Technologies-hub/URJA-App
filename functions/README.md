@@ -110,7 +110,7 @@ Callables, all owner or organiser, `platform` required where audited:
   Complex." Nothing is saved.
   - Refused with `NO_VENUE_LOCATION` unless the venue is published with `lat`/`lng`.
   - Refused with `NO_KICKOFF` without `kickoffAt`.
-- `sendAnnouncement({ id, platform, reason? })` returns `{ id, status, delivered, alreadySent }`.
+- `sendAnnouncement({ id, platform, reason? })` returns `{ id, status, delivered, failed, alreadySent }`.
   - It sends a draft now, or marks it `SCHEDULED` when `sendAt` is in the future.
   - Delivery reuses the match-push sender: batches of 500, invalid-token cleanup, and the
     idempotency key `notificationDeliveries/announcement_{id}`. Calling it again for a sent

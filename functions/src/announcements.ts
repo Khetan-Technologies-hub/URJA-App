@@ -217,7 +217,9 @@ async function deliver(firestore: Firestore, messaging: PushSender, id: string, 
       uids: await audienceUids(firestore, announcement.audience as Audience),
       record: { announcementId: id },
     });
-  if (!result.sent) return { delivered: Number(announcement.sentCount ?? 0), alreadySent: true };
+  if (!result.sent) {
+    return { delivered: Number(announcement.sentCount ?? 0), failed: Number(announcement.failedCount ?? 0), alreadySent: true };
+  }
   await ref.update({
     status: "SENT",
     sentAt: now,
@@ -226,11 +228,12 @@ async function deliver(firestore: Firestore, messaging: PushSender, id: string, 
     ...(approvedBy ? { approvedBy } : {}),
     updatedAt: FieldValue.serverTimestamp(),
   });
-  return { delivered: result.delivered, alreadySent: false };
+  return { delivered: result.delivered, failed: result.failed, alreadySent: false };
 }
 
 /**
- * `sendAnnouncement({ id, platform, reason? })`, owner or organiser. Sends a DRAFT now, or
+ * `sendAnnouncement({ id, platform, reason? })` → `{ id, status, delivered, failed, alreadySent }`,
+ * owner or organiser. Sends a DRAFT now, or
  * schedules it when its `sendAt` is in the future. Calling it again for a sent announcement
  * changes nothing and sends nothing (`alreadySent: true`). Audited.
  */
@@ -268,9 +271,16 @@ export async function sendAnnouncementHandler(
     return schedule ? ("SCHEDULED" as const) : ("SEND" as const);
   });
   if (next === "SENT") {
-    return { id, status: "SENT" as AnnouncementStatus, delivered: Number((await ref.get()).get("sentCount") ?? 0), alreadySent: true };
+    const stored = await ref.get();
+    return {
+      id,
+      status: "SENT" as AnnouncementStatus,
+      delivered: Number(stored.get("sentCount") ?? 0),
+      failed: Number(stored.get("failedCount") ?? 0),
+      alreadySent: true,
+    };
   }
-  if (next === "SCHEDULED") return { id, status: "SCHEDULED" as AnnouncementStatus, delivered: 0, alreadySent: false };
+  if (next === "SCHEDULED") return { id, status: "SCHEDULED" as AnnouncementStatus, delivered: 0, failed: 0, alreadySent: false };
   try {
     const result = await deliver(firestore, messaging, id, caller.uid, at);
     return { id, status: "SENT" as AnnouncementStatus, ...result };
