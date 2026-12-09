@@ -1,5 +1,8 @@
 package com.khetantechnologies.urja.ui.screens
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.hideFromAccessibility
+import com.khetantechnologies.urja.util.SpokenScore
 import androidx.compose.ui.platform.LocalDensity
 import com.khetantechnologies.urja.ui.theme.isLargeText
 import com.khetantechnologies.urja.ui.components.SpreadRow
@@ -204,7 +207,18 @@ fun MatchDetailScreen(
 @Composable
 private fun TeamScoreColumn(code: String, score: String, name: String, modifier: Modifier = Modifier) {
     val type = LocalPaperType.current
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+    // Readers hear each side once, name before score: "TIET Patiala, 164 for 4" (#128). The
+    // column's own description is all they get: the texts inside are hidden, and the column
+    // doesn't merge them (a merge would still carry "TIET" and "164/4"). The texts keep their
+    // own semantics, so the 200% layout checks still measure them. Score changes are announced.
+    val hidden = Modifier.semantics { hideFromAccessibility() }
+    Column(
+        modifier.semantics {
+            contentDescription = "$name, ${SpokenScore.of(score)}"
+            liveRegion = LiveRegionMode.Polite
+        },
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
         // Code and score grow with the text size, then step down to fit the column rather than
         // cut a digit off.
         BasicText(
@@ -214,6 +228,7 @@ private fun TeamScoreColumn(code: String, score: String, name: String, modifier:
             maxLines = 1,
             softWrap = false,
             autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = type.monoBig.fontSize),
+            modifier = hidden,
         )
         BasicText(
             score,
@@ -222,7 +237,7 @@ private fun TeamScoreColumn(code: String, score: String, name: String, modifier:
             maxLines = 1,
             softWrap = false,
             autoSize = TextAutoSize.StepBased(minFontSize = 16.sp, maxFontSize = type.score.fontSize),
-            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            modifier = hidden,
         )
         Spacer(Modifier.height(4.dp))
         // One line per word at most: a word too wide for the column makes an extra line, so the
@@ -233,6 +248,7 @@ private fun TeamScoreColumn(code: String, score: String, name: String, modifier:
             color = { Paper.page },
             maxLines = name.split(' ').size,
             autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = type.title.fontSize),
+            modifier = hidden,
         )
     }
 }

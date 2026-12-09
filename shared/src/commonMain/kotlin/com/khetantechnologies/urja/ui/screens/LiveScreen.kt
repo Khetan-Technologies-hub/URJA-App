@@ -1,5 +1,9 @@
 package com.khetantechnologies.urja.ui.screens
 
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import com.khetantechnologies.urja.util.SpokenScore
 import androidx.compose.ui.platform.testTag
 import com.khetantechnologies.urja.ui.theme.LocalUrjaLayoutInfo
 import androidx.compose.ui.semantics.hideFromAccessibility
@@ -344,8 +348,14 @@ private fun ScoreLine(short: String, name: String, score: String, leading: Boole
         )
         Text(
             score,
-            // Score changes are announced when the reader is idle, without moving focus.
-            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            // Score changes are announced when the reader is idle, without moving focus, and read
+            // "164 for 4" rather than "164 slash 4" (#128).
+            // The spoken text replaces the score's text (not a content description), so the card
+            // still reads its team names too.
+            modifier = Modifier.clearAndSetSemantics {
+                text = AnnotatedString(SpokenScore.of(score))
+                liveRegion = LiveRegionMode.Polite
+            },
             style = if (leading) type.score else type.monoValue.copy(fontSize = 22.sp),
             color = if (leading) Paper.page else Paper.muted,
         )

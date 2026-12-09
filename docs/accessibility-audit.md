@@ -7,8 +7,9 @@ Tickets #66 and #123 · Part of #78 · Audit of the fixes in #81, #82, #83 and #
 > the [reader-order pass](#talkback-pass-123). Every exception and Scanner item has a sign-off. Still open:
 >
 > 1. **iOS**: every iPhone row, VoiceOver and Xcode Accessibility Inspector need a Mac. Tracked in #123.
-> 2. **Fails linked to open tickets**: #128 (spoken scores). #127 (profile-setup field labels) is fixed:
->    each field's label is now part of its edit box (host test `profileSetupFieldsReadTheirLabelAndValue`).
+> 2. **Fails linked to tickets, now fixed**: #127 (profile-setup field labels): each field's label is
+>    now part of its edit box (host test `profileSetupFieldsReadTheirLabelAndValue`). #128 (spoken
+>    scores): scores read "164 for 4", and Match detail reads each team once, name before score.
 > 3. **A live TalkBack listen** by a person, before release. The reader-order pass below covers
 >    what TalkBack is given, not what it says. See [its limits](#what-this-pass-doesnt-cover).
 
@@ -54,15 +55,15 @@ The **names / roles** and **touch targets** columns come from the tree audit, wh
 | Splash | P | P (logo labelled) | — | P | P | P | P | P (logo only) | — (shown for 2 s) |
 | Sign-in sheet | P | P | P | P (test) | P | P | P (split layout) | P | P ([#123](#sign-in-sheet-scanner-123)) |
 | Profile setup | P | F→P ([#127](https://github.com/Khetan-Technologies-hub/URJA-App/issues/127)) | P | X ([E4](#accepted-exceptions)) | P | P | P | F→P ([#127](https://github.com/Khetan-Technologies-hub/URJA-App/issues/127)) | P |
-| Home | P | P | P | P | P | P (ticker stops) | P | F→P ([13](#fixed-in-this-pr)); **F** ([#128](#talkback-pass-123)) | P |
+| Home | P | P | P | P | P | P (ticker stops) | P | F→P ([13](#fixed-in-this-pr)); F→P ([#128](https://github.com/Khetan-Technologies-hub/URJA-App/issues/128)) | P |
 | Era detail: AADI | P | P | P | P | P | P | P | F→P ([14](#fixed-in-this-pr)) | P |
 | Era detail: VIRASAT | P | P | P | P | P | P | P | F→P ([14](#fixed-in-this-pr)) | P |
 | Era detail: UDAAN | P | P | P | P | P | P | P | F→P ([14](#fixed-in-this-pr)) | P |
 | Era detail: VIJAY | P | P | P | P | P | P | P | F→P ([14](#fixed-in-this-pr)) | P |
 | Schedule | P | F→P ([5](#fixed-in-this-pr), [11](#fixed-in-this-pr)) | P | P | P | P | P | P | F→P ([5](#fixed-in-this-pr), [11](#fixed-in-this-pr)); [S6](#accepted-scanner-suggestions) |
-| Live | F→P ([9](#fixed-in-this-pr)) | F→P ([11](#fixed-in-this-pr)) | P | P | P | P (pulse stops) | P | F→P ([12](#fixed-in-this-pr)); **F** ([#128](#talkback-pass-123)) | F→P ([9](#fixed-in-this-pr), [11](#fixed-in-this-pr)) |
-| Match detail | P | P | P | **F→P** ([fix 1](#fixed-in-this-pr)) | P | P | P | F→P ([13](#fixed-in-this-pr)); **F** ([#128](#talkback-pass-123)) | X ([S1](#accepted-scanner-suggestions)) |
-| Live stream | P | P | P | P | P | P | P | F→P ([13](#fixed-in-this-pr)); **F** ([#128](#talkback-pass-123)) | P |
+| Live | F→P ([9](#fixed-in-this-pr)) | F→P ([11](#fixed-in-this-pr)) | P | P | P | P (pulse stops) | P | F→P ([12](#fixed-in-this-pr)); F→P ([#128](https://github.com/Khetan-Technologies-hub/URJA-App/issues/128)) | F→P ([9](#fixed-in-this-pr), [11](#fixed-in-this-pr)) |
+| Match detail | P | P | P | **F→P** ([fix 1](#fixed-in-this-pr)) | P | P | P | F→P ([13](#fixed-in-this-pr)); F→P ([#128](https://github.com/Khetan-Technologies-hub/URJA-App/issues/128)) | X ([S1](#accepted-scanner-suggestions)) |
+| Live stream | P | P | P | P | P | P | P | F→P ([13](#fixed-in-this-pr)); F→P ([#128](https://github.com/Khetan-Technologies-hub/URJA-App/issues/128)) | P |
 | Predict | P | P | P | P | P | P | P | P | P |
 | Venue check-in | P | P | P | P | P | P | P | F→P ([13](#fixed-in-this-pr)) | P |
 | Rewards | F→P ([7](#fixed-in-this-pr)); X ([S3](#accepted-scanner-suggestions)) | F→P ([7](#fixed-in-this-pr)) | P | P | P | P | P | F→P ([15](#fixed-in-this-pr)) | F→P ([7](#fixed-in-this-pr)); X ([S2, S3](#accepted-scanner-suggestions)) |
@@ -184,7 +185,7 @@ Scanned on 8 Dec 2026 on the Galaxy A15, signed out, at 100% text, with Accessib
 | #120: tablet layout | Bottom nav bar in tablet portrait and side rail in landscape. The rail's items spread over its full height. The app fills the whole screen. | **Done in this PR**, at the PO's request (8 Dec 2026). See the tablet nav change below. |
 | #121: phone orientation | Phones stay in portrait. A full-screen button on the live stream opens it in landscape. | New behaviour. The stream screen is still a placeholder. |
 | #127: profile-setup field labels | Each field's spoken name was its placeholder, not its visible label, and a filled field read only its value. Failed WCAG 1.3.1, 2.5.3 and 4.1.2. | **Fixed by #127:** the label is drawn inside the field's decoration, so the edit box carries its label as well as its value or hint, and the label isn't a separate item. TalkBack reads the value, then "Edit box", then the label: "Sample Branch, Edit box, BRANCH" (speech output on the Galaxy A15, 9 Dec 2026). Checked by a host test and the 200% layout test; still to hear by ear, empty fields included, in the live TalkBack listen. |
-| #128: spoken scores | "164/4" is read as written, and Match detail reads "TIET, 164/4, TIET Patiala". | A spoken-score helper used on five screens. More than a one-line fix. |
+| #128: spoken scores | "164/4" was read as written, and Match detail read "TIET, 164/4, TIET Patiala". | **Fixed by #128:** `SpokenScore` reads "164 for 4" on Home, Live, Match detail and Live stream; Match detail reads "TIET Patiala, 164 for 4". Checked by host tests; still to hear on a device in the live TalkBack listen. The Notifications sheet's sample prose is unchanged. The score texts on the Home Live Now cards and Live cards now replace their semantics, so the 200% clipping check no longer measures them (short, one-line numbers); Match detail's score texts are still measured. |
 | #126: iOS VoiceOver focus return | `AccessibilityFocusReturn.ios.kt` is a no-op, so VoiceOver focus doesn't return to the trigger when a sheet closes. From #83's handoff. | Not a small fix: it needs UIKit accessibility calls, and a Mac to build and verify. Filed as its own ticket from #123. |
 
 ## TalkBack pass (#123)

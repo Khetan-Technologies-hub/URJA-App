@@ -29,9 +29,11 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performTextReplacement
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
@@ -573,6 +575,38 @@ class LargeTextLayoutTest {
     fun profileSetupAt200Percent() {
         show { ProfileSetupScreen(store = store, required = false) }
         assertNothingClipped("Profile setup")
+    }
+
+    /** #128: Match detail reads each side once, name before score, and the score as it's said. */
+    @Test
+    fun matchDetailReadsEachTeamOnceNameBeforeScore() {
+        show(fontScale = 1f) { MatchDetailScreen(matchId = "m_cric_live", store = store, onBack = {}) }
+        compose.onNode(hasContentDescription("TIET Patiala, 164 for 4")).assertExists()
+        compose.onNode(hasContentDescription("PEC Chandigarh, 138 for 6")).assertExists()
+        val spoken = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.ContentDescription))
+            .fetchSemanticsNodes()
+            .flatMap { it.config[SemanticsProperties.ContentDescription] }
+        assertTrue("A score is still read with a slash: $spoken", spoken.none { it.contains("164/4") || it.contains("138/6") })
+        // No node readers can reach still carries the written score or the short code.
+        val readable = SemanticsMatcher.keyNotDefined(SemanticsProperties.HideFromAccessibility)
+        val leaked = compose.onAllNodes(readable and (hasText("164/4", substring = true) or hasText("TIET")))
+            .fetchSemanticsNodes()
+            .map { it.config.getOrElse(SemanticsProperties.Text) { emptyList() } }
+        assertTrue("Readers still get the written score or short code: $leaked", leaked.isEmpty())
+        // The hidden texts still lay out, so the 200% clipping and split-word checks measure them.
+        compose.onAllNodes(
+            hasText("164/4") and SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult),
+            useUnmergedTree = true,
+        ).onFirst().assertExists()
+    }
+
+    /** #128: the Live cards read "164 for 4", never "164 slash 4". */
+    @Test
+    fun liveScoresReadAsRunsForWickets() {
+        show(fontScale = 1f, height = 4000.dp) { LiveScreen(store = store, onModal = {}) }
+        compose.onAllNodes(hasText("164 for 4"), useUnmergedTree = true).onFirst().assertExists()
+        compose.onAllNodes(hasText("138 for 6"), useUnmergedTree = true).onFirst().assertExists()
+        assertEquals(0, compose.onAllNodes(hasText("164/4", substring = true)).fetchSemanticsNodes().size)
     }
 
     /**
