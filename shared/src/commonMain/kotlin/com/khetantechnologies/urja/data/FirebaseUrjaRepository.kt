@@ -2,7 +2,10 @@ package com.khetantechnologies.urja.data
 
 import com.khetantechnologies.urja.auth.GoogleSignInResult
 import com.khetantechnologies.urja.auth.launchGoogleSignIn
+import com.khetantechnologies.urja.model.CollegeInfo
 import com.khetantechnologies.urja.model.FestMatch
+import com.khetantechnologies.urja.model.SportEvent
+import com.khetantechnologies.urja.model.VenueInfo
 import com.khetantechnologies.urja.model.PointSource
 import com.khetantechnologies.urja.model.PointTransaction
 import com.khetantechnologies.urja.model.PointsConfig
@@ -44,6 +47,33 @@ class FirebaseUrjaRepository : DemoUrjaRepository(), UserStateRepository, Profil
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     override val servesServerFixtures: Boolean get() = true
+
+    override val servesServerCatalogue: Boolean get() = true
+
+    /*
+     * The fest catalogue (#105). Only `published == true` documents are asked for, as the rules
+     * require. Any failure throws, so the store shows an error instead of the demo catalogue.
+     */
+    private suspend fun <T> published(collection: String, read: (DocumentSnapshot) -> T?): List<T> =
+        Firebase.firestore.collection(collection)
+            .where { "published" equalTo true }
+            .get()
+            .documents
+            .mapNotNull(read)
+
+    override suspend fun getEvents(): List<SportEvent> {
+        val sportNames = published("sports") { it.id to it.data(SportDoc.serializer()).name }.toMap()
+        return published("events") { it.data(EventDoc.serializer()).toSportEvent(it.id, sportNames) }
+            .sortedBy { it.name }
+    }
+
+    override suspend fun getVenues(): List<VenueInfo> =
+        published("venues") { it.data(VenueDoc.serializer()).toVenueInfo(it.id) }.sortedBy { it.name }
+
+    override suspend fun getVenueById(id: String): VenueInfo? = getVenues().firstOrNull { it.id == id }
+
+    override suspend fun getColleges(): List<CollegeInfo> =
+        published("colleges") { it.data(CollegeDoc.serializer()).toCollegeInfo(it.id) }.sortedBy { it.name }
 
     /**
      * Calls `getMatches` and maps the response. Throws on any failure (network, auth, server
@@ -297,6 +327,7 @@ class FirebaseUrjaRepository : DemoUrjaRepository(), UserStateRepository, Profil
                 branch = (snapshot.get("branch") as? String) ?: "",
                 phone = (snapshot.get("phone") as? String) ?: "",
                 profileComplete = (snapshot.get("profileComplete") as? Boolean) ?: false,
+                collegeId = (snapshot.get("collegeId") as? String) ?: "",
             )
         }
         val profileJson = snapshot.get("profileJson") as? String
@@ -323,6 +354,7 @@ class FirebaseUrjaRepository : DemoUrjaRepository(), UserStateRepository, Profil
                     "name" to profile.name,
                     "email" to profile.email,
                     "college" to profile.college,
+                    "collegeId" to profile.collegeId,
                     "rollNumber" to profile.rollNumber,
                     "branch" to profile.branch,
                     "phone" to profile.phone,

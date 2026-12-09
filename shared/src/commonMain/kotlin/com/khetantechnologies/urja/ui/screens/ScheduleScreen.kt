@@ -166,7 +166,7 @@ fun ScheduleScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onMatchOpe
                     Spacer(Modifier.height(6.dp))
                     MetaRow(
                         Icons.Outlined.LocationOn,
-                        "${venue.campusZone} • ${venue.demoDistanceMeters} m away",
+                        listOf(venue.campusZone, venue.addressText).filter { it.isNotBlank() }.joinToString(" • "),
                         color = Paper.mutedInk,
                     )
                     Spacer(Modifier.height(Space.sm))
