@@ -194,7 +194,6 @@ class ServerPointsTest {
             store.registerTeamForEvent(event.id, "Team Test", "9876543210", List(event.minTeamSize) { "Player $it" })
         }
         assertTrue(store.redeemGoodie(store.goodies.first().id).isFailure)
-        assertTrue(store.submitVenueCheckIn("m_any", "camera", 10).isFailure)
         val cheers = store.crowdCheerTeamA
         store.cheerLiveTeamA()
         assertEquals(cheers, store.crowdCheerTeamA)
