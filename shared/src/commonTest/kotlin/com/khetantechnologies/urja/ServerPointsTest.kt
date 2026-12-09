@@ -12,6 +12,8 @@ import com.khetantechnologies.urja.data.RankDto
 import com.khetantechnologies.urja.data.RewardTierDto
 import com.khetantechnologies.urja.data.UserState
 import com.khetantechnologies.urja.data.UserStateRepository
+import com.khetantechnologies.urja.data.CachedPoints
+import com.khetantechnologies.urja.data.PointsCache
 import com.khetantechnologies.urja.data.clearCachedProfile
 import kotlinx.coroutines.CompletableDeferred
 import com.khetantechnologies.urja.data.istLedgerLabel
@@ -131,6 +133,57 @@ class ServerPointsTest {
         waitFor { repo.ledgerLoaded.isCompleted && store.serverBoards != null }
         withContext(Dispatchers.Default) { delay(500) }
         assertEquals(100, store.pointsBalance, "the welcome credit from the server survives")
+    }
+
+    private class MemoryPointsCache : PointsCache {
+        var saved: CachedPoints? = null
+        override fun read(uid: String) = saved?.takeIf { it.uid == uid }
+        override fun write(points: CachedPoints) { saved = points }
+    }
+
+    @Test
+    fun theBalanceIsSavedShownAtOnceAndKeptOffline() = runTest {
+        clearCachedProfile()
+        val cache = MemoryPointsCache()
+        val online = UrjaAppStore(authRepo = ServerRepo(), pointsCache = cache)
+        online.loadInitialData()
+        assertTrue(online.restoreSession())
+        waitFor { online.serverBoards != null && cache.saved != null }
+        assertEquals(100, cache.saved?.ledger?.entries?.sumOf { it.pointsDelta })
+
+        // Next launch, server unreachable: the saved balance shows at once and stays, offline.
+        clearCachedProfile()
+        val offlineRepo = object : ServerRepo() {
+            override suspend fun getMyPointLedger(): PointLedgerDto = throw IllegalStateException("offline")
+            override suspend fun getLeaderboards(): LeaderboardsDto = throw IllegalStateException("offline")
+            override suspend fun getPointsConfig(): PointsConfigDto = throw IllegalStateException("offline")
+        }
+        val offline = UrjaAppStore(authRepo = offlineRepo, pointsCache = cache)
+        offline.loadInitialData()
+        assertTrue(offline.restoreSession())
+        assertTrue(offline.pointsReady, "no … while a saved balance exists")
+        assertEquals(100, offline.pointsBalance)
+        waitFor { offline.pointsOffline }
+        assertEquals(100, offline.pointsBalance)
+        assertEquals("Asha", offline.individualLeaderboard.first().name, "saved boards too")
+    }
+
+    @Test
+    fun anotherAccountNeverSeesTheSavedBalance() = runTest {
+        clearCachedProfile()
+        val cache = MemoryPointsCache().apply {
+            saved = CachedPoints("someone-else", 1L, PointLedgerDto(availablePoints = 999, entries = listOf(LedgerEntryDto("x", "BONUS", 999, "x"))))
+        }
+        val gate = CompletableDeferred<Unit>()
+        val store = UrjaAppStore(authRepo = object : ServerRepo() {
+            override suspend fun getMyPointLedger(): PointLedgerDto { gate.await(); return super.getMyPointLedger() }
+        }, pointsCache = cache)
+        store.loadInitialData()
+        assertTrue(store.restoreSession())
+        assertFalse(store.pointsReady, "nothing saved for this account: … until the server answers")
+        gate.complete(Unit)
+        waitFor { store.pointsReady }
+        assertEquals(100, store.pointsBalance)
     }
 
     @Test

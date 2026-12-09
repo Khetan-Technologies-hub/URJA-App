@@ -56,6 +56,7 @@ import com.khetantechnologies.urja.ui.components.SecondaryButton
 import com.khetantechnologies.urja.ui.components.SectionGap
 import com.khetantechnologies.urja.ui.components.SectionTitle
 import com.khetantechnologies.urja.ui.components.SlotMeter
+import com.khetantechnologies.urja.ui.components.offlineNoteText
 import com.khetantechnologies.urja.ui.content.FestShowcase
 import com.khetantechnologies.urja.ui.theme.LocalPaperType
 import com.khetantechnologies.urja.ui.theme.LocalUrjaLayoutInfo
@@ -119,6 +120,11 @@ fun RewardsScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onPredictOp
             }
             Spacer(Modifier.height(Space.md))
             SlotMeter(fraction = progress)
+            // The saved balance while offline: say how old it is, so it never looks current.
+            if (store.pointsOffline) {
+                Spacer(Modifier.height(6.dp))
+                Text(offlineNoteText(store.pointsSavedAtMillis), style = type.meta, color = Paper.muted)
+            }
             Spacer(Modifier.height(6.dp))
             SpreadRow {
                 Text(store.rankName, style = type.meta, color = Paper.page)

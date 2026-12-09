@@ -5,7 +5,12 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.khetantechnologies.urja.data.AuthRepository
+import com.khetantechnologies.urja.data.CachedPoints
+import com.khetantechnologies.urja.util.currentTimeMillis
 import com.khetantechnologies.urja.data.CatalogRepository
+import com.khetantechnologies.urja.data.NoPointsCache
+import com.khetantechnologies.urja.data.PointsCache
+import com.khetantechnologies.urja.data.platformPointsCache
 import com.khetantechnologies.urja.data.LeaderboardsDto
 import com.khetantechnologies.urja.data.PointsConfigDto
 import com.khetantechnologies.urja.data.PointsRepository
@@ -97,6 +102,9 @@ class UrjaAppStore(
     private val checkInRepo: CheckInRepository? = (authRepo as? CheckInRepository),
     /** One GPS fix per check-in step (#86). */
     private val deviceLocation: DeviceLocation = platformDeviceLocation(),
+    /** A signed-in athlete's last points on this device: instant balance and offline use. */
+    private val pointsCache: PointsCache =
+        if (authRepo is FirebaseUrjaRepository) platformPointsCache() else NoPointsCache,
 ) {
     private val storeScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -319,6 +327,28 @@ class UrjaAppStore(
     /** False while a Firebase athlete's ledger hasn't arrived yet; the UI then shows "…", not 0. */
     var pointsLoaded by mutableStateOf(false)
         private set
+
+    /**
+     * When the points on screen were saved on this device, while they are the saved copy: at
+     * launch until the server answers, and after a load fails (offline). Null once fresh.
+     */
+    var pointsSavedAtMillis by mutableStateOf<Long?>(null)
+        private set
+
+    /** True when the server couldn't be reached and the saved points are showing. */
+    var pointsOffline by mutableStateOf(false)
+        private set
+
+    /** Shows the athlete's saved points, if any, while the server is asked. */
+    private fun showSavedPoints(uid: String) {
+        val saved = pointsCache.read(uid) ?: return
+        transactions = saved.ledger.entries.map { it.toTransaction() }
+        saved.boards?.let { serverBoards = it }
+        saved.config?.let { pointsConfig = it }
+        pointsLoaded = true
+        pointsSavedAtMillis = saved.savedAtMillis
+        pointsOffline = false
+    }
 
     /** Whether [pointsBalance] can be shown: always for the demo athlete, once loaded otherwise. */
     val pointsReady: Boolean
@@ -1027,6 +1057,10 @@ class UrjaAppStore(
             transactions = emptyList()
             pointsLoaded = false
             serverBoards = null
+            pointsSavedAtMillis = null
+            pointsOffline = false
+            // The saved balance shows at once; the server is asked below.
+            showSavedPoints(profile.id)
             storeScope.launch {
                 runCatching { pointsRepo.awardWelcomeBonus() }
                 loadServerPoints()
@@ -1116,6 +1150,8 @@ class UrjaAppStore(
         matchesGeneration++
         serverBoards = null
         pointsLoaded = false
+        pointsSavedAtMillis = null
+        pointsOffline = false
         pointsConfig = PointsConfigDto()
         resetLiveFeed()
         if (isServerSession) {
@@ -1159,12 +1195,24 @@ class UrjaAppStore(
             Triple(ledger.await(), boards.await(), config.await())
         }
         if (currentUser?.id != uid || !usesServerPoints) return
-        ledger?.let {
-            transactions = it.entries.map { entry -> entry.toTransaction() }
+        if (ledger == null) {
+            // Offline (or the server failed): saved points stay, labelled; nothing is invented.
+            if (pointsSavedAtMillis != null) pointsOffline = true
+        } else {
+            transactions = ledger.entries.map { entry -> entry.toTransaction() }
             pointsLoaded = true
+            pointsSavedAtMillis = null
+            pointsOffline = false
         }
         boards?.let { serverBoards = it }
         config?.let { pointsConfig = it }
+        // Keep a copy of what the server confirmed, for the next launch and offline use.
+        if (ledger != null) {
+            val cached = pointsCache.read(uid)
+            pointsCache.write(
+                CachedPoints(uid, currentTimeMillis(), ledger, boards ?: cached?.boards, config ?: cached?.config),
+            )
+        }
     }
 
     /**
