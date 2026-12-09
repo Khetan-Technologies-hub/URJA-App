@@ -304,7 +304,7 @@ fun HomeScreen(
 
                     active = era == activeEra,
 
-                    matchCount = eraMatchCount(store.matches, era),
+                    matchCount = eraMatchCount(store.matches, era, FestShowcase::eraForDay),
 
                     onClick = { store.selectEra(era); onEraOpen(era) },
 

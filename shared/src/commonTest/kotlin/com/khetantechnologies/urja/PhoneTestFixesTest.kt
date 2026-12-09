@@ -81,7 +81,7 @@ class PhoneTestFixesTest {
         val demo = DemoUrjaRepository().getInitialMatches()
         val day1 = demo.first().copy(dayNumber = 1)
         val matches = listOf(day1, day1.copy(id = "x"), day1.copy(id = "y", dayNumber = 2))
-        assertEquals(2, eraMatchCount(matches, UrjaEra.AADI))
+        assertEquals(2, eraMatchCount(matches, UrjaEra.AADI, FestShowcase::eraForDay))
         assertEquals("The Origin • 2 Matches", eraSummary(UrjaEra.AADI, 2))
         assertEquals("The Future • 1 Match", eraSummary(UrjaEra.VIJAY, 1))
         assertEquals("1.2K", viewersLabel(day1.copy(streamViewers = 1_240)))

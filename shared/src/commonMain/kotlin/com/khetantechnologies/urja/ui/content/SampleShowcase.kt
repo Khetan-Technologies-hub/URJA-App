@@ -40,9 +40,9 @@ fun UrjaAppStore.ticketStubs(): List<FestShowcase.TicketStub> =
 fun UrjaAppStore.crowdSplit(): Pair<Int, Int>? =
     if (showsSampleShowcase) FestShowcase.HOME_PICK_PERCENT to FestShowcase.AWAY_PICK_PERCENT else null
 
-/** How many loaded fixtures fall in [era]'s fest days. */
-fun eraMatchCount(matches: List<FestMatch>, era: UrjaEra): Int =
-    matches.count { FestShowcase.eraForDay(it.dayNumber) == era }
+/** How many loaded fixtures fall in [era]'s fest days, by the app's day → era rule [eraForDay]. */
+fun eraMatchCount(matches: List<FestMatch>, era: UrjaEra, eraForDay: (Int) -> UrjaEra): Int =
+    matches.count { eraForDay(it.dayNumber) == era }
 
 /** "1.2K", "940" or null: the match's own viewer count, never an invented one. */
 fun viewersLabel(match: FestMatch): String? = match.streamViewers.takeIf { it > 0 }?.let { viewers ->
