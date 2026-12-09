@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -73,8 +74,14 @@ fun PredictMatchScreen(
             return
         }
 
+        // This screen has no pull-to-refresh, so a failed load of saved picks is retried on open (#100).
+        LaunchedEffect(Unit) {
+            if (store.predictionsLoadFailed) store.loadServerPredictions()
+        }
         val saved = store.predictions[match.id]
-        var pick by remember(match.id) { mutableStateOf(saved?.pickedWinner) }
+        // Confirmed pick, or the one on its way to the server; a refusal falls back (#100).
+        val pending = store.pendingPredictions[match.id]
+        val pick = pending ?: saved?.pickedWinner
         val homePick = FestShowcase.HOME_PICK_PERCENT
         val awayPick = FestShowcase.AWAY_PICK_PERCENT
 
@@ -91,7 +98,6 @@ fun PredictMatchScreen(
                     selected = pick == match.teamA,
                     modifier = Modifier.weight(1f),
                 ) {
-                    pick = match.teamA
                     store.savePrediction(match.id, match.teamA, emptyMap())
                 }
                 PickOption(
@@ -99,14 +105,18 @@ fun PredictMatchScreen(
                     selected = pick == match.teamB,
                     modifier = Modifier.weight(1f),
                 ) {
-                    pick = match.teamB
                     store.savePrediction(match.id, match.teamB, emptyMap())
                 }
             }
             Spacer(Modifier.height(Space.sm))
             Text(
-                if (pick == null) "Tap a side to lock your prediction"
-                else "Locked: $pick • ${saved?.savedAtLabel ?: "Saved"}",
+                predictionStatusText(
+                    pick,
+                    pending,
+                    saved?.savedAtLabel,
+                    store.predictionErrors[match.id],
+                    store.predictionsLoadFailed,
+                ) ?: "Tap a side to lock your prediction",
                 style = type.meta,
                 color = Paper.muted,
             )
@@ -118,3 +128,26 @@ fun PredictMatchScreen(
         Spacer(Modifier.height(Space.lg))
     }
 }
+
+/**
+ * The line under the pick buttons: saving, the server's refusal, the confirmed pick, or a warning
+ * that the athlete's saved picks couldn't be loaded ([loadFailed]), so an empty card isn't read as
+ * "no pick yet". `null` when nothing has been picked. Shared with the Home prediction card.
+ */
+internal fun predictionStatusText(
+    pick: String?,
+    pending: String?,
+    savedAtLabel: String?,
+    error: String?,
+    loadFailed: Boolean = false,
+): String? = when {
+    pending != null -> "Saving $pending…"
+    error != null && pick != null -> "Not saved: $error Your pick is still $pick."
+    error != null -> "Not saved: $error"
+    pick != null -> "Locked: $pick • ${savedAtLabel ?: "Saved"}"
+    loadFailed -> PREDICTIONS_LOAD_ERROR
+    else -> null
+}
+
+/** Shown on a pick card when the athlete's saved picks couldn't be loaded (#100). */
+internal const val PREDICTIONS_LOAD_ERROR = "Couldn't load your saved pick. Pull down on Home to try again."

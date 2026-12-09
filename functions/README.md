@@ -155,6 +155,30 @@ from `seed:matches` and on any of the app's demo match IDs present. Run `seed:ma
 refuses to run without the emulator. Real coordinates come from the organisers through the
 dashboard.
 
+## Predictions (#100)
+
+Athletes save one prediction per match. The uid always comes from Firebase Auth; a `uid` (or any
+other unknown field) in the request is ignored.
+
+- `savePrediction({ matchId, pickedWinner, bonusAnswers? })` creates or revises the caller's
+  prediction and returns `{ prediction, created }`.
+  - `pickedWinner` must equal the match's `teamA` or `teamB` exactly.
+  - `bonusAnswers` maps question IDs to answers. Each ID must be one of the match's
+    `bonusQuestions` and each answer one of its `options`. Questions may be left unanswered.
+  - Accepted only while the match is `UPCOMING` **and** the server time is before `lockAt`
+    (a Timestamp on the match), or `kickoffAt` when there is no `lockAt`. A fixture with neither
+    locks only on status. Otherwise `failed-precondition`, with `details.reason` `MATCH_STARTED`
+    or `LOCKED`. A `lockAt` or `kickoffAt` that is set but isn't a Timestamp or epoch
+    milliseconds is `data-loss`, so a bad time never switches the lock off.
+  - Invalid input is `invalid-argument` with `details.field` (`matchId`, `pickedWinner`,
+    `bonusAnswers` or `bonusAnswers.<questionId>`); a missing match is `not-found`. Validation and
+    the write share one transaction, so a refused call changes nothing.
+- `getMyPredictions()` returns `{ predictions }`, ordered by match ID.
+
+Each prediction is `{ matchId, pickedWinner, bonusAnswers, createdAt, savedAt }`, with ISO-8601
+server times. It is stored at `predictions/{uid}/matches/{matchId}` with `uid`, `createdAt` and
+`updatedAt`. Rules let an athlete read only their own; clients can't write any.
+
 ## Admin roles and audit log
 
 URJA Admin access uses a `role` custom claim: `owner`, `organiser`, `scorer`, `desk` or `viewer`.
