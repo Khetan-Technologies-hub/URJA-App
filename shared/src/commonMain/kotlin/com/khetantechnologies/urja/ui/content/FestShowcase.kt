@@ -8,7 +8,9 @@ import androidx.compose.material.icons.outlined.NorthEast
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.SportsSoccer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.runtime.compositionLocalOf
 import com.khetantechnologies.urja.model.UrjaEra
+import com.khetantechnologies.urja.state.defaultEraForDay
 import com.khetantechnologies.urja.model.NotificationCategory
 
 /**
@@ -19,27 +21,19 @@ import com.khetantechnologies.urja.model.NotificationCategory
  * from [com.khetantechnologies.urja.state.UrjaAppStore]; only the mockup's editorial content
  * lives here.
  */
+/** The era of a fest day for screens without the store; `App` provides `store::eraForDay` (#107). */
+val LocalEraForDay = compositionLocalOf<(Int) -> UrjaEra> { ::defaultEraForDay }
+
 object FestShowcase {
 
-    val edition = "11TH EDITION • TIET"
-
-    /** Matches carry a day, not an era; the four fest days walk the four eras in order. */
-    fun eraForDay(dayNumber: Int): UrjaEra = when (dayNumber) {
-        1 -> UrjaEra.AADI
-        2 -> UrjaEra.VIRASAT
-        3 -> UrjaEra.UDAAN
-        else -> UrjaEra.VIJAY
+    /** The icon for a key moment's `iconKey` (#107); unknown keys get a neutral icon. */
+    fun keyMomentIcon(iconKey: String): ImageVector = when (iconKey) {
+        "fire", "torch", "flame" -> Icons.Outlined.LocalFireDepartment
+        "football", "goal", "ball", "soccer" -> Icons.Outlined.SportsSoccer
+        "sprint", "run", "arrow" -> Icons.Outlined.NorthEast
+        "trophy", "win" -> Icons.Outlined.EmojiEvents
+        else -> Icons.Outlined.CheckCircle
     }
-
-    data class KeyMoment(val label: String, val icon: ImageVector)
-
-    val keyMoments = listOf(
-        KeyMoment("Sixer 15s", Icons.Outlined.LocalFireDepartment),
-        KeyMoment("71' Goal", Icons.Outlined.SportsSoccer),
-        KeyMoment("100m Dash", Icons.Outlined.NorthEast),
-        KeyMoment("Q3 Dunk", Icons.Outlined.SportsSoccer),
-        KeyMoment("Torch Relay", Icons.Outlined.LocalFireDepartment),
-    )
 
     data class PassportStamp(
         val era: UrjaEra,
@@ -150,28 +144,4 @@ object FestShowcase {
 
     const val HYPE_PERCENT = 78
     const val STREAM_VIEWERS = "1.2K"
-
-    /**
-     * The editorial plate on Arena Hub. Venue and kickoff stay separate fields so the card can set
-     * one as the eyebrow and the other in tabular mono.
-     */
-    data class HeroCard(
-        val era: UrjaEra,
-        val title: String,
-        val venue: String,
-        val kickoff: String,
-        val primary: String,
-        val trailing: String,
-        val live: Boolean,
-    )
-
-    val hero = HeroCard(
-        era = UrjaEra.AADI,
-        title = "Opening Ceremony:\nThe Torch of Aadi",
-        venue = "Main Athletics Track",
-        kickoff = "Feb 18, 06:00 PM",
-        primary = "Claim Free Ticket",
-        trailing = "+150 🪙 Check-In",
-        live = false,
-    )
 }

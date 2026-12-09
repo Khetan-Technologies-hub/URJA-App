@@ -296,8 +296,10 @@ private fun LegendCard(legend: LegendProfile, accent: com.khetantechnologies.urj
         Text(legend.sport, style = type.meta, color = Paper.mutedInk)
         Spacer(Modifier.height(Space.xs))
         Text(legend.headline, style = type.bodyText, color = Paper.ink)
-        Spacer(Modifier.height(Space.xs))
-        Text("\"${legend.quote}\"", style = type.meta, color = Paper.mutedInk)
+        if (legend.quote.isNotBlank()) {
+            Spacer(Modifier.height(Space.xs))
+            Text("\"${legend.quote}\"", style = type.meta, color = Paper.mutedInk)
+        }
     }
 }
 
