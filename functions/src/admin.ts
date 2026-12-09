@@ -122,6 +122,9 @@ async function applyRoleChange(
             grantedBy: change.actor.uid,
             grantedAt: now,
             active: true,
+            // A re-grant ends any earlier revoke, so its fields must not survive the merge.
+            revokedBy: FieldValue.delete(),
+            revokedAt: FieldValue.delete(),
             ...(change.isSample ? { isSample: true } : {}),
           }
         : {
@@ -251,8 +254,9 @@ export async function listAdminUsersHandler(
       active,
       grantedBy: typeof data.grantedBy === "string" ? data.grantedBy : null,
       grantedAt: isoOrNull(data.grantedAt),
-      revokedBy: typeof data.revokedBy === "string" ? data.revokedBy : null,
-      revokedAt: isoOrNull(data.revokedAt),
+      // Records re-granted before revoke fields were cleared on grant may still hold them.
+      revokedBy: !active && typeof data.revokedBy === "string" ? data.revokedBy : null,
+      revokedAt: active ? null : isoOrNull(data.revokedAt),
     };
   });
   users.sort((a, b) =>

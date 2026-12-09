@@ -174,8 +174,9 @@ other role gets `permission-denied`.
   claims, so a call that failed while setting claims can simply be retried.
 - `listAdminUsers()`, owner only. Returns `{ users }`: every `adminUsers` record, revoked ones
   included, active first and then by email. Each user has `uid`, `email`, `role` (`null` once
-  revoked), `active`, `grantedBy`, `grantedAt`, `revokedBy` and `revokedAt`. Timestamps are
-  ISO-8601 strings or `null`.
+  revoked), `active`, `grantedBy`, `grantedAt`, `revokedBy` and `revokedAt`. `revokedBy` and
+  `revokedAt` are `null` while the account is active: granting a role again clears an earlier
+  revoke. Timestamps are ISO-8601 strings or `null`.
 - `getAuditLog({ pageSize?, pageToken? })`, owner only. Returns `{ entries, nextPageToken }`, newest
   first. `pageSize` is 1–100 (default 50). Pass the returned `nextPageToken` to get the next page;
   it is `null` on the last page. Timestamps are ISO-8601 strings.

@@ -400,6 +400,25 @@ test("listAdminUsers is owner only and lists active then revoked accounts", asyn
   assert.ok(revoked.revokedAt && !Number.isNaN(Date.parse(revoked.revokedAt)));
 });
 
+test("listAdminUsers shows no revoke fields for an account granted again after a revoke", async () => {
+  await setAdminRoleHandler(await requestAs(OWNER, grant(MEMBER, "desk")), firestore, auth);
+  await setAdminRoleHandler(await requestAs(OWNER, grant(MEMBER, null)), firestore, auth);
+  await setAdminRoleHandler(await requestAs(OWNER, grant(MEMBER, "scorer")), firestore, auth);
+
+  const member = await signIn(MEMBER);
+  const record = (await firestore.collection("adminUsers").doc(member.uid).get()).data();
+  assert.equal(record?.active, true);
+  assert.equal("revokedBy" in (record ?? {}), false);
+  assert.equal("revokedAt" in (record ?? {}), false);
+
+  const { users } = await listAdminUsersHandler(await requestAs(OWNER, {}), firestore);
+  const listed = users.find((user) => user.uid === member.uid);
+  assert.deepEqual(
+    [listed?.role, listed?.active, listed?.revokedBy, listed?.revokedAt],
+    ["scorer", true, null, null],
+  );
+});
+
 test("Firestore rules deny client reads and writes to admin users and the audit log", async () => {
   const host = process.env.FIRESTORE_EMULATOR_HOST;
   const owner = await signIn(OWNER);
