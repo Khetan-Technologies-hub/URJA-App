@@ -1,0 +1,131 @@
+package com.khetantechnologies.urja
+
+import com.khetantechnologies.urja.data.BoardRowDto
+import com.khetantechnologies.urja.data.CollegeRowDto
+import com.khetantechnologies.urja.data.DemoUrjaRepository
+import com.khetantechnologies.urja.data.LeaderboardsDto
+import com.khetantechnologies.urja.data.LedgerEntryDto
+import com.khetantechnologies.urja.data.MyRankDto
+import com.khetantechnologies.urja.data.PointLedgerDto
+import com.khetantechnologies.urja.data.PointsConfigDto
+import com.khetantechnologies.urja.data.RankDto
+import com.khetantechnologies.urja.data.RewardTierDto
+import com.khetantechnologies.urja.data.clearCachedProfile
+import com.khetantechnologies.urja.data.istLedgerLabel
+import com.khetantechnologies.urja.model.FestMatch
+import com.khetantechnologies.urja.model.PointSource
+import com.khetantechnologies.urja.model.UserProfile
+import com.khetantechnologies.urja.state.UrjaAppStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/** Points from the server (#102): ledger, leaderboards, config, and no client credits. */
+class ServerPointsTest {
+    private class ServerRepo : DemoUrjaRepository() {
+        var entries = listOf(
+            LedgerEntryDto("welcome", "BONUS", 100, "Welcome to URJA 2027", createdAt = "2027-02-18T12:30:00.000Z"),
+        )
+        var welcomeCalls = 0
+        override val servesServerFixtures: Boolean get() = true
+        override val servesServerPoints: Boolean get() = true
+        override suspend fun getInitialMatches(): List<FestMatch> = emptyList()
+        override suspend fun awardWelcomeBonus() { welcomeCalls++ }
+        override suspend fun getMyPointLedger() = PointLedgerDto(availablePoints = entries.sumOf { it.pointsDelta }, entries = entries)
+        override suspend fun getLeaderboards() = LeaderboardsDto(
+            individual = listOf(
+                BoardRowDto(1, "Asha", "TIET", "col_tiet", 550, 1, 1),
+                BoardRowDto(2, "Athlete", "TIET", "col_tiet", 150, 1, 2),
+            ),
+            colleges = listOf(CollegeRowDto(1, "col_tiet", "TIET", 700, 2)),
+            me = MyRankDto(2, 150, "Athlete"),
+        )
+        override suspend fun getPointsConfig() = PointsConfigDto(
+            winnerPoints = 120,
+            rewardTiers = listOf(RewardTierDto(250, "Pin pack"), RewardTierDto(800, "Jersey")),
+            ranks = listOf(RankDto("Rookie", 0), RankDto("Pro", 300)),
+        )
+        override suspend fun restoreSession(): UserProfile = UserProfile(
+            id = "athlete-1", name = "Athlete", email = "a@example.test", college = "TIET", rollNumber = "R123",
+            sportsOfInterest = listOf("Hockey"), passCode = "URJA27-TEST", branch = "CSE", phone = "9876543210",
+            profileComplete = true,
+        )
+    }
+
+    private suspend fun waitFor(condition: () -> Boolean) = withContext(Dispatchers.Default) {
+        repeat(500) {
+            if (condition()) return@withContext
+            delay(10)
+        }
+        error("Timed out.")
+    }
+
+    private suspend fun signedIn(repo: ServerRepo): UrjaAppStore {
+        clearCachedProfile()
+        return UrjaAppStore(authRepo = repo).also {
+            it.loadInitialData()
+            assertTrue(it.restoreSession())
+            waitFor { it.serverBoards != null }
+        }
+    }
+
+    @Test
+    fun balanceLedgerAndRanksComeFromTheServer() = runTest {
+        val repo = ServerRepo()
+        val store = signedIn(repo)
+        assertTrue(store.usesServerPoints)
+        assertEquals(1, repo.welcomeCalls)
+        assertEquals(listOf("welcome"), store.transactions.map { it.id }, "no seeded transactions")
+        assertEquals(100, store.pointsBalance)
+        assertEquals("18 Feb · 06:00 PM", store.transactions.single().timestampLabel, "createdAt in IST")
+
+        assertEquals(listOf("Asha", "Athlete"), store.individualLeaderboard.map { it.name })
+        assertTrue(store.individualLeaderboard[1].isCurrentUser)
+        assertEquals(2, store.currentUserRank)
+        assertEquals(listOf("TIET" to 700), store.collegeStandings.map { it.college to it.totalPoints })
+
+        assertEquals("Pin pack", store.nextRewardTierLabel)
+        assertEquals("Rookie", store.rankName)
+        assertEquals("Pro", store.nextRank?.name)
+        assertEquals("+120 🪙", store.waysToEarn.first { it.second == "Correct Prediction" }.first)
+        assertFalse(store.waysToEarn.any { "QR" in it.second }, "no unimplemented ways to earn")
+
+        // A grading on the server appears after a refresh.
+        repo.entries = listOf(LedgerEntryDto("prediction_m1", "PREDICTION", 250, "Prediction · A vs B", createdAt = "2027-02-19T11:00:00.000Z")) + repo.entries
+        waitFor { store.matchesLoad !is com.khetantechnologies.urja.state.MatchesLoad.Loading }
+        store.refreshMatchesNow(userInitiated = true)
+        waitFor { store.pointsBalance == 350 }
+        assertEquals(PointSource.PREDICTION, store.transactions.first().source)
+    }
+
+    @Test
+    fun noClientPathAddsPointsForAFirebaseAthlete() = runTest {
+        val store = signedIn(ServerRepo())
+        val before = store.transactions
+        store.events.firstOrNull()?.let { event ->
+            store.registerTeamForEvent(event.id, "Team Test", "9876543210", List(event.minTeamSize) { "Player $it" })
+        }
+        assertTrue(store.redeemGoodie(store.goodies.first().id).isFailure)
+        assertTrue(store.submitVenueCheckIn("m_any", "camera", 10).isFailure)
+        val cheers = store.crowdCheerTeamA
+        store.cheerLiveTeamA()
+        assertEquals(cheers, store.crowdCheerTeamA)
+        assertEquals(before, store.transactions)
+    }
+
+    @Test
+    fun theDemoAccountKeepsItsDemoLedgerAndBoard() = runTest {
+        val store = UrjaAppStore()
+        store.loadInitialData()
+        assertFalse(store.usesServerPoints)
+        assertTrue(store.transactions.size > 1, "demo seed ledger")
+        assertTrue(store.individualLeaderboard.size > 1, "demo seed board")
+        assertEquals(store.transactions.sumOf { it.pointsDelta }, store.pointsBalance)
+        assertEquals("", istLedgerLabel(null))
+    }
+}

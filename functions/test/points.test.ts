@@ -13,6 +13,7 @@ import {
   getLeaderboardsHandler,
   getMyPointLedgerHandler,
   getMyRankHandler,
+  getPointsConfigHandler,
   updatePointsConfigHandler,
 } from "../src/points.js";
 import { getMyPredictionsHandler, savePredictionHandler } from "../src/predictions.js";
@@ -163,7 +164,10 @@ test("the welcome bonus is paid once and the ledger reads back newest first", as
 
 test("owners configure points and adjust balances, audited, never below zero", async () => {
   await assert.rejects(updatePointsConfigHandler(toAdminRequest({ platform: "desktop", winnerPoints: 200 }, { uid: "x", token: { role: "organiser" } }), firestore), rejectsWith("permission-denied"));
+  assert.equal((await getPointsConfigHandler(fan("winner"), firestore)).winnerPoints, 100, "defaults before any save");
+  await assert.rejects(getPointsConfigHandler({ data: {}, auth: null }, firestore), rejectsWith("unauthenticated"));
   const updated = await updatePointsConfigHandler(await ownerRequest({ platform: "desktop", winnerPoints: 120, reason: "Final rules" }), firestore);
+  assert.equal((await getPointsConfigHandler(fan("winner"), firestore)).winnerPoints, 120, "athletes read the saved config");
   assert.equal(updated.config.winnerPoints, 120);
   assert.equal(updated.config.perfectSweepBonus, DEFAULT_POINTS_CONFIG.perfectSweepBonus);
   await assert.rejects(updatePointsConfigHandler(await ownerRequest({ platform: "desktop", winnerPoints: 5000 }), firestore), rejectsWith("invalid-argument", "winnerPoints"));

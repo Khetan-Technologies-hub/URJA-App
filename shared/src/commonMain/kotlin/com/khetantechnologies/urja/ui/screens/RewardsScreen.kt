@@ -80,8 +80,10 @@ fun RewardsScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onPredictOp
     val coins = store.pointsBalance
     val checkInMatch = store.checkInMatch
     val nextPredictableMatchId = store.nextPredictableMatch?.id
-    val remaining = (FestShowcase.NEXT_RANK_POINTS - coins).coerceAtLeast(0)
-    val progress = coins.toFloat() / FestShowcase.NEXT_RANK_POINTS
+    val nextRank = store.nextRank
+    val nextRankPoints = nextRank?.minPoints ?: coins.coerceAtLeast(1)
+    val remaining = (nextRankPoints - coins).coerceAtLeast(0)
+    val progress = (coins.toFloat() / nextRankPoints).coerceIn(0f, 1f)
     val grid = store.goodies.take(4)
     val wide = store.goodies.drop(4)
 
@@ -104,7 +106,7 @@ fun RewardsScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onPredictOp
                 )
                 Spacer(Modifier.width(Space.sm))
                 Column {
-                    Text(FestShowcase.RANK_TIER_LABEL, style = type.eyebrow, color = Paper.page)
+                    Text(store.rankTierLabel, style = type.eyebrow, color = Paper.page)
                     Spacer(Modifier.height(2.dp))
                     Text(formatPoints(coins), style = type.monoBig, color = Paper.page)
                 }
@@ -119,9 +121,9 @@ fun RewardsScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onPredictOp
             SlotMeter(fraction = progress)
             Spacer(Modifier.height(6.dp))
             SpreadRow {
-                Text(FestShowcase.RANK_NAME, style = type.meta, color = Paper.page)
+                Text(store.rankName, style = type.meta, color = Paper.page)
                 Text(
-                    "${FestShowcase.NEXT_RANK_NAME} · ${formatPoints(FestShowcase.NEXT_RANK_POINTS)} 🪙",
+                    nextRank?.let { "${it.name} · ${formatPoints(it.minPoints)} 🪙" } ?: "Top rank",
                     style = type.meta,
                     color = Paper.muted,
                 )
@@ -187,7 +189,7 @@ fun RewardsScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onPredictOp
             horizontalArrangement = Arrangement.spacedBy(Space.xs),
             contentPadding = PaddingValues(end = PageMargin),
         ) {
-            items(FestShowcase.waysToEarn) { rule ->
+            items(store.waysToEarn.map { FestShowcase.EarnRule(it.first, it.second) }) { rule ->
                 Box(Modifier.width(168.dp)) {
                     PaperCard(padding = Space.sm) {
                         Text(rule.points, style = type.monoValue, color = Paper.goldInk)
