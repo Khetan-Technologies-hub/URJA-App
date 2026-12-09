@@ -12,6 +12,7 @@ import com.khetantechnologies.urja.model.TransformationMilestone
 import com.khetantechnologies.urja.model.UserPrediction
 import com.khetantechnologies.urja.model.UserProfile
 import com.khetantechnologies.urja.model.VenueInfo
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 
@@ -112,3 +113,24 @@ interface UserStateRepository {
     suspend fun loadUserState(userId: String): UserState?
     suspend fun saveUserState(userId: String, state: UserState)
 }
+
+/**
+ * A signed-in athlete's predictions on the server (#100). The server owns the lock: it accepts a
+ * pick only while the match is UPCOMING and before kickoff (or `lockAt`), and checks the winner
+ * and answers against the match. The demo athlete has no prediction repository.
+ */
+interface PredictionRepository {
+    /** Creates or revises the caller's pick; returns it as the server saved it. */
+    @Throws(PredictionRefusedException::class, CancellationException::class)
+    suspend fun savePrediction(
+        matchId: String,
+        pickedWinner: String,
+        bonusAnswers: Map<String, String>,
+    ): UserPrediction
+
+    /** Every pick the caller has saved, on any device. */
+    suspend fun getMyPredictions(): List<UserPrediction>
+}
+
+/** The server refused or couldn't confirm a pick; [message] is what the athlete is shown. */
+class PredictionRefusedException(message: String, cause: Throwable? = null) : Exception(message, cause)

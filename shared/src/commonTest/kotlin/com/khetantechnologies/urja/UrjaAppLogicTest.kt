@@ -11,6 +11,7 @@ import com.khetantechnologies.urja.model.UrjaEra
 import com.khetantechnologies.urja.model.UrjaRoute
 import com.khetantechnologies.urja.model.UserPrediction
 import com.khetantechnologies.urja.model.formatPoints
+import com.khetantechnologies.urja.state.PredictionSave
 import com.khetantechnologies.urja.state.UrjaAppStore
 import com.khetantechnologies.urja.state.selectCheckInMatch
 import com.khetantechnologies.urja.ui.content.FestShowcase
@@ -22,6 +23,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 class UrjaAppLogicTest {
@@ -123,12 +125,12 @@ class UrjaAppLogicTest {
                 topQ.id to pickedTop,
             ),
         )
-        assertTrue(save.isSuccess)
+        assertIs<PredictionSave.Saved>(save)
 
         // Start match -> predictions lock
         store.startUpcomingMatchForDemo(match.id)
         val lockedAttempt = store.savePrediction(match.id, match.teamB, emptyMap())
-        assertTrue(lockedAttempt.isFailure, "Locked live match must reject prediction edits")
+        assertIs<PredictionSave.Refused>(lockedAttempt, "Locked live match must reject prediction edits")
 
         // Finalize match with matching official answers -> Perfect Sweep = 100 + 150 + 200 + 100 = 550 pts
         store.finalizeMatchAndAutoGrade(

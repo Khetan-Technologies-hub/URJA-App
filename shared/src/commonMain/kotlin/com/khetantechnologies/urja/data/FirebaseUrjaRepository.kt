@@ -6,6 +6,7 @@ import com.khetantechnologies.urja.model.FestMatch
 import com.khetantechnologies.urja.model.PointSource
 import com.khetantechnologies.urja.model.PointTransaction
 import com.khetantechnologies.urja.model.PointsConfig
+import com.khetantechnologies.urja.model.UserPrediction
 import com.khetantechnologies.urja.model.UserProfile
 import com.khetantechnologies.urja.location.LocationFix
 import com.khetantechnologies.urja.notifications.getRemoteNotificationDeviceId
@@ -38,7 +39,7 @@ import kotlin.time.Duration.Companion.seconds
  *   points and check-ins sync across devices. Only the owning user can read or write it.
  */
 
-class FirebaseUrjaRepository : DemoUrjaRepository(), UserStateRepository, ProfileRepository, CheckInRepository {
+class FirebaseUrjaRepository : DemoUrjaRepository(), UserStateRepository, ProfileRepository, PredictionRepository, CheckInRepository {
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
@@ -85,6 +86,35 @@ class FirebaseUrjaRepository : DemoUrjaRepository(), UserStateRepository, Profil
             updatedAtMillis = updatedAt?.let { it.seconds * 1_000 + it.nanoseconds / 1_000_000 },
         )
     }.getOrNull()
+
+    /** `savePrediction` (#100). A refusal or failure throws [PredictionRefusedException]. */
+    override suspend fun savePrediction(
+        matchId: String,
+        pickedWinner: String,
+        bonusAnswers: Map<String, String>,
+    ): UserPrediction = try {
+        Firebase.functions
+            .httpsCallable("savePrediction", timeout = MATCHES_TIMEOUT)
+            .invoke(SavePredictionRequest.serializer(), SavePredictionRequest(matchId, pickedWinner, bonusAnswers))
+            .data(SavePredictionResponse.serializer())
+            .prediction
+            .toUserPrediction()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: FirebaseFunctionsException) {
+        throw PredictionRefusedException(predictionRefusalMessage(e.code.name, e.message), e)
+    } catch (e: Exception) {
+        throw PredictionRefusedException(predictionRefusalMessage("UNKNOWN", null), e)
+    }
+
+    /** `getMyPredictions` (#100). Throws on any failure; the store keeps what it had. */
+    override suspend fun getMyPredictions(): List<UserPrediction> =
+        Firebase.functions
+            .httpsCallable("getMyPredictions", timeout = MATCHES_TIMEOUT)
+            .invoke()
+            .data(PredictionListDto.serializer())
+            .predictions
+            .map { it.toUserPrediction() }
 
     // --- Venue check-in (#86): the three #85 callables ---
 

@@ -21,6 +21,8 @@ import com.khetantechnologies.urja.data.CheckInPhase
 import com.khetantechnologies.urja.data.CheckInRepository
 import com.khetantechnologies.urja.data.CheckInSnapshot
 import com.khetantechnologies.urja.data.CheckInStrings
+import com.khetantechnologies.urja.data.PredictionRefusedException
+import com.khetantechnologies.urja.data.PredictionRepository
 import com.khetantechnologies.urja.location.DeviceLocation
 import com.khetantechnologies.urja.location.LocationPermission
 import com.khetantechnologies.urja.location.platformDeviceLocation
@@ -79,6 +81,8 @@ class UrjaAppStore(
     private val profileRepo: ProfileRepository? = (authRepo as? ProfileRepository),
     /** Matches for the demo athlete, who never sees server fixtures (#93). */
     private val demoMatchRepo: MatchRepository = DemoUrjaRepository(),
+    /** Server predictions for signed-in athletes (#100); the demo athlete saves on the device. */
+    private val predictionRepo: PredictionRepository? = (authRepo as? PredictionRepository),
     /** Venue check-in on the server (#86); the demo athlete has none and can't check in. */
     private val checkInRepo: CheckInRepository? = (authRepo as? CheckInRepository),
     /** One GPS fix per check-in step (#86). */
@@ -276,6 +280,22 @@ class UrjaAppStore(
         ),
     )
         private set
+
+    /** Picks sent to the server and not answered yet, by match ID (#100). */
+    var pendingPredictions by mutableStateOf<Map<String, String>>(emptyMap())
+        private set
+
+    /** The server's reason for the last refused pick, by match ID; cleared by the next save. */
+    var predictionErrors by mutableStateOf<Map<String, String>>(emptyMap())
+        private set
+
+    /** True when a server session couldn't load the athlete's saved picks; pull-to-refresh retries. */
+    var predictionsLoadFailed by mutableStateOf(false)
+        private set
+
+    /** A server session saves picks through [predictionRepo], never into the device's user state. */
+    private val usesServerPredictions: Boolean
+        get() = isServerSession && predictionRepo != null
 
     // Venue check-ins (#86): what the server reports for each match opened on the check-in screen.
     var checkInViews by mutableStateOf<Map<String, CheckInView>>(emptyMap())
@@ -813,6 +833,8 @@ class UrjaAppStore(
         // Restarts the live feed if its listener had failed.
         ensureLiveFeed()
         storeScope.launch { refreshMatchesNow(userInitiated) }
+        // Saved picks that failed to load earlier are fetched again (#100).
+        if (predictionsLoadFailed) storeScope.launch { loadServerPredictions() }
     }
 
     /**
@@ -944,6 +966,8 @@ class UrjaAppStore(
             matches = emptyList()
             matchesLoad = MatchesLoad.Loading
         }
+        // Server picks load below (#100); the seeded demo picks never show for a real athlete.
+        if (usesServerPredictions) predictions = emptyMap()
         hasFinishedIntro = true
         currentUser = profile
         backStack = listOf(UrjaRoute.Hub)
@@ -963,7 +987,7 @@ class UrjaAppStore(
                 val st = repo.loadUserState(profile.id)
                 if (st != null) {
                     registrations = st.registrations
-                    predictions = st.predictions.toMap()
+                    if (!usesServerPredictions) predictions = st.predictions.toMap()
                     transactions = st.transactions
                     redeemedVouchers = st.redeemedVouchers
                     starredMatchIds = st.starredMatchIds.toSet()
@@ -978,8 +1002,35 @@ class UrjaAppStore(
                     starredMatchIds = emptySet()
                     claimedBonusIds = emptySet()
                 }
+                // Picks live on the server (#100); the device copy never stands in for them.
+                if (usesServerPredictions && currentUser?.id == profile.id) loadServerPredictions()
             }
         }
+        if (userStateRepo == null && usesServerPredictions) storeScope.launch { loadServerPredictions() }
+    }
+
+    /**
+     * Replaces the session's predictions with the athlete's saved picks from the server (#100), so a
+     * pick made on another device or before a reinstall shows. On failure the picks stay empty and
+     * [predictionsLoadFailed] is set; nothing from the demo or the device's old state is shown.
+     */
+    suspend fun loadServerPredictions() {
+        val repo = predictionRepo ?: return
+        if (!usesServerPredictions) return
+        val uid = currentUser?.id ?: return
+        val loaded = try {
+            repo.getMyPredictions()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Keep the picks the server already confirmed this session; flag the rest as unknown.
+            if (currentUser?.id == uid) predictionsLoadFailed = true
+            return
+        }
+        // Signed out or switched account while loading: this answer belongs to nobody.
+        if (currentUser?.id != uid || !usesServerPredictions) return
+        predictions = loaded.associateBy { it.matchId }
+        predictionsLoadFailed = false
     }
 
     /** Restores a previously established session on app launch; false when no athlete is signed in. */
@@ -993,6 +1044,9 @@ class UrjaAppStore(
         val wasFirebase = authRepo is FirebaseUrjaRepository
         val previousProfile = currentUser
         // Drop the previous athlete's data so a different account can't inherit it.
+        pendingPredictions = emptyMap()
+        predictionErrors = emptyMap()
+        predictionsLoadFailed = false
         if (wasFirebase) {
             registrations = emptyList()
             predictions = emptyMap()
@@ -1264,17 +1318,33 @@ class UrjaAppStore(
 
     // --- Match Predictions (E4.1 – E4.3) ---
 
+    /**
+     * Saves a pick. The demo athlete's pick is saved on the device at once ([PredictionSave.Saved]).
+     * A signed-in athlete's pick goes to the server (#100): the call returns [PredictionSave.Sending]
+     * and the pick shows as saved only once the server confirms it; a refusal shows the server's
+     * reason in [predictionErrors] and the feedback toast, and the previous pick stays.
+     */
     fun savePrediction(
         matchId: String,
         pickedWinner: String,
         bonusAnswers: Map<String, String>,
-    ): Result<UserPrediction> {
+    ): PredictionSave {
         val match = matches.firstOrNull { it.id == matchId }
-            ?: return Result.failure(IllegalArgumentException("Match not found."))
+            ?: return PredictionSave.Refused("Match not found.")
         if (!grader.canPredict(match)) {
-            return Result.failure(
-                IllegalArgumentException("Predictions are locked because ${match.teamAShort} vs ${match.teamBShort} has already started."),
+            return PredictionSave.Refused(
+                "Predictions are locked because ${match.teamAShort} vs ${match.teamBShort} has already started.",
             )
+        }
+        val repo = predictionRepo
+        if (usesServerPredictions && repo != null) {
+            // One request per match at a time; a second tap waits for the first answer.
+            if (matchId in pendingPredictions) return PredictionSave.Busy
+            val uid = currentUser?.id ?: return PredictionSave.Refused("Sign in to save predictions.")
+            pendingPredictions = pendingPredictions + (matchId to pickedWinner)
+            predictionErrors = predictionErrors - matchId
+            storeScope.launch { sendPrediction(repo, uid, match, pickedWinner, bonusAnswers) }
+            return PredictionSave.Sending
         }
         val prediction = UserPrediction(
             matchId = matchId,
@@ -1286,7 +1356,40 @@ class UrjaAppStore(
         feedbackMessage = "Prediction saved for ${match.teamAShort} vs ${match.teamBShort} ($pickedWinner)!"
         celebrationTick += 1
         persistUserState()
-        return Result.success(prediction)
+        return PredictionSave.Saved(prediction)
+    }
+
+    private suspend fun sendPrediction(
+        repo: PredictionRepository,
+        uid: String,
+        match: FestMatch,
+        pickedWinner: String,
+        bonusAnswers: Map<String, String>,
+    ) {
+        val result = try {
+            Result.success(repo.savePrediction(match.id, pickedWinner, bonusAnswers))
+        } catch (e: CancellationException) {
+            pendingPredictions = pendingPredictions - match.id
+            throw e
+        } catch (e: PredictionRefusedException) {
+            Result.failure(e)
+        } catch (e: Exception) {
+            Result.failure(PredictionRefusedException("Your prediction wasn't saved. Try again.", e))
+        }
+        pendingPredictions = pendingPredictions - match.id
+        // The athlete signed out or switched account meanwhile: nothing to show.
+        if (currentUser?.id != uid) return
+        result
+            .onSuccess { saved ->
+                predictions = predictions + (match.id to saved)
+                feedbackMessage = "Prediction saved for ${match.teamAShort} vs ${match.teamBShort} (${saved.pickedWinner})!"
+                celebrationTick += 1
+            }
+            .onFailure { error ->
+                val message = error.message ?: "Your prediction wasn't saved. Try again."
+                predictionErrors = predictionErrors + (match.id to message)
+                feedbackMessage = message
+            }
     }
 
     // --- Venue Attendance Check-In (E4.7) ---
@@ -1481,7 +1584,8 @@ class UrjaAppStore(
 
     private fun snapshotUserState() = UserState(
         registrations = registrations,
-        predictions = predictions,
+        // Server picks (#100) are never copied into the device's user state.
+        predictions = if (usesServerPredictions) emptyMap() else predictions,
         // Check-ins live on the server (#86); the device keeps none.
         checkIns = emptyMap(),
         transactions = transactions,
@@ -1538,6 +1642,18 @@ internal const val MATCHES_LOAD_ERROR = "Couldn't load the fixtures. Check your 
 
 /** Pull-to-refresh failed; the fixtures already on screen stay (#94). */
 internal const val MATCHES_REFRESH_ERROR = "Couldn't refresh. Showing the last scores received."
+
+/** What [UrjaAppStore.savePrediction] did with a pick. */
+sealed interface PredictionSave {
+    /** Saved on the device (demo athlete). */
+    data class Saved(val prediction: UserPrediction) : PredictionSave
+    /** Sent to the server; the outcome arrives in [UrjaAppStore.predictions] or [UrjaAppStore.predictionErrors]. */
+    data object Sending : PredictionSave
+    /** A pick for this match is already on its way; nothing was sent. */
+    data object Busy : PredictionSave
+    /** Not sent: the match is locked or missing. */
+    data class Refused(val message: String) : PredictionSave
+}
 
 /** A check-in step in flight. */
 enum class CheckInAction { START, CLAIM }
