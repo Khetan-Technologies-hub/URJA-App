@@ -20,8 +20,11 @@ import com.khetantechnologies.urja.model.UserProfile
 import com.khetantechnologies.urja.state.CheckInAction
 import com.khetantechnologies.urja.state.MatchesLoad
 import com.khetantechnologies.urja.state.UrjaAppStore
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlin.test.Test
@@ -40,9 +43,12 @@ class VenueCheckInTest {
         var fix: LocationFix? = null,
     ) : DeviceLocation {
         var prompts = 0
+        /** Runs while the platform prompt is up, as the app resuming behind it would. */
+        var whilePrompting: (suspend () -> Unit)? = null
         override suspend fun permissionState() = permission
         override suspend fun requestPermission(): LocationPermission {
             prompts++
+            whilePrompting?.invoke()
             permission = answer
             return answer
         }
@@ -54,6 +60,8 @@ class VenueCheckInTest {
     private class FakeServer : DemoUrjaRepository(), CheckInRepository {
         var state = CheckInSnapshot(CheckInPhase.AVAILABLE, minStayMinutes = 20, radiusMeters = 150)
         var refuseNext: CheckInError? = null
+        /** When set, `getVenueCheckIn` reads its answer, then waits for this before replying. */
+        var holdStatus: CompletableDeferred<Unit>? = null
         val calls = mutableListOf<String>()
 
         override val servesServerFixtures: Boolean get() = true
@@ -66,7 +74,9 @@ class VenueCheckInTest {
 
         override suspend fun checkInStatus(matchId: String): CheckInSnapshot {
             calls += "status"
-            return state
+            val answer = state
+            holdStatus?.await()
+            return answer
         }
 
         override suspend fun startCheckIn(matchId: String, fix: LocationFix): CheckInSnapshot {
@@ -151,6 +161,50 @@ class VenueCheckInTest {
         // A permanently denied permission isn't prompted again: only Settings can change it.
         store.checkInStepNow(id, CheckInAction.START)
         assertEquals(1, location.prompts)
+    }
+
+    @Test
+    fun resumingBehindThePermissionPromptKeepsStartBusy() = runTest {
+        val server = FakeServer()
+        val location = FakeLocation(fix = fix)
+        val store = signedIn(server, location)
+        val id = store.liveMatchId()
+        store.refreshCheckInNow(id)
+
+        // The system prompt pauses the app; closing it resumes the app, and the screen re-reads.
+        var busyAfterResume: CheckInAction? = null
+        location.whilePrompting = {
+            store.refreshCheckInNow(id)
+            busyAfterResume = store.checkInState(id).busy
+        }
+        store.checkInStepNow(id, CheckInAction.START)
+
+        assertEquals(CheckInAction.START, busyAfterResume, "Start stays busy (and disabled) until its own answer.")
+        assertEquals(CheckInPhase.PENDING, store.checkInState(id).snapshot?.phase)
+        assertNull(store.checkInState(id).busy)
+    }
+
+    @Test
+    fun aStatusReadThatAnswersAfterAStepDoesNotUndoIt() = runTest {
+        val server = FakeServer()
+        val store = signedIn(server, FakeLocation(permission = LocationPermission.GRANTED, fix = fix))
+        val id = store.liveMatchId()
+        store.refreshCheckInNow(id)
+
+        // A resume read goes out while the server still says AVAILABLE, and answers late.
+        val gate = CompletableDeferred<Unit>()
+        server.holdStatus = gate
+        val lateRead = launch { store.refreshCheckInNow(id) }
+        runCurrent()
+        server.holdStatus = null
+
+        store.checkInStepNow(id, CheckInAction.START)
+        assertEquals(CheckInPhase.PENDING, store.checkInState(id).snapshot?.phase)
+
+        gate.complete(Unit)
+        lateRead.join()
+        assertEquals(CheckInPhase.PENDING, store.checkInState(id).snapshot?.phase, "The stale AVAILABLE is dropped.")
+        assertEquals(false, store.checkInState(id).loading)
     }
 
     @Test

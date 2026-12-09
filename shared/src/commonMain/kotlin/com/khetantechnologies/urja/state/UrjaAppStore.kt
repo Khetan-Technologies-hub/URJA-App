@@ -281,6 +281,9 @@ class UrjaAppStore(
     var checkInViews by mutableStateOf<Map<String, CheckInView>>(emptyMap())
         private set
 
+    /** How many Start/Claim steps each match has begun, so a slower status read can't undo one. */
+    private val checkInSteps = mutableMapOf<String, Long>()
+
     // Goodies & vouchers (E4.6)
     var goodies by mutableStateOf<List<GoodieItem>>(emptyList())
         private set
@@ -1305,9 +1308,16 @@ class UrjaAppStore(
         val repo = checkInRepo ?: return
         if (!canCheckIn) return
         val uid = currentUser?.id ?: return
+        val stepsBefore = checkInSteps[matchId]
         updateCheckIn(matchId) { it.copy(loading = true) }
         val result = runCheckIn { repo.checkInStatus(matchId) }
         if (currentUser?.id != uid) return
+        // A Start or Claim began while this read was out (the permission prompt alone pauses and
+        // resumes the app): its own answer is newer, and its button must stay busy until it comes.
+        if (checkInState(matchId).busy != null || checkInSteps[matchId] != stepsBefore) {
+            updateCheckIn(matchId) { it.copy(loading = false) }
+            return
+        }
         result
             .onSuccess { applyCheckIn(matchId, it, clearError = false) }
             .onFailure { error -> updateCheckIn(matchId) { it.copy(loading = false, error = error.checkInError()) } }
@@ -1330,6 +1340,7 @@ class UrjaAppStore(
     suspend fun checkInStepNow(matchId: String, action: CheckInAction) {
         val repo = checkInRepo ?: return
         val uid = currentUser?.id ?: return
+        checkInSteps[matchId] = (checkInSteps[matchId] ?: 0L) + 1
         updateCheckIn(matchId) { it.copy(busy = action, error = null) }
         val result: Result<CheckInSnapshot> = run {
             // Ask only when the platform can still show its prompt; once refused for good, only
