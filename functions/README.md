@@ -68,6 +68,59 @@ only `sample_*` documents.
   logged, not queued. A retried trigger event reuses the slot it already claimed.
 - `config/*` and `notificationThrottle/*` are server-only. Firestore rules deny client access.
 
+## Notification categories and announcements (#108)
+
+**Device categories.** `users/{uid}/notificationDevices/{id}` may carry `categories`: a list of
+up to 6 of `matchStarting`, `liveUpdates`, `resultsPosted`, `liveStreams`, `pointsAwarded`,
+`announcements`.
+- Every push (match pushes and announcements) goes only to devices whose list includes its
+  category.
+- A device without the field (older apps) gets every category.
+- An `EMERGENCY` announcement ignores preferences.
+- The rules allow the field and refuse other values.
+
+**`announcements/{id}`** has these fields:
+- `title` (3–65), `body` (3–240);
+- `kind` (`MATCH`, `GENERAL`, `SCHEDULE_CHANGE`, `STREAM_LIVE`, `VENUE`, `EMERGENCY`);
+- `matchId?`, `route?` (`Schedule`, `Rewards`, `VenueDetail:{id}`, `SportDetail:{id}`);
+- `audience`: `{ all: true }`, `{ uids }` or `{ collegeIds }`, each up to 500 ids. `eventIds` is refused for now;
+- `sendAt?`, `push` (`false` means inbox only);
+- `status` (`DRAFT`, `SCHEDULED`, `SENDING`, `SENT`, `CANCELLED`);
+- `sentCount`, `failedCount`, `sentAt`, `createdBy`, `approvedBy`.
+
+Signed-in users can read an announcement only when `status == "SENT"` (the inbox); nobody writes
+it from a client.
+
+| Kind | Device category |
+|---|---|
+| `MATCH` | `matchStarting` |
+| `STREAM_LIVE` | `liveStreams` |
+| `GENERAL`, `SCHEDULE_CHANGE`, `VENUE` | `announcements` |
+| `EMERGENCY` | every device |
+
+Callables, all owner or organiser, `platform` required where audited:
+- `saveAnnouncement({ id?, title, body, kind, matchId?, route?, audience?, sendAt?, push?, platform, reason? })`
+  creates or replaces a `DRAFT` and returns `{ id, status }`.
+  - A `MATCH` announcement needs an existing `matchId`.
+  - `SENT` or `CANCELLED` announcements can't change.
+  - Audited.
+- `previewMatchAnnouncement({ matchId })` returns `{ kind: "MATCH", matchId, title, body }`. The
+  copy is built from the match and its venue, with the kickoff in **IST**, e.g. "Hockey · Final:
+  TIET vs GNDU" / "TIET Patiala vs GNDU Amritsar — Fri 19 Feb, 4:30 PM IST at Hockey Turf, South
+  Complex." Nothing is saved.
+  - Refused with `NO_VENUE_LOCATION` unless the venue is published with `lat`/`lng`.
+  - Refused with `NO_KICKOFF` without `kickoffAt`.
+- `sendAnnouncement({ id, platform, reason? })` returns `{ id, status, delivered, alreadySent }`.
+  - It sends a draft now, or marks it `SCHEDULED` when `sendAt` is in the future.
+  - Delivery reuses the match-push sender: batches of 500, invalid-token cleanup, and the
+    idempotency key `notificationDeliveries/announcement_{id}`. Calling it again for a sent
+    announcement pushes nothing (`alreadySent: true`).
+  - If FCM accepts nothing, the announcement goes back to `DRAFT`.
+  - Data: `{ announcementId, matchId?, route?, eventId }`. Audited.
+- `cancelAnnouncement({ id, platform, reason? })`: `DRAFT` or `SCHEDULED` only. Audited.
+
+`sendScheduledAnnouncements` runs every minute and sends each due `SCHEDULED` announcement once.
+
 ## Venue check-in (#85)
 
 Check-in is GPS only and decided by the server. It has two steps with a minimum stay: **start**

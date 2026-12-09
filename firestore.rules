@@ -13,7 +13,13 @@ service cloud.firestore {
         && request.auth.uid == userId
         && get(/databases/$(database)/documents/users/$(userId)).data.profileComplete == true
         && request.resource.data.keys().hasAll(["token", "platform", "profileComplete"])
-        && request.resource.data.keys().hasOnly(["token", "platform", "profileComplete", "updatedAt"])
+        && request.resource.data.keys().hasOnly(["token", "platform", "profileComplete", "updatedAt", "categories"])
+        // Optional opt-in list of notification categories (#108); absent means every category.
+        && (!("categories" in request.resource.data) || (
+          request.resource.data.categories is list
+          && request.resource.data.categories.size() <= 6
+          && request.resource.data.categories.hasOnly(["matchStarting", "liveUpdates", "resultsPosted", "liveStreams", "pointsAwarded", "announcements"])
+        ))
         && request.resource.data.token is string
         && request.resource.data.token.size() > 0
         && request.resource.data.token.size() <= 4096
@@ -59,6 +65,12 @@ service cloud.firestore {
     // Per-sport venue settings are read only by callables through the Admin SDK.
     match /checkInSites/{sportId} {
       allow read, write: if false;
+    }
+
+    // Sent announcements are the in-app inbox (#108); drafts and schedules stay private.
+    match /announcements/{announcementId} {
+      allow read: if request.auth != null && resource.data.status == "SENT";
+      allow write: if false;
     }
 
     match /pointsAccounts/{userId} {
