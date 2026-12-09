@@ -8,6 +8,7 @@ import com.khetantechnologies.urja.model.PointTransaction
 import com.khetantechnologies.urja.model.PointsConfig
 import com.khetantechnologies.urja.model.UserPrediction
 import com.khetantechnologies.urja.model.UserProfile
+import com.khetantechnologies.urja.location.LocationFix
 import com.khetantechnologies.urja.notifications.getRemoteNotificationDeviceId
 import dev.gitlive.firebase.Firebase
 import dev.gitlive.firebase.auth.GoogleAuthProvider
@@ -38,7 +39,7 @@ import kotlin.time.Duration.Companion.seconds
  *   points and check-ins sync across devices. Only the owning user can read or write it.
  */
 
-class FirebaseUrjaRepository : DemoUrjaRepository(), UserStateRepository, ProfileRepository, PredictionRepository {
+class FirebaseUrjaRepository : DemoUrjaRepository(), UserStateRepository, ProfileRepository, PredictionRepository, CheckInRepository {
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
@@ -114,6 +115,40 @@ class FirebaseUrjaRepository : DemoUrjaRepository(), UserStateRepository, Profil
             .data(PredictionListDto.serializer())
             .predictions
             .map { it.toUserPrediction() }
+
+    // --- Venue check-in (#86): the three #85 callables ---
+
+    override suspend fun checkInStatus(matchId: String): CheckInSnapshot =
+        checkInCall("getVenueCheckIn") {
+            invoke(CheckInStatusRequest.serializer(), CheckInStatusRequest(matchId))
+        }
+
+    override suspend fun startCheckIn(matchId: String, fix: LocationFix): CheckInSnapshot =
+        checkInCall("startVenueCheckIn") {
+            invoke(CheckInStepRequest.serializer(), CheckInStepRequest(matchId, fix))
+        }
+
+    override suspend fun claimCheckIn(matchId: String, fix: LocationFix): CheckInSnapshot =
+        checkInCall("claimVenueCheckIn") {
+            invoke(CheckInStepRequest.serializer(), CheckInStepRequest(matchId, fix))
+        }
+
+    /** Runs one check-in callable and maps every failure to [CheckInException]. */
+    private suspend fun checkInCall(
+        name: String,
+        call: suspend dev.gitlive.firebase.functions.HttpsCallableReference.() -> dev.gitlive.firebase.functions.HttpsCallableResult,
+    ): CheckInSnapshot = try {
+        Firebase.functions.httpsCallable(name, timeout = MATCHES_TIMEOUT)
+            .call()
+            .data(CheckInStateDto.serializer())
+            .toSnapshot()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: FirebaseFunctionsException) {
+        throw CheckInException(checkInErrorFrom(e.code.name, e.details), e)
+    } catch (e: Exception) {
+        throw CheckInException(CheckInError.Unknown, e)
+    }
 
     private companion object {
         val MATCHES_TIMEOUT = 20.seconds

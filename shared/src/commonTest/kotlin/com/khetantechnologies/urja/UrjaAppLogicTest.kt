@@ -3,7 +3,6 @@ package com.khetantechnologies.urja
 import androidx.compose.ui.unit.dp
 import com.khetantechnologies.urja.data.DefaultPredictionGrader
 import com.khetantechnologies.urja.data.clearCachedProfile
-import com.khetantechnologies.urja.model.CheckInStatus
 import com.khetantechnologies.urja.model.FestMatch
 import com.khetantechnologies.urja.model.MatchStatus
 import com.khetantechnologies.urja.model.NotificationCategory
@@ -184,31 +183,19 @@ class UrjaAppLogicTest {
     }
 
     @Test
-    fun venueCheckInEnforcesLiveStatusGeofenceAndSingleClaim() = runTest {
+    fun theDemoAthleteCantCheckInAndNothingIsCreditedLocally() = runTest {
         val store = loadedStore()
         store.signInWithDemoAccount()
         val balanceBefore = store.pointsBalance
+        val transactionsBefore = store.transactions
 
-        // Outside geofence -> declined
-        val farAttempt = store.submitVenueCheckIn("m_cric_live", "Camera", 320)
-        assertTrue(farAttempt.isFailure)
-        assertEquals(CheckInStatus.DECLINED, store.checkIns["m_cric_live"]?.status)
+        // Check-in is decided by the server (#86); the demo pass has none behind it.
+        assertFalse(store.canCheckIn)
+        store.startCheckIn("m_cric_live")
+        store.claimCheckIn("m_cric_live")
+        assertTrue(store.checkInViews.isEmpty())
         assertEquals(balanceBefore, store.pointsBalance)
-
-        // Inside geofence on LIVE match -> verified +150 pts
-        val nearAttempt = store.submitVenueCheckIn("m_cric_live", "Camera", 58)
-        assertTrue(nearAttempt.isSuccess)
-        assertEquals(CheckInStatus.VERIFIED, store.checkIns["m_cric_live"]?.status)
-        assertEquals(balanceBefore + PointsConfig.VENUE_CHECKIN_POINTS, store.pointsBalance)
-
-        // Duplicate check-in rejected
-        val dupAttempt = store.submitVenueCheckIn("m_cric_live", "Camera", 40)
-        assertTrue(dupAttempt.isFailure)
-        assertEquals(balanceBefore + PointsConfig.VENUE_CHECKIN_POINTS, store.pointsBalance)
-
-        // Upcoming match rejected
-        val upcomingAttempt = store.submitVenueCheckIn("m_bball_up", "Camera", 40)
-        assertTrue(upcomingAttempt.isFailure)
+        assertEquals(transactionsBefore, store.transactions)
     }
 
     // ---- #67: every Check-In entry point targets the LIVE match ----
@@ -254,22 +241,14 @@ class UrjaAppLogicTest {
     }
 
     @Test
-    fun seededStoreChecksInToALiveMatchAndSubmitStillRejectsOthers() = runTest {
+    fun seededStoreChecksInToALiveMatchAndStartsWithNoCheckIns() = runTest {
         val store = loadedStore()
         store.signInWithDemoAccount()
 
         assertEquals(MatchStatus.LIVE, assertNotNull(store.checkInMatch).status)
         assertEquals("m_cric_live", store.checkInMatch?.id)
-        val checkInsBefore = store.checkIns
-
-        val upcoming = store.submitVenueCheckIn("m_bball_up", "Camera", 10)
-        assertEquals("Venue check-in is only open while a match is LIVE.", upcoming.exceptionOrNull()?.message)
-        val completed = store.submitVenueCheckIn("m_hockey_done", "Camera", 10)
-        assertEquals("Venue check-in is only open while a match is LIVE.", completed.exceptionOrNull()?.message)
-        val unknown = store.submitVenueCheckIn("m_does_not_exist", "Camera", 10)
-        assertEquals("Match not found.", unknown.exceptionOrNull()?.message)
-        // Rejected attempts record nothing.
-        assertEquals(checkInsBefore, store.checkIns)
+        // No athlete starts with check-ins (#86).
+        assertTrue(store.checkInViews.isEmpty())
     }
 
     @Test
