@@ -224,10 +224,15 @@ export type Entity = {
   factChecked?: boolean;
   /** When set, the only ID this collection accepts, e.g. `current` for `festConfig` (#106). */
   fixedId?: string;
+  /**
+   * Fields of fact-checked content that aren't facts, such as `festConfig.minAppVersion`: changing
+   * one keeps the current fact check, so published content stays live (#106).
+   */
+  uncheckedFields?: string[];
 };
 
 /** Server-owned fields of fact-checked content (#106). */
-export const FACT_CHECK_FIELDS = ["contentEditedBy", "factCheckedBy", "factCheckedAt"];
+export const FACT_CHECK_FIELDS = ["contentEditedBy", "contentVersion", "factCheckedBy", "factCheckedAt"];
 
 export async function requireLinked(
   reader: LinkReader,
@@ -540,14 +545,20 @@ export async function upsertCatalogDocument(
     }
 
     if (entity.factChecked) {
-      // Any change to the content itself needs a fresh fact check by someone else.
+      // Any change to the content itself, or to whether it's sample, needs a fresh fact check by
+      // someone else. `contentVersion` counts those changes so a check applies to the version read.
+      const checkedKeys = [
+        ...Object.keys(entity.fields).filter((key) => !entity.uncheckedFields?.includes(key)),
+        "isSample",
+      ];
       const contentChanged =
         existing === null ||
-        Object.keys(entity.fields).some(
+        checkedKeys.some(
           (key) => JSON.stringify(toJson(existing[key] ?? null)) !== JSON.stringify(toJson(merged[key] ?? null)),
         );
       if (contentChanged) {
         merged.contentEditedBy = caller.uid;
+        merged.contentVersion = (typeof existing?.contentVersion === "number" ? existing.contentVersion : 0) + 1;
         merged.factCheckedBy = null;
         merged.factCheckedAt = null;
       }

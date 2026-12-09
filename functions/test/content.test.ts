@@ -123,11 +123,11 @@ test("publishing needs a fact check by someone other than the last editor", asyn
   await assert.rejects(upsertLegendHandler(await requestAs(EDITOR, publish), firestore), rejectsWith("failed-precondition", "NOT_FACT_CHECKED"));
   // The editor can't check their own work.
   await assert.rejects(
-    factCheckContentHandler(await requestAs(EDITOR, { collection: "legends", id: "leg_dhyanchand", platform: "desktop" }), firestore),
+    factCheckContentHandler(await requestAs(EDITOR, { collection: "legends", id: "leg_dhyanchand", contentVersion: 1, platform: "desktop" }), firestore),
     rejectsWith("failed-precondition", "SAME_PERSON"),
   );
   const checker = await signIn(CHECKER);
-  const checked = await factCheckContentHandler(await requestAs(CHECKER, { collection: "legends", id: "leg_dhyanchand", platform: "desktop" }), firestore);
+  const checked = await factCheckContentHandler(await requestAs(CHECKER, { collection: "legends", id: "leg_dhyanchand", contentVersion: 1, platform: "desktop" }), firestore);
   assert.equal(checked.factCheckedBy, checker.uid);
   // Now either of them may publish.
   const published = await upsertLegendHandler(await requestAs(EDITOR, publish), firestore);
@@ -146,20 +146,74 @@ test("publishing needs a fact check by someone other than the last editor", asyn
     firestore,
   );
   assert.equal(unpublishAndEdit.changed, true);
-  assert.equal((await firestore.collection("legends").doc("leg_dhyanchand").get()).get("factCheckedBy"), null);
+  const edited = await firestore.collection("legends").doc("leg_dhyanchand").get();
+  assert.equal(edited.get("factCheckedBy"), null);
+  assert.equal(edited.get("contentVersion"), 2);
 
   const actions = (await firestore.collection("adminAuditLog").where("target", "==", "legends/leg_dhyanchand").get()).docs.map((d) => d.get("action")).sort();
   assert.deepEqual(actions, ["factCheckContent", "upsertLegend", "upsertLegend", "upsertLegend"]);
 });
 
+test("a fact check applies only to the version the checker read", async () => {
+  await upsertLegendHandler(await requestAs(EDITOR, legend()), firestore);
+  const read = await listContentHandler(await requestAs(CHECKER, { collection: "legends" }), firestore);
+  const versionRead = read.legends?.[0].contentVersion;
+  assert.equal(versionRead, 1);
+  // The editor changes the text while the checker is reading the old version.
+  await upsertLegendHandler(await requestAs(EDITOR, { id: "leg_dhyanchand", platform: "desktop", headline: "Changed" }), firestore);
+  await assert.rejects(
+    factCheckContentHandler(await requestAs(CHECKER, { collection: "legends", id: "leg_dhyanchand", contentVersion: versionRead, platform: "desktop" }), firestore),
+    rejectsWith("failed-precondition", "STALE"),
+  );
+  await assert.rejects(
+    factCheckContentHandler(await requestAs(CHECKER, { collection: "legends", id: "leg_dhyanchand", platform: "desktop" }), firestore),
+    rejectsWith("invalid-argument", "contentVersion"),
+  );
+  // Publishing and reordering don't change the version.
+  await factCheckContentHandler(await requestAs(CHECKER, { collection: "legends", id: "leg_dhyanchand", contentVersion: 2, platform: "desktop" }), firestore);
+  await upsertLegendHandler(await requestAs(EDITOR, { id: "leg_dhyanchand", platform: "desktop", published: true, sortOrder: 5 }), firestore);
+  assert.equal((await firestore.collection("legends").doc("leg_dhyanchand").get()).get("contentVersion"), 2);
+});
+
+test("marking published content as real or sample needs a new check", async () => {
+  await upsertLegendHandler(await requestAs(EDITOR, legend({ isSample: true })), firestore);
+  await factCheckContentHandler(await requestAs(CHECKER, { collection: "legends", id: "leg_dhyanchand", contentVersion: 1, platform: "desktop" }), firestore);
+  await upsertLegendHandler(await requestAs(EDITOR, { id: "leg_dhyanchand", platform: "desktop", published: true }), firestore);
+  await assert.rejects(
+    upsertLegendHandler(await requestAs(EDITOR, { id: "leg_dhyanchand", platform: "desktop", isSample: false }), firestore),
+    rejectsWith("failed-precondition", "NOT_FACT_CHECKED"),
+  );
+});
+
+test("changing the minimum app version keeps published fest settings live", async () => {
+  await upsertFestConfigHandler(await requestAs(EDITOR, fest()), firestore);
+  await factCheckContentHandler(await requestAs(CHECKER, { collection: "festConfig", id: "current", contentVersion: 1, platform: "desktop" }), firestore);
+  await upsertFestConfigHandler(await requestAs(EDITOR, { id: "current", platform: "desktop", published: true }), firestore);
+  const bumped = await upsertFestConfigHandler(
+    await requestAs(EDITOR, { id: "current", platform: "desktop", minAppVersion: { android: "1.2.0", ios: "1.2.0" } }),
+    firestore,
+  );
+  assert.equal(bumped.changed, true);
+  const stored = await firestore.collection("festConfig").doc("current").get();
+  assert.equal(stored.get("published"), true);
+  assert.equal(stored.get("contentVersion"), 1);
+  assert.equal(stored.get("factCheckedBy"), (await signIn(CHECKER)).uid);
+  // The fest dates are facts: changing them still needs a new check.
+  await assert.rejects(
+    upsertFestConfigHandler(await requestAs(EDITOR, { id: "current", platform: "desktop", editionLabel: "12TH EDITION" }), firestore),
+    rejectsWith("failed-precondition", "NOT_FACT_CHECKED"),
+  );
+});
+
 test("fact-check fields can't be sent, and only owners and organisers write content", async () => {
   await assert.rejects(upsertLegendHandler(await requestAs(EDITOR, legend({ factCheckedBy: "me" })), firestore), rejectsWith("invalid-argument", "factCheckedBy"));
+  await assert.rejects(upsertLegendHandler(await requestAs(EDITOR, legend({ contentVersion: 9 })), firestore), rejectsWith("invalid-argument", "contentVersion"));
   await assert.rejects(upsertLegendHandler(await requestAs(SCORER, legend()), firestore), rejectsWith("permission-denied"));
-  await assert.rejects(factCheckContentHandler(await requestAs(SCORER, { collection: "legends", id: "x", platform: "desktop" }), firestore), rejectsWith("permission-denied"));
+  await assert.rejects(factCheckContentHandler(await requestAs(SCORER, { collection: "legends", id: "x", contentVersion: 1, platform: "desktop" }), firestore), rejectsWith("permission-denied"));
   await assert.rejects(listContentHandler(await requestAs(READER, {}), firestore), rejectsWith("permission-denied"));
 });
 
-test("fest settings are one document with a valid window and contiguous days", async () => {
+test("fest settings are one document with a valid window and consecutive days", async () => {
   await upsertFestConfigHandler(await requestAs(EDITOR, fest()), firestore);
   await assert.rejects(upsertFestConfigHandler(await requestAs(EDITOR, fest({ id: "next" })), firestore), rejectsWith("invalid-argument", "id"));
   await assert.rejects(upsertFestConfigHandler(await requestAs(EDITOR, { id: "current", platform: "desktop", festEndAt: "2027-02-17T00:00:00+05:30" }), firestore), rejectsWith("invalid-argument", "festEndAt"));
@@ -170,6 +224,17 @@ test("fest settings are one document with a valid window and contiguous days", a
   await assert.rejects(
     upsertFestConfigHandler(await requestAs(EDITOR, { id: "current", platform: "desktop", days: [{ dayNumber: 1, date: "2027-03-01", era: "AADI" }] }), firestore),
     rejectsWith("invalid-argument", "days[0].date"),
+  );
+  await assert.rejects(
+    upsertFestConfigHandler(
+      await requestAs(EDITOR, {
+        id: "current",
+        platform: "desktop",
+        days: [{ dayNumber: 1, date: "2027-02-18", era: "AADI" }, { dayNumber: 2, date: "2027-02-20", era: "VIRASAT" }],
+      }),
+      firestore,
+    ),
+    rejectsWith("invalid-argument", "days[1].date"),
   );
   const stored = (await firestore.collection("festConfig").doc("current").get()).data();
   assert.equal(stored?.timezone, "Asia/Kolkata");
@@ -182,6 +247,10 @@ test("era content, heritage, editions, milestones and champions validate their f
   await assert.rejects(
     upsertEraContentHandler(await requestAs(EDITOR, { id: "vijay", platform: "desktop", heroTitle: "X", primaryCta: "NONE", heroMatchId: "m1", heroVenueText: "Ground" }), firestore),
     rejectsWith("invalid-argument", "heroVenueText"),
+  );
+  await assert.rejects(
+    upsertEraContentHandler(await requestAs(EDITOR, { id: "vijay", platform: "desktop", heroTitle: "X", primaryCta: "NONE", heroMatchId: "missing" }), firestore),
+    rejectsWith("invalid-argument", "heroMatchId"),
   );
   await assert.rejects(
     upsertHeritageSportHandler(await requestAs(EDITOR, { id: "h1", platform: "desktop", era: "UDAAN", name: "Kho", summary: "S", urjaFormatAndRules: ["R"], iconKey: "khokho" }), firestore),
@@ -222,7 +291,7 @@ test("the demo content passes every rule", async () => {
 test("Firestore rules: signed-in users read published content, drafts are hidden, no client writes", async () => {
   await upsertLegendHandler(await requestAs(EDITOR, legend()), firestore);
   await upsertLegendHandler(await requestAs(EDITOR, legend({ id: "leg_draft" })), firestore);
-  await factCheckContentHandler(await requestAs(CHECKER, { collection: "legends", id: "leg_dhyanchand", platform: "desktop" }), firestore);
+  await factCheckContentHandler(await requestAs(CHECKER, { collection: "legends", id: "leg_dhyanchand", contentVersion: 1, platform: "desktop" }), firestore);
   await upsertLegendHandler(await requestAs(CHECKER, { id: "leg_dhyanchand", platform: "desktop", published: true }), firestore);
 
   const host = process.env.FIRESTORE_EMULATOR_HOST;

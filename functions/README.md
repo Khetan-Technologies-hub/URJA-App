@@ -272,8 +272,8 @@ it.
 
 | Collection | Callable | Fields (required in **bold**) |
 |---|---|---|
-| `festConfig/current` (the only ID) | `upsertFestConfig` | **`editionLabel`** 1–40, **`hostInstitution`** 1–80, **`festStartAt`** < **`festEndAt`** (ISO-8601 with a zone), `timezone` (`Asia/Kolkata`), **`days`**: 1–30 of `{ dayNumber, date "YYYY-MM-DD", era }`, numbered 1, 2, 3… on increasing dates inside the fest window (IST), `minAppVersion` `{ android?, ios? }` or `null` |
-| `eraContent/{aadi\|virasat\|udaan\|vijay}` | `upsertEraContent` | **`heroTitle`** 1–60 (line breaks allowed), `heroMatchId`, `heroVenueText` ≤ 80, `heroKickoffText` ≤ 40 (venue and kickoff only without a match), **`primaryCta`** `TICKET`\|`WATCH_LIVE`\|`PREDICT`\|`NONE`, `rewardText` ≤ 40, `keyMoments` up to 6 `{ label ≤ 16, iconKey }` |
+| `festConfig/current` (the only ID) | `upsertFestConfig` | **`editionLabel`** 1–40, **`hostInstitution`** 1–80, **`festStartAt`** < **`festEndAt`** (ISO-8601 with a zone), `timezone` (`Asia/Kolkata`), **`days`**: 1–30 of `{ dayNumber, date "YYYY-MM-DD", era }`, numbered 1, 2, 3… on consecutive dates inside the fest window (IST), `minAppVersion` `{ android?, ios? }` or `null` (not fact-checked) |
+| `eraContent/{aadi\|virasat\|udaan\|vijay}` | `upsertEraContent` | **`heroTitle`** 1–60 (line breaks allowed), `heroMatchId` → `matches`, `heroVenueText` ≤ 80, `heroKickoffText` ≤ 40 (venue and kickoff only without a match), **`primaryCta`** `TICKET`\|`WATCH_LIVE`\|`PREDICT`\|`NONE`, `rewardText` ≤ 40, `keyMoments` up to 6 `{ label ≤ 16, iconKey }` |
 | `heritageSports/{id}` | `upsertHeritageSport` | **`era`** `AADI`\|`VIRASAT`, **`name`** 2–40, `traditionalTitle`, `period`, `originRegion` ≤ 60, **`summary`** ≤ 240, `historyStory`, `howItIsPlayed` ≤ 1500, **`urjaFormatAndRules`** 1–10 items ≤ 200, **`iconKey`**, `linkedSportId` → `sports` |
 | `legends/{id}` | `upsertLegend` | **`name`** 2–60, **`sport`** 2–40, `eraYears` ≤ 40, **`headline`** ≤ 60, **`story`** ≤ 1200, **`keyStats`** 1–6 items ≤ 80, `quote` ≤ 200, **`imageDescription`** ≤ 200, `imageUrl` https, `era` |
 | `pastEditions/{year}` | `upsertPastEdition` | **`year`** (equal to the ID), `tagline` ≤ 120, `championCollegeId` / `runnerUpCollegeId` → `colleges`, `collegesCount`, `athletesCount`, `highlights` up to 10 ≤ 200 |
@@ -284,15 +284,19 @@ The upserts work like the catalogue's (owner or organiser; `{ id, platform, reas
 create or merge; audited; `published`, `isSample` and `sortOrder` on every document).
 
 **Fact check (second person).**
-- The server records `contentEditedBy` whenever a content field changes, and clears
-  `factCheckedBy` / `factCheckedAt`. A changed document needs a new check.
-- `factCheckContent({ collection, id, platform, reason? })` (owner or organiser) records the caller
-  as the checker. The last content editor is refused (`failed-precondition`, `details.reason:
-  SAME_PERSON`).
+- The server records `contentEditedBy` and adds 1 to `contentVersion` whenever a content field or
+  `isSample` changes, and clears `factCheckedBy` / `factCheckedAt`. A changed document needs a new
+  check. `published` and `sortOrder` aren't content, and neither is `festConfig.minAppVersion`:
+  changing it keeps published fest settings live.
+- `factCheckContent({ collection, id, contentVersion, platform, reason? })` (owner or organiser)
+  records the caller as the checker of the version they read. `contentVersion` comes from
+  `listContent`; if the document has changed since, it's refused (`failed-precondition`,
+  `details.reason: STALE`, with the current `details.contentVersion`). The last content editor is
+  refused (`SAME_PERSON`).
 - `published: true` is refused with `failed-precondition` and `details.reason: NOT_FACT_CHECKED`
   unless `factCheckedBy` is set and differs from `contentEditedBy`. So editing published content
   means unpublishing it in the same call, then re-checking it.
-- All three fields are server-owned; sending one is refused.
+- All four fields are server-owned; sending one is refused.
 
 `listContent({ collection? })` (owner or organiser) returns every document, drafts included, with
 these fields.

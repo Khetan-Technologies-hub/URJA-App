@@ -99,6 +99,7 @@ for (const [collection, documents] of Object.entries(content)) {
       published: true,
       sortOrder: (index + 1) * 10,
       contentEditedBy: SEED_EDITOR,
+      contentVersion: 1,
       factCheckedBy: SEED_CHECKER,
       factCheckedAt: now,
       createdAt: now,

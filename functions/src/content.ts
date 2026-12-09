@@ -54,6 +54,8 @@ const FEST_CONFIG: Entity = {
   serverFields: [],
   factChecked: true,
   fixedId: "current",
+  // The minimum app version is an operational switch, not a fact: changing it keeps festConfig live.
+  uncheckedFields: ["minAppVersion"],
   fields: {
     editionLabel: { parse: text(1, 40), required: true },
     hostInstitution: { parse: text(1, 80), required: true },
@@ -91,8 +93,8 @@ const FEST_CONFIG: Entity = {
       if (day.date < istDate(start) || day.date > istDate(end)) {
         throw invalidField(`days[${index}].date`, "Each day's date must fall inside the fest window (IST).");
       }
-      if (index > 0 && day.date <= days[index - 1].date) {
-        throw invalidField(`days[${index}].date`, "Each day must be on a later date than the one before.");
+      if (index > 0 && Date.parse(`${day.date}T00:00:00Z`) - Date.parse(`${days[index - 1].date}T00:00:00Z`) !== 86_400_000) {
+        throw invalidField(`days[${index}].date`, "Each day must be the calendar day after the one before.");
       }
     });
   },
@@ -119,6 +121,10 @@ const ERA_CONTENT: Entity = {
     if (doc.heroMatchId !== null && (doc.heroVenueText !== null || doc.heroKickoffText !== null)) {
       throw invalidField("heroVenueText", "Leave the venue and kickoff text empty when a hero match is set; they come from the match.");
     }
+  },
+  resolve: async (doc, reader) => {
+    if (typeof doc.heroMatchId === "string") await requireLinked(reader, "matches", doc.heroMatchId, "heroMatchId");
+    return {};
   },
 };
 
@@ -261,9 +267,10 @@ export const upsertFutureChampionHandler = (request: AdminRequest<unknown>, fire
   upsertCatalogDocument(FUTURE_CHAMPION, request, firestore);
 
 /**
- * `factCheckContent({ collection, id, platform, reason? })`, owner or organiser. Records the caller
- * as the fact-checker of the document's current content. Refused (`SAME_PERSON`) when the caller
- * made the last content edit. Audited.
+ * `factCheckContent({ collection, id, contentVersion, platform, reason? })`, owner or organiser.
+ * Records the caller as the fact-checker of the content they read: `contentVersion` must be the
+ * document's current one (from `listContent`), or it's refused (`STALE`) because someone has
+ * changed it since. Refused (`SAME_PERSON`) when the caller made the last content edit. Audited.
  */
 export async function factCheckContentHandler(
   request: AdminRequest<unknown>,
@@ -273,19 +280,27 @@ export async function factCheckContentHandler(
   const data = typeof request.data === "object" && request.data !== null ? (request.data as Doc) : {};
   const collection = oneOf(CONTENT_COLLECTIONS)(data.collection, "collection") as ContentCollection;
   const id = documentId(data.id, "id") as string;
+  const contentVersion = wholeNumber(1, 1_000_000)(data.contentVersion, "contentVersion") as number;
   const platform = parsePlatform(data.platform);
   const reason = parseReason(data.reason);
   const ref = firestore.collection(collection).doc(id);
   return firestore.runTransaction(async (transaction) => {
     const snapshot = await transaction.get(ref);
     if (!snapshot.exists) throw new HttpsError("not-found", `No ${collection} document has the id "${id}".`);
+    if (snapshot.get("contentVersion") !== contentVersion) {
+      throw new HttpsError(
+        "failed-precondition",
+        "This content has changed since you read it. Reload it and check the current version.",
+        { reason: "STALE", contentVersion: snapshot.get("contentVersion") ?? null },
+      );
+    }
     const editedBy = snapshot.get("contentEditedBy");
     if (editedBy === caller.uid) {
       throw new HttpsError("failed-precondition", "Someone other than the last editor must fact-check this.", {
         reason: "SAME_PERSON",
       });
     }
-    const before = { factCheckedBy: snapshot.get("factCheckedBy") ?? null };
+    const before = { factCheckedBy: snapshot.get("factCheckedBy") ?? null, contentVersion };
     const now = FieldValue.serverTimestamp();
     transaction.update(ref, { factCheckedBy: caller.uid, factCheckedAt: now, updatedAt: now, updatedBy: caller.uid });
     writeAuditEntry(transaction, firestore, {
@@ -294,7 +309,7 @@ export async function factCheckContentHandler(
       action: "factCheckContent",
       target: ref.path,
       before,
-      after: { factCheckedBy: caller.uid },
+      after: { factCheckedBy: caller.uid, contentVersion },
       reason,
     });
     return { id, factCheckedBy: caller.uid };

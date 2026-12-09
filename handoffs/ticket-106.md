@@ -20,7 +20,7 @@ Seven collections now hold what the Users app hard-codes today: `festConfig/curr
 ## Files changed
 
 - `functions/src/content.ts` (new):
-  - the seven entities with the spec's fields and checks (fest window and contiguous days in IST; era IDs; venue/kickoff text only without a hero match; heritage era AADI/VIRASAT; links to `sports` and `colleges`; edition `year` equals its ID);
+  - the seven entities with the spec's fields and checks (fest window and consecutive days in IST; era IDs; venue/kickoff text only without a hero match, which must exist in `matches`; heritage era AADI/VIRASAT; links to `sports` and `colleges`; edition `year` equals its ID);
   - `factCheckContentHandler` and `listContentHandler`.
 - `functions/src/catalog.ts`: the field parsers and `Entity` are exported for reuse.
   - `Entity` gains `factChecked` (tracks `contentEditedBy`, clears the check on a content change, refuses unchecked publishing) and `fixedId` (`festConfig` only accepts `current`).
@@ -29,7 +29,7 @@ Seven collections now hold what the Users app hard-codes today: `festConfig/curr
 - `functions/src/index.ts`: exports `upsertFestConfig`, `upsertEraContent`, `upsertHeritageSport`, `upsertLegend`, `upsertPastEdition`, `upsertUdaanMilestone`, `upsertFutureChampion`, `factCheckContent` and `listContent`.
 - `firestore.rules`: published-only reads for the seven collections.
 - `functions/scripts/seed-content-sample.mjs` (new) and `functions/scripts/sample-content.json` (new; 9 heritage sports, 8 legends, 4 editions, 4 milestones, 5 champions); `package.json` `seed:content`.
-- `functions/test/content.test.ts` (new, 7 tests):
+- `functions/test/content.test.ts` (new, 10 tests):
   - the fact-check flow end to end (refused unchecked; checking your own edit refused; a second person checks, then publish; an edit clears the check; audited);
   - server-owned fields can't be sent, and role checks;
   - fest settings rules;
@@ -41,7 +41,7 @@ Seven collections now hold what the Users app hard-codes today: `festConfig/curr
 
 ## How to test
 
-1. `npm --prefix functions test`: 64/64 against the emulators. I used a copy of `firebase.json` on other ports, as 9099 was taken.
+1. `npm --prefix functions test`: 67/67 against the emulators. I used a copy of `firebase.json` on other ports, as 9099 was taken.
 2. `npm run seed:content` with the Firestore emulator: 35 sample documents.
 
 ## Acceptance criteria
@@ -63,6 +63,16 @@ Seven collections now hold what the Users app hard-codes today: `festConfig/curr
 6. **Seed era cards offer +150 for check-in** (the real rule), not the hard-coded +100…+300.
 7. **`imageUrl`** for legends is an https link field. Uploading to Cloud Storage is not part of this ticket (no upload callable). The seed leaves it `null`.
 8. Sample documents are marked fact-checked by `seed-content-fact-check` so they show in the app; real content must be checked through URJA Admin (#14).
+
+## Review fixes (manager review on #142)
+
+1. **A fact check applies to the version the checker read.** The server keeps `contentVersion` (+1 on each content change). `factCheckContent` requires it and refuses `STALE` if the content changed since, so a checker can't approve text they never saw.
+2. **`festConfig.minAppVersion` isn't fact-checked** (Manager's decision): changing it keeps published fest settings live. Dates, labels, era cards and all other content still need unpublishing and a new check.
+3. **`isSample` counts as content:** turning published sample content into real content (or back) needs a new check.
+4. **Fest days must be consecutive** calendar days, as the handoff said; before, increasing dates were enough.
+5. **`heroMatchId` must name a document in `matches`**, like the other link fields.
+
+Tests: 3 new (stale check, `isSample`, `minAppVersion`), plus cases for non-consecutive days, a missing hero match and sending `contentVersion`.
 
 ## Open questions
 
