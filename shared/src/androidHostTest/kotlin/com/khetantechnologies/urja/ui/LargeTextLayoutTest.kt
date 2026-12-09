@@ -585,6 +585,17 @@ class LargeTextLayoutTest {
             .fetchSemanticsNodes()
             .flatMap { it.config[SemanticsProperties.ContentDescription] }
         assertTrue("A score is still read with a slash: $spoken", spoken.none { it.contains("164/4") || it.contains("138/6") })
+        // No node readers can reach still carries the written score or the short code.
+        val readable = SemanticsMatcher.keyNotDefined(SemanticsProperties.HideFromAccessibility)
+        val leaked = compose.onAllNodes(readable and (hasText("164/4", substring = true) or hasText("TIET")))
+            .fetchSemanticsNodes()
+            .map { it.config.getOrElse(SemanticsProperties.Text) { emptyList() } }
+        assertTrue("Readers still get the written score or short code: $leaked", leaked.isEmpty())
+        // The hidden texts still lay out, so the 200% clipping and split-word checks measure them.
+        compose.onAllNodes(
+            hasText("164/4") and SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult),
+            useUnmergedTree = true,
+        ).onFirst().assertExists()
     }
 
     /** #128: the Live cards read "164 for 4", never "164 slash 4". */
