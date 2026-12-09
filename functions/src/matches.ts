@@ -59,7 +59,13 @@ export function isValidSportId(value: unknown): value is string {
 
 type HandlerRequest<T> = {
   data: T;
-  auth: { uid: string; isOrganizer: boolean } | null;
+  auth: {
+    uid: string;
+    isOrganizer: boolean;
+    /** The `role` claim (#95). A `scorer` may update only matches of their `sportIds` (#114). */
+    role?: string | null;
+    sportIds?: string[];
+  } | null;
 };
 
 type PublishMatchUpdate =
@@ -347,6 +353,25 @@ function validateFinalResult(
   }
 }
 
+/**
+ * Scorers are assigned per sport (#114): a `scorer` may update a match only when its `sportId` is
+ * in their `sportIds` claim. Owners and organisers are unchanged. Checked before any write, so a
+ * refused update changes nothing.
+ */
+function requireAssignedSport(auth: NonNullable<HandlerRequest<unknown>["auth"]>, sportId: unknown): void {
+  if (auth.role !== "scorer") return;
+  if (!isValidSportId(sportId)) {
+    throw new HttpsError("permission-denied", "This match has no sport set, so scorers can't update it.", {
+      reason: "NO_SPORT",
+    });
+  }
+  if (!(auth.sportIds ?? []).includes(sportId)) {
+    throw new HttpsError("permission-denied", "You aren't assigned to score this sport.", {
+      reason: "SPORT_NOT_ASSIGNED",
+    });
+  }
+}
+
 export async function publishMatchUpdateHandler(
   request: HandlerRequest<unknown>,
   firestore: Firestore,
@@ -369,6 +394,7 @@ export async function publishMatchUpdateHandler(
     }
 
     const match = readMatch(snapshot.id, snapshot.data() as Record<string, unknown>);
+    requireAssignedSport(auth, snapshot.get("sportId"));
     if (
       update.status === "LIVE" &&
       match.status === "UPCOMING" &&
@@ -454,7 +480,7 @@ export async function publishMatchUpdateHandler(
 
 export function toHandlerRequest<T>(
   data: T,
-  auth: { uid: string; organizerClaim: unknown } | null,
+  auth: { uid: string; organizerClaim: unknown; roleClaim?: unknown; sportIdsClaim?: unknown } | null,
 ): HandlerRequest<T> {
   return {
     data,
@@ -462,6 +488,10 @@ export function toHandlerRequest<T>(
       ? {
           uid: auth.uid,
           isOrganizer: auth.organizerClaim === true,
+          ...(typeof auth.roleClaim === "string" ? { role: auth.roleClaim } : {}),
+          ...(Array.isArray(auth.sportIdsClaim)
+            ? { sportIds: auth.sportIdsClaim.filter((id): id is string => typeof id === "string") }
+            : {}),
         }
       : null,
   };

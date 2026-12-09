@@ -12,6 +12,7 @@
 // Teams come from the demo matches' team names; the demo football fixtures have no event, so they
 // have no teams. Coordinates are the demo labels, not surveyed points. Running it again overwrites
 // the same documents.
+import { STARTER_PRESETS } from "../lib/src/scoringPresets.js";
 import { initializeApp } from "firebase-admin/app";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
 
@@ -53,6 +54,8 @@ const sports = [
   iconKey,
   predictionsEnabled: true,
   checkInEnabled: true,
+  // Starter scoring buttons (#114); sports without a preset (archery, athletics) start unset.
+  scoring: STARTER_PRESETS[id] ?? null,
 }));
 
 const venues = [
