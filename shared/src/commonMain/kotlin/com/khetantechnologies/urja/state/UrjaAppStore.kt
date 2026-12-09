@@ -15,7 +15,17 @@ import com.khetantechnologies.urja.data.EngagementCatalogRepository
 import com.khetantechnologies.urja.data.MatchRepository
 import com.khetantechnologies.urja.data.ProfileRepository
 import com.khetantechnologies.urja.data.PredictionGrader
-import com.khetantechnologies.urja.model.CheckInStatus
+import com.khetantechnologies.urja.data.CheckInError
+import com.khetantechnologies.urja.data.CheckInException
+import com.khetantechnologies.urja.data.CheckInPhase
+import com.khetantechnologies.urja.data.CheckInRepository
+import com.khetantechnologies.urja.data.CheckInSnapshot
+import com.khetantechnologies.urja.data.CheckInStrings
+import com.khetantechnologies.urja.data.PredictionRefusedException
+import com.khetantechnologies.urja.data.PredictionRepository
+import com.khetantechnologies.urja.location.DeviceLocation
+import com.khetantechnologies.urja.location.LocationPermission
+import com.khetantechnologies.urja.location.platformDeviceLocation
 import com.khetantechnologies.urja.model.CollegeStanding
 import com.khetantechnologies.urja.model.EventRegistration
 import com.khetantechnologies.urja.model.FestMatch
@@ -43,7 +53,6 @@ import com.khetantechnologies.urja.model.isTabRoot
 import com.khetantechnologies.urja.navigation.UrjaDeepLink
 import com.khetantechnologies.urja.model.UserPrediction
 import com.khetantechnologies.urja.model.UserProfile
-import com.khetantechnologies.urja.model.VenueCheckInRecord
 import com.khetantechnologies.urja.model.VenueInfo
 import kotlinx.coroutines.CancellationException
 import com.khetantechnologies.urja.data.LiveFeedSnapshot
@@ -72,6 +81,12 @@ class UrjaAppStore(
     private val profileRepo: ProfileRepository? = (authRepo as? ProfileRepository),
     /** Matches for the demo athlete, who never sees server fixtures (#93). */
     private val demoMatchRepo: MatchRepository = DemoUrjaRepository(),
+    /** Server predictions for signed-in athletes (#100); the demo athlete saves on the device. */
+    private val predictionRepo: PredictionRepository? = (authRepo as? PredictionRepository),
+    /** Venue check-in on the server (#86); the demo athlete has none and can't check in. */
+    private val checkInRepo: CheckInRepository? = (authRepo as? CheckInRepository),
+    /** One GPS fix per check-in step (#86). */
+    private val deviceLocation: DeviceLocation = platformDeviceLocation(),
 ) {
     private val storeScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -266,34 +281,28 @@ class UrjaAppStore(
     )
         private set
 
-    // Venue check-ins (E4.7)
-    var checkIns by mutableStateOf<Map<String, VenueCheckInRecord>>(
-        mapOf(
-            "m_hockey_done" to VenueCheckInRecord(
-                matchId = "m_hockey_done",
-                venueId = "v_track",
-                venueName = "Synthetic Athletics & Turf Oval",
-                photoSourceLabel = "Camera · HOCKEY_STANDS.jpg",
-                distanceMeters = 42,
-                status = CheckInStatus.VERIFIED,
-                pointsAwarded = PointsConfig.VENUE_CHECKIN_POINTS,
-                note = "Geofence verified (42m) + live stadium photo approved.",
-                timestampLabel = "Day 1 · 10:35 AM",
-            ),
-            "m_kab_live" to VenueCheckInRecord(
-                matchId = "m_kab_live",
-                venueId = "v_akhada",
-                venueName = "Akhada & Mat Arena",
-                photoSourceLabel = "Camera · AKHADA_EAST_STAND.jpg",
-                distanceMeters = 96,
-                status = CheckInStatus.PENDING,
-                pointsAwarded = 0,
-                note = "Photo submitted from the east stand — awaiting marshal review.",
-                timestampLabel = "Day 1 · 06:40 PM",
-            ),
-        ),
-    )
+    /** Picks sent to the server and not answered yet, by match ID (#100). */
+    var pendingPredictions by mutableStateOf<Map<String, String>>(emptyMap())
         private set
+
+    /** The server's reason for the last refused pick, by match ID; cleared by the next save. */
+    var predictionErrors by mutableStateOf<Map<String, String>>(emptyMap())
+        private set
+
+    /** True when a server session couldn't load the athlete's saved picks; pull-to-refresh retries. */
+    var predictionsLoadFailed by mutableStateOf(false)
+        private set
+
+    /** A server session saves picks through [predictionRepo], never into the device's user state. */
+    private val usesServerPredictions: Boolean
+        get() = isServerSession && predictionRepo != null
+
+    // Venue check-ins (#86): what the server reports for each match opened on the check-in screen.
+    var checkInViews by mutableStateOf<Map<String, CheckInView>>(emptyMap())
+        private set
+
+    /** How many Start/Claim steps each match has begun, so a slower status read can't undo one. */
+    private val checkInSteps = mutableMapOf<String, Long>()
 
     // Goodies & vouchers (E4.6)
     var goodies by mutableStateOf<List<GoodieItem>>(emptyList())
@@ -824,6 +833,8 @@ class UrjaAppStore(
         // Restarts the live feed if its listener had failed.
         ensureLiveFeed()
         storeScope.launch { refreshMatchesNow(userInitiated) }
+        // Saved picks that failed to load earlier are fetched again (#100).
+        if (predictionsLoadFailed) storeScope.launch { loadServerPredictions() }
     }
 
     /**
@@ -955,6 +966,8 @@ class UrjaAppStore(
             matches = emptyList()
             matchesLoad = MatchesLoad.Loading
         }
+        // Server picks load below (#100); the seeded demo picks never show for a real athlete.
+        if (usesServerPredictions) predictions = emptyMap()
         hasFinishedIntro = true
         currentUser = profile
         backStack = listOf(UrjaRoute.Hub)
@@ -974,8 +987,7 @@ class UrjaAppStore(
                 val st = repo.loadUserState(profile.id)
                 if (st != null) {
                     registrations = st.registrations
-                    predictions = st.predictions.toMap()
-                    checkIns = st.checkIns.toMap()
+                    if (!usesServerPredictions) predictions = st.predictions.toMap()
                     transactions = st.transactions
                     redeemedVouchers = st.redeemedVouchers
                     starredMatchIds = st.starredMatchIds.toSet()
@@ -985,14 +997,40 @@ class UrjaAppStore(
                     // inherits the demo athlete's seeded history.
                     registrations = emptyList()
                     predictions = emptyMap()
-                    checkIns = emptyMap()
                     transactions = emptyList()
                     redeemedVouchers = emptyList()
                     starredMatchIds = emptySet()
                     claimedBonusIds = emptySet()
                 }
+                // Picks live on the server (#100); the device copy never stands in for them.
+                if (usesServerPredictions && currentUser?.id == profile.id) loadServerPredictions()
             }
         }
+        if (userStateRepo == null && usesServerPredictions) storeScope.launch { loadServerPredictions() }
+    }
+
+    /**
+     * Replaces the session's predictions with the athlete's saved picks from the server (#100), so a
+     * pick made on another device or before a reinstall shows. On failure the picks stay empty and
+     * [predictionsLoadFailed] is set; nothing from the demo or the device's old state is shown.
+     */
+    suspend fun loadServerPredictions() {
+        val repo = predictionRepo ?: return
+        if (!usesServerPredictions) return
+        val uid = currentUser?.id ?: return
+        val loaded = try {
+            repo.getMyPredictions()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Keep the picks the server already confirmed this session; flag the rest as unknown.
+            if (currentUser?.id == uid) predictionsLoadFailed = true
+            return
+        }
+        // Signed out or switched account while loading: this answer belongs to nobody.
+        if (currentUser?.id != uid || !usesServerPredictions) return
+        predictions = loaded.associateBy { it.matchId }
+        predictionsLoadFailed = false
     }
 
     /** Restores a previously established session on app launch; false when no athlete is signed in. */
@@ -1006,15 +1044,18 @@ class UrjaAppStore(
         val wasFirebase = authRepo is FirebaseUrjaRepository
         val previousProfile = currentUser
         // Drop the previous athlete's data so a different account can't inherit it.
+        pendingPredictions = emptyMap()
+        predictionErrors = emptyMap()
+        predictionsLoadFailed = false
         if (wasFirebase) {
             registrations = emptyList()
             predictions = emptyMap()
-            checkIns = emptyMap()
             transactions = emptyList()
             redeemedVouchers = emptyList()
             starredMatchIds = emptySet()
             claimedBonusIds = emptySet()
         }
+        checkInViews = emptyMap()
         currentUser = null
         // The next session loads its own matches; a late response for this one is dropped.
         matchesGeneration++
@@ -1277,17 +1318,33 @@ class UrjaAppStore(
 
     // --- Match Predictions (E4.1 – E4.3) ---
 
+    /**
+     * Saves a pick. The demo athlete's pick is saved on the device at once ([PredictionSave.Saved]).
+     * A signed-in athlete's pick goes to the server (#100): the call returns [PredictionSave.Sending]
+     * and the pick shows as saved only once the server confirms it; a refusal shows the server's
+     * reason in [predictionErrors] and the feedback toast, and the previous pick stays.
+     */
     fun savePrediction(
         matchId: String,
         pickedWinner: String,
         bonusAnswers: Map<String, String>,
-    ): Result<UserPrediction> {
+    ): PredictionSave {
         val match = matches.firstOrNull { it.id == matchId }
-            ?: return Result.failure(IllegalArgumentException("Match not found."))
+            ?: return PredictionSave.Refused("Match not found.")
         if (!grader.canPredict(match)) {
-            return Result.failure(
-                IllegalArgumentException("Predictions are locked because ${match.teamAShort} vs ${match.teamBShort} has already started."),
+            return PredictionSave.Refused(
+                "Predictions are locked because ${match.teamAShort} vs ${match.teamBShort} has already started.",
             )
+        }
+        val repo = predictionRepo
+        if (usesServerPredictions && repo != null) {
+            // One request per match at a time; a second tap waits for the first answer.
+            if (matchId in pendingPredictions) return PredictionSave.Busy
+            val uid = currentUser?.id ?: return PredictionSave.Refused("Sign in to save predictions.")
+            pendingPredictions = pendingPredictions + (matchId to pickedWinner)
+            predictionErrors = predictionErrors - matchId
+            storeScope.launch { sendPrediction(repo, uid, match, pickedWinner, bonusAnswers) }
+            return PredictionSave.Sending
         }
         val prediction = UserPrediction(
             matchId = matchId,
@@ -1299,74 +1356,172 @@ class UrjaAppStore(
         feedbackMessage = "Prediction saved for ${match.teamAShort} vs ${match.teamBShort} ($pickedWinner)!"
         celebrationTick += 1
         persistUserState()
-        return Result.success(prediction)
+        return PredictionSave.Saved(prediction)
+    }
+
+    private suspend fun sendPrediction(
+        repo: PredictionRepository,
+        uid: String,
+        match: FestMatch,
+        pickedWinner: String,
+        bonusAnswers: Map<String, String>,
+    ) {
+        val result = try {
+            Result.success(repo.savePrediction(match.id, pickedWinner, bonusAnswers))
+        } catch (e: CancellationException) {
+            pendingPredictions = pendingPredictions - match.id
+            throw e
+        } catch (e: PredictionRefusedException) {
+            Result.failure(e)
+        } catch (e: Exception) {
+            Result.failure(PredictionRefusedException("Your prediction wasn't saved. Try again.", e))
+        }
+        pendingPredictions = pendingPredictions - match.id
+        // The athlete signed out or switched account meanwhile: nothing to show.
+        if (currentUser?.id != uid) return
+        result
+            .onSuccess { saved ->
+                predictions = predictions + (match.id to saved)
+                feedbackMessage = "Prediction saved for ${match.teamAShort} vs ${match.teamBShort} (${saved.pickedWinner})!"
+                celebrationTick += 1
+            }
+            .onFailure { error ->
+                val message = error.message ?: "Your prediction wasn't saved. Try again."
+                predictionErrors = predictionErrors + (match.id to message)
+                feedbackMessage = message
+            }
     }
 
     // --- Venue Attendance Check-In (E4.7) ---
 
-    fun submitVenueCheckIn(
-        matchId: String,
-        photoSourceLabel: String,
-        distanceMeters: Int,
-    ): Result<VenueCheckInRecord> {
+    /** The check-in screen's state for [matchId]; empty until [refreshCheckIn] answers. */
+    fun checkInState(matchId: String): CheckInView = checkInViews[matchId] ?: CheckInView()
+
+    /** True when this session can check in at all: a signed-in athlete with the server behind it. */
+    val canCheckIn: Boolean
+        get() = checkInRepo != null && isServerSession && currentUser != null
+
+    /** Reads the current state from the server: when the screen opens and when the app resumes. */
+    fun refreshCheckIn(matchId: String) {
+        if (!canCheckIn) return
+        storeScope.launch { refreshCheckInNow(matchId) }
+    }
+
+    suspend fun refreshCheckInNow(matchId: String) {
+        val repo = checkInRepo ?: return
+        if (!canCheckIn) return
+        val uid = currentUser?.id ?: return
+        val stepsBefore = checkInSteps[matchId]
+        updateCheckIn(matchId) { it.copy(loading = true) }
+        val result = runCheckIn { repo.checkInStatus(matchId) }
+        if (currentUser?.id != uid) return
+        // A Start or Claim began while this read was out (the permission prompt alone pauses and
+        // resumes the app): its own answer is newer, and its button must stay busy until it comes.
+        if (checkInState(matchId).busy != null || checkInSteps[matchId] != stepsBefore) {
+            updateCheckIn(matchId) { it.copy(loading = false) }
+            return
+        }
+        result
+            .onSuccess { applyCheckIn(matchId, it, clearError = false) }
+            .onFailure { error -> updateCheckIn(matchId) { it.copy(loading = false, error = error.checkInError()) } }
+    }
+
+    /** Start: ask for location if needed, take one fix, and let the server decide (#86). */
+    fun startCheckIn(matchId: String) = checkInStep(matchId, CheckInAction.START)
+
+    /** Claim +150 after the stay, with a second fix. The server credits the points (#85). */
+    fun claimCheckIn(matchId: String) = checkInStep(matchId, CheckInAction.CLAIM)
+
+    private fun checkInStep(matchId: String, action: CheckInAction) {
+        if (!canCheckIn) return
+        if (checkInState(matchId).busy != null) return
+        updateCheckIn(matchId) { it.copy(busy = action, error = null) }
+        storeScope.launch { checkInStepNow(matchId, action) }
+    }
+
+    /** The step itself; [startCheckIn] and [claimCheckIn] run it without blocking the caller. */
+    suspend fun checkInStepNow(matchId: String, action: CheckInAction) {
+        val repo = checkInRepo ?: return
+        val uid = currentUser?.id ?: return
+        checkInSteps[matchId] = (checkInSteps[matchId] ?: 0L) + 1
+        updateCheckIn(matchId) { it.copy(busy = action, error = null) }
+        val result: Result<CheckInSnapshot> = run {
+            // Ask only when the platform can still show its prompt; once refused for good, only
+            // Settings can change it, and the screen offers that instead of prompting in a loop.
+            val permission = when (val current = deviceLocation.permissionState()) {
+                LocationPermission.NOT_DETERMINED -> deviceLocation.requestPermission()
+                else -> current
+            }
+            if (permission != LocationPermission.GRANTED) {
+                return@run Result.failure(CheckInException(CheckInError.PermissionDenied))
+            }
+            val fix = deviceLocation.currentFix()
+                ?: return@run Result.failure(CheckInException(CheckInError.LocationUnavailable))
+            runCheckIn {
+                when (action) {
+                    CheckInAction.START -> repo.startCheckIn(matchId, fix)
+                    CheckInAction.CLAIM -> repo.claimCheckIn(matchId, fix)
+                }
+            }
+        }
+        if (currentUser?.id != uid) return
+        result
+            .onSuccess { snapshot ->
+                applyCheckIn(matchId, snapshot, clearError = true)
+                if (snapshot.phase == CheckInPhase.VERIFIED && action == CheckInAction.CLAIM) {
+                    feedbackMessage = "Check-in verified! +${PointsConfig.VENUE_CHECKIN_POINTS} pts added."
+                    celebrationTick += 1
+                }
+            }
+            .onFailure { error ->
+                val problem = error.checkInError()
+                updateCheckIn(matchId) { it.copy(busy = null, error = problem) }
+                // A refusal can mean the server's state moved on (expired, already verified).
+                if (problem is CheckInError.Refused) refreshCheckInNow(matchId)
+            }
+    }
+
+    private suspend fun runCheckIn(block: suspend () -> CheckInSnapshot): Result<CheckInSnapshot> = try {
+        Result.success(block())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+
+    private fun Throwable.checkInError(): CheckInError = (this as? CheckInException)?.error ?: CheckInError.Unknown
+
+    private fun updateCheckIn(matchId: String, change: (CheckInView) -> CheckInView) {
+        checkInViews = checkInViews + (matchId to change(checkInState(matchId)))
+    }
+
+    private fun applyCheckIn(matchId: String, snapshot: CheckInSnapshot, clearError: Boolean) {
+        updateCheckIn(matchId) {
+            it.copy(snapshot = snapshot, loading = false, busy = null, error = if (clearError) null else it.error)
+        }
+        if (snapshot.phase == CheckInPhase.VERIFIED) recordCheckInPoints(matchId, snapshot)
+    }
+
+    /**
+     * Mirrors the server's verified check-in in the Rewards list: exactly one `checkin_{matchId}`
+     * entry, however often the state is read. The server's ledger is the record (#85); the app
+     * never credits a check-in it hasn't seen verified.
+     */
+    private fun recordCheckInPoints(matchId: String, snapshot: CheckInSnapshot) {
+        val id = "checkin_$matchId"
+        if (transactions.any { it.id == id }) return
         val match = matches.firstOrNull { it.id == matchId }
-            ?: return Result.failure(IllegalArgumentException("Match not found."))
-        if (match.status != MatchStatus.LIVE) {
-            return Result.failure(IllegalArgumentException("Venue check-in is only open while a match is LIVE."))
-        }
-        val existing = checkIns[matchId]
-        if (existing != null && existing.status == CheckInStatus.VERIFIED) {
-            return Result.failure(IllegalArgumentException("You already verified attendance for this match."))
-        }
-        val verifiedCount = checkIns.values.count { it.status == CheckInStatus.VERIFIED }
-        if (verifiedCount >= PointsConfig.MAX_CHECKINS_PER_DAY) {
-            return Result.failure(IllegalArgumentException("Daily check-in limit (${PointsConfig.MAX_CHECKINS_PER_DAY}) reached."))
-        }
-
-        if (distanceMeters > PointsConfig.VENUE_GEOFENCE_METERS) {
-            val declined = VenueCheckInRecord(
-                matchId = matchId,
-                venueId = match.venueId,
-                venueName = match.venueName,
-                photoSourceLabel = photoSourceLabel,
-                distanceMeters = distanceMeters,
-                status = CheckInStatus.DECLINED,
-                pointsAwarded = 0,
-                note = "Declined: ${distanceMeters}m from ${match.venueName} (must be within ${PointsConfig.VENUE_GEOFENCE_METERS}m).",
-                timestampLabel = "Checked just now",
-            )
-            checkIns = checkIns + (matchId to declined)
-            feedbackMessage = declined.note
-            persistUserState()
-            return Result.failure(IllegalArgumentException(declined.note))
-        }
-
-        val verified = VenueCheckInRecord(
-            matchId = matchId,
-            venueId = match.venueId,
-            venueName = match.venueName,
-            photoSourceLabel = photoSourceLabel,
-            distanceMeters = distanceMeters,
-            status = CheckInStatus.VERIFIED,
-            pointsAwarded = PointsConfig.VENUE_CHECKIN_POINTS,
-            note = "Verified inside ${match.venueName} (${distanceMeters}m) with photo proof.",
-            timestampLabel = "Verified just now",
-        )
-        checkIns = checkIns + (matchId to verified)
-        seqCounter++
-        val tx = PointTransaction(
-            id = "tx_att_$seqCounter",
-            title = "Venue Check-In · ${match.venueName}",
-            source = PointSource.ATTENDANCE,
-            pointsDelta = PointsConfig.VENUE_CHECKIN_POINTS,
-            timestampLabel = "Just now",
-            detail = "${match.teamAShort} vs ${match.teamBShort} • GPS ${distanceMeters}m + Photo",
-        )
-        transactions = listOf(tx) + transactions
-        feedbackMessage = "Check-in verified at ${match.venueName}! +${PointsConfig.VENUE_CHECKIN_POINTS} pts added."
-        celebrationTick += 1
+        transactions = listOf(
+            PointTransaction(
+                id = id,
+                title = match?.let { "${CheckInStrings.LEDGER_TITLE} · ${it.venueName}" } ?: CheckInStrings.LEDGER_TITLE,
+                source = PointSource.ATTENDANCE,
+                pointsDelta = snapshot.pointsAwarded ?: PointsConfig.VENUE_CHECKIN_POINTS,
+                timestampLabel = "Verified",
+                detail = match?.let { "${it.teamAShort} vs ${it.teamBShort} • GPS verified" } ?: "GPS verified",
+            ),
+        ) + transactions
         persistUserState()
-        return Result.success(verified)
     }
 
     // --- Goodies & Redemption (E4.6) ---
@@ -1429,8 +1584,10 @@ class UrjaAppStore(
 
     private fun snapshotUserState() = UserState(
         registrations = registrations,
-        predictions = predictions,
-        checkIns = checkIns,
+        // Server picks (#100) are never copied into the device's user state.
+        predictions = if (usesServerPredictions) emptyMap() else predictions,
+        // Check-ins live on the server (#86); the device keeps none.
+        checkIns = emptyMap(),
         transactions = transactions,
         redeemedVouchers = redeemedVouchers,
         starredMatchIds = starredMatchIds.toList(),
@@ -1458,7 +1615,7 @@ class UrjaAppStore(
 const val CHECK_IN_CLOSED_NOTE = "Check-in opens when a match is live"
 
 /**
- * Venue check-in is only accepted while a match is LIVE ([UrjaAppStore.submitVenueCheckIn]), so
+ * Venue check-in can only start while a match is LIVE (the server decides, #85), so
  * check-in always targets a LIVE match. With several LIVE, the first in schedule order wins:
  * earliest [FestMatch.dayNumber], then list order within a day (the order the Schedule shows).
  */
@@ -1485,3 +1642,29 @@ internal const val MATCHES_LOAD_ERROR = "Couldn't load the fixtures. Check your 
 
 /** Pull-to-refresh failed; the fixtures already on screen stay (#94). */
 internal const val MATCHES_REFRESH_ERROR = "Couldn't refresh. Showing the last scores received."
+
+/** What [UrjaAppStore.savePrediction] did with a pick. */
+sealed interface PredictionSave {
+    /** Saved on the device (demo athlete). */
+    data class Saved(val prediction: UserPrediction) : PredictionSave
+    /** Sent to the server; the outcome arrives in [UrjaAppStore.predictions] or [UrjaAppStore.predictionErrors]. */
+    data object Sending : PredictionSave
+    /** A pick for this match is already on its way; nothing was sent. */
+    data object Busy : PredictionSave
+    /** Not sent: the match is locked or missing. */
+    data class Refused(val message: String) : PredictionSave
+}
+
+/** A check-in step in flight. */
+enum class CheckInAction { START, CLAIM }
+
+/**
+ * The check-in screen's state for one match (#86). [snapshot] is the server's last answer; it
+ * stays on screen after a failure, with [error] explaining what went wrong.
+ */
+data class CheckInView(
+    val snapshot: CheckInSnapshot? = null,
+    val loading: Boolean = false,
+    val busy: CheckInAction? = null,
+    val error: CheckInError? = null,
+)

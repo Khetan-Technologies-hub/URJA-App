@@ -275,33 +275,37 @@ private fun ProfileField(
     keyboardActions: KeyboardActions = KeyboardActions.Default,
 ) {
     val type = LocalPaperType.current
-    Column(Modifier.fillMaxWidth()) {
-        Text(label, style = type.eyebrow, color = Paper.mutedInk)
-        Spacer(Modifier.height(Space.xxs))
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(Radius.control))
-                .background(Paper.white)
-                .border(1.dp, Paper.ruleStrong, RoundedCornerShape(Radius.control))
-                .padding(horizontal = Space.sm, vertical = 12.dp),
-        ) {
-            BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                singleLine = true,
-                textStyle = type.bodyText.copy(color = Paper.ink),
-                cursorBrush = SolidColor(Paper.ink),
-                keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = imeAction, capitalization = capitalization),
-                keyboardActions = keyboardActions,
-                modifier = Modifier.fillMaxWidth(),
-                decorationBox = { innerTextField ->
+    // The label is drawn inside the field's decoration, so it belongs to the edit box's own
+    // semantics node: TalkBack reads "100000001, Edit box, ROLL NUMBER" (value or hint, role,
+    // then label) instead of only the placeholder or the value, and never reads the label as a
+    // separate item (#127, WCAG 1.3.1, 2.5.3, 4.1.2). Tapping the label also focuses the field.
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        singleLine = true,
+        textStyle = type.bodyText.copy(color = Paper.ink),
+        cursorBrush = SolidColor(Paper.ink),
+        keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = imeAction, capitalization = capitalization),
+        keyboardActions = keyboardActions,
+        modifier = Modifier.fillMaxWidth(),
+        decorationBox = { innerTextField ->
+            Column(Modifier.fillMaxWidth()) {
+                Text(label, style = type.eyebrow, color = Paper.mutedInk)
+                Spacer(Modifier.height(Space.xxs))
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(Radius.control))
+                        .background(Paper.white)
+                        .border(1.dp, Paper.ruleStrong, RoundedCornerShape(Radius.control))
+                        .padding(horizontal = Space.sm, vertical = 12.dp),
+                ) {
                     if (value.isEmpty()) {
                         Text(hint, style = type.bodyText, color = Paper.mutedInk)
                     }
                     innerTextField()
-                },
-            )
-        }
-    }
+                }
+            }
+        },
+    )
 }

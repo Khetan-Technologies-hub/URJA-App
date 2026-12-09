@@ -32,6 +32,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
@@ -605,6 +607,31 @@ class LargeTextLayoutTest {
         compose.onAllNodes(hasText("164 for 4"), useUnmergedTree = true).onFirst().assertExists()
         compose.onAllNodes(hasText("138 for 6"), useUnmergedTree = true).onFirst().assertExists()
         assertEquals(0, compose.onAllNodes(hasText("164/4", substring = true)).fetchSemanticsNodes().size)
+    }
+
+    /**
+     * #127: each Profile setup field is one edit box that carries its visible label as well as its
+     * value or hint. The label isn't a separate item, so it isn't read twice. (TalkBack speaks the
+     * value first, then "Edit box", then the label.)
+     */
+    @Test
+    fun profileSetupFieldsReadTheirLabelAndValue() {
+        show(fontScale = 1f) { ProfileSetupScreen(store = store, required = false) }
+        val labels = listOf("ROLL NUMBER", "BRANCH", "COLLEGE", "PHONE NUMBER")
+        val fields = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.SetText)).fetchSemanticsNodes()
+        labels.forEach { label ->
+            val field = fields.singleOrNull { node ->
+                node.config.getOrElse(SemanticsProperties.Text) { emptyList() }.firstOrNull()?.text == label
+            }
+            assertTrue("No edit box is named '$label': ${fields.map { it.config }}", field != null)
+            // The label is part of the edit box, never a node of its own.
+            assertEquals(1, compose.onAllNodesWithText(label).fetchSemanticsNodes().size)
+        }
+        val roll = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.SetText) and hasText("ROLL NUMBER"))
+        roll.performTextReplacement("100000001")
+        val node = roll.fetchSemanticsNode()
+        assertEquals("100000001", node.config[SemanticsProperties.EditableText].text)
+        assertEquals("ROLL NUMBER", node.config[SemanticsProperties.Text].first().text)
     }
 
     // ------------------------------------------------------------ detail screens

@@ -6,7 +6,7 @@ import { logger } from "firebase-functions";
 import { onDocumentUpdated } from "firebase-functions/v2/firestore";
 import { onCall } from "firebase-functions/v2/https";
 import { onSchedule } from "firebase-functions/v2/scheduler";
-import { setAdminRoleHandler } from "./admin.js";
+import { listAdminUsersHandler, setAdminRoleHandler } from "./admin.js";
 import { getAuditLogHandler } from "./audit.js";
 import {
   listCatalogHandler,
@@ -28,6 +28,7 @@ import {
   sendMatchNotification,
   sendUpcomingMatchReminders,
 } from "./notifications.js";
+import { getMyPredictionsHandler, savePredictionHandler } from "./predictions.js";
 import { toAdminRequest } from "./roles.js";
 
 initializeApp();
@@ -76,8 +77,21 @@ export const claimVenueCheckIn = onCall(async (request) =>
   claimVenueCheckInHandler(checkInRequest(request), firestore),
 );
 
+// Predictions (#100). The uid comes from Firebase Auth only; any uid in the request is ignored.
+export const savePrediction = onCall(async (request) =>
+  savePredictionHandler(checkInRequest(request), firestore),
+);
+
+export const getMyPredictions = onCall(async (request) =>
+  getMyPredictionsHandler(checkInRequest(request), firestore),
+);
+
 export const setAdminRole = onCall(async (request) =>
   setAdminRoleHandler(toAdminRequest(request.data, request.auth), firestore, getAuth()),
+);
+
+export const listAdminUsers = onCall(async (request) =>
+  listAdminUsersHandler(toAdminRequest(request.data, request.auth), firestore),
 );
 
 export const getAuditLog = onCall(async (request) =>

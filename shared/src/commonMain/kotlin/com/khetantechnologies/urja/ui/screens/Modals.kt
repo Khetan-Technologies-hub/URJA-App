@@ -68,6 +68,7 @@ import com.khetantechnologies.urja.notifications.NotificationPermissionStatus
 import com.khetantechnologies.urja.notifications.getNotificationPermissionStatus
 import com.khetantechnologies.urja.notifications.openNotificationSettings
 import com.khetantechnologies.urja.state.CHECK_IN_CLOSED_NOTE
+import com.khetantechnologies.urja.model.UrjaRoute
 import com.khetantechnologies.urja.state.UrjaAppStore
 import com.khetantechnologies.urja.ui.components.EraBadge
 import com.khetantechnologies.urja.ui.components.Hairline
@@ -200,63 +201,18 @@ private fun SheetHeading(eyebrow: String, title: String, subtitle: String, onClo
 @Composable
 private fun CheckInSheet(store: UrjaAppStore, onClose: () -> Unit) {
     val type = LocalPaperType.current
-    var option by remember { mutableStateOf(0) }
-    // Only a LIVE match can be checked in to; null means nothing is live and the sheet cannot submit (#67).
+    // Only a LIVE match can be checked in to; null means nothing is live and the sheet can't open
+    // one (#67). The sheet itself submits nothing: check-in happens on the check-in screen (#86).
     val match = store.checkInMatch
 
     SheetHeading(
         eyebrow = "PROOF OF PRESENCE",
-        title = "Offline\nVerification",
-        subtitle = "Prove you are at the arena to claim +150 URJA Coins.",
+        title = "Venue\nCheck-In",
+        subtitle = "Check in at the arena with GPS to claim +150 URJA Coins.",
         onClose = onClose,
     )
     Spacer(Modifier.height(Space.md))
 
-    listOf(
-        "Scan Arena QR" to "Fastest — point at the gate board",
-        "Enable Location + Camera" to "Fallback — geofence and photo proof",
-    ).forEachIndexed { index, (title, body) ->
-        PaperCard(
-            padding = Space.sm,
-            selected = option == index,
-            onClick = { option = index },
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier
-                        .size(32.dp)
-                        .clip(RoundedCornerShape(Radius.control))
-                        .background(if (option == index) Paper.ink else Paper.page)
-                        .then(
-                            if (option == index) Modifier else Modifier.border(1.dp, Paper.goldInk, RoundedCornerShape(Radius.control)),
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        if (index == 0) Icons.Outlined.QrCode2 else Icons.Outlined.LocationOn,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                        tint = if (option == index) Paper.page else Paper.goldInk,
-                    )
-                }
-                Spacer(Modifier.width(Space.sm))
-                Column(Modifier.weight(1f)) {
-                    Text(title, style = type.title, color = Paper.ink)
-                    Spacer(Modifier.height(2.dp))
-                    Text(body, style = type.meta, color = Paper.mutedInk)
-                }
-                Spacer(Modifier.width(Space.xs))
-                Text(
-                    if (option == index) "SELECTED" else "OPTION ${index + 1}",
-                    style = type.eyebrow,
-                    color = if (option == index) Paper.goldInk else Paper.mutedInk,
-                )
-            }
-        }
-        Spacer(Modifier.height(Space.xs))
-    }
-
-    Spacer(Modifier.height(Space.sm))
     if (match == null) {
         PaperCard(padding = Space.sm) {
             Text(CHECK_IN_CLOSED_NOTE, style = type.meta, color = Paper.mutedInk)
@@ -284,12 +240,12 @@ private fun CheckInSheet(store: UrjaAppStore, onClose: () -> Unit) {
     }
 
     Spacer(Modifier.height(Space.md))
-    Text("REQUIREMENTS", style = type.eyebrow, color = Paper.ink)
+    Text("HOW IT WORKS", style = type.eyebrow, color = Paper.ink)
     Spacer(Modifier.height(Space.xs))
     listOf(
-        "Within 50 m of the venue geofence",
-        "Only while the match is LIVE",
-        "One verified check-in per day",
+        "Start inside the venue while the match is LIVE",
+        "Stay the organisers' minimum time, then claim",
+        "Up to 5 verified check-ins a day",
     ).forEach { rule ->
         Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(
@@ -304,13 +260,6 @@ private fun CheckInSheet(store: UrjaAppStore, onClose: () -> Unit) {
     }
 
     Spacer(Modifier.height(Space.md))
-    Text(
-        "Check-ins are verified against the arena geofence. Fake submissions lock your account for the rest of the day.",
-        style = type.meta,
-        color = Paper.mutedInk,
-    )
-
-    Spacer(Modifier.height(Space.md))
     Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
         SecondaryButton(
             text = "Cancel",
@@ -318,15 +267,11 @@ private fun CheckInSheet(store: UrjaAppStore, onClose: () -> Unit) {
             modifier = Modifier.weight(1f),
         )
         PrimaryButton(
-            text = "Submit & Claim +150",
+            text = "Open check-in",
             onClick = {
                 val live = match ?: return@PrimaryButton
-                store.submitVenueCheckIn(
-                    matchId = live.id,
-                    photoSourceLabel = if (option == 0) "Arena QR" else "Camera + GPS",
-                    distanceMeters = 22,
-                )
                 onClose()
+                store.navigate(UrjaRoute.VenueCheckIn(live.id))
             },
             modifier = Modifier.weight(1.6f),
             enabled = match != null,
