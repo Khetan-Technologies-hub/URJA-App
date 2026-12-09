@@ -66,6 +66,7 @@ import com.khetantechnologies.urja.ui.components.PaperCard
 import com.khetantechnologies.urja.ui.components.Pill
 import com.khetantechnologies.urja.ui.components.SectionGap
 import com.khetantechnologies.urja.ui.content.FestShowcase
+import com.khetantechnologies.urja.ui.content.ticketStubs
 import com.khetantechnologies.urja.ui.theme.LocalPaperType
 import com.khetantechnologies.urja.ui.theme.Paper
 import com.khetantechnologies.urja.ui.theme.Radius
@@ -147,6 +148,7 @@ fun ScheduleScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onMatchOpe
                     last = index == visible.lastIndex,
                     onGetTicket = { onModal(FestModal.TICKET_STUB) },
                     onMatchOpen = { onMatchOpen(match.id) },
+                    tickets = store.ticketStubs(),
                 )
                 Spacer(Modifier.height(Space.sm))
             }
@@ -255,9 +257,9 @@ private fun DayTile(dayLabel: String, dateLabel: String, selected: Boolean, modi
 }
 
 @Composable
-private fun TimelineRow(match: FestMatch, last: Boolean, onGetTicket: () -> Unit, onMatchOpen: () -> Unit = {}) {
+private fun TimelineRow(match: FestMatch, last: Boolean, onGetTicket: () -> Unit, onMatchOpen: () -> Unit = {}, tickets: List<FestShowcase.TicketStub> = emptyList()) {
     val type = LocalPaperType.current
-    val availed = FestShowcase.ticketStubs.any { it.matchId == match.id }
+    val availed = tickets.any { it.matchId == match.id }
     val accent = accentFor(FestShowcase.eraForDay(match.dayNumber))
     if (LocalDensity.current.isLargeText) {
         // At large text the time sits above the card, so the card gets the full width.

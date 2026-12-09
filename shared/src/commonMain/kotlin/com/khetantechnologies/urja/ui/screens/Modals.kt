@@ -84,6 +84,7 @@ import com.khetantechnologies.urja.ui.components.PrimaryButton
 import com.khetantechnologies.urja.ui.components.SecondaryButton
 import com.khetantechnologies.urja.ui.components.SlotMeter
 import com.khetantechnologies.urja.ui.content.FestShowcase
+import com.khetantechnologies.urja.ui.content.ticketStubs
 import com.khetantechnologies.urja.ui.theme.LocalPaperType
 import com.khetantechnologies.urja.ui.theme.LocalReducedMotion
 import com.khetantechnologies.urja.ui.theme.Motion
@@ -164,7 +165,7 @@ fun AnimatedVisibilityScope.FestModalSheet(modal: FestModal, store: UrjaAppStore
                 when (modal) {
                     FestModal.OFFLINE_VERIFICATION -> CheckInSheet(store, onClose)
                     FestModal.NOTIFICATIONS -> NotificationsSheet(store, onClose)
-                    FestModal.TICKET_STUB -> TicketSheet(onClose)
+                    FestModal.TICKET_STUB -> TicketSheet(store, onClose)
                 }
             }
         }
@@ -470,10 +471,21 @@ private fun StillSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, mo
 }
 
 @Composable
-private fun TicketSheet(onClose: () -> Unit) {
+private fun TicketSheet(store: UrjaAppStore, onClose: () -> Unit) {
     val type = LocalPaperType.current
-    val stub = FestShowcase.ticketStubs.first()
-
+    // A Firebase athlete has no tickets until ticketing exists; never show them a sample pass.
+    val stub = store.ticketStubs().firstOrNull()
+    if (stub == null) {
+        SheetHeading(
+            eyebrow = "GATE PASS",
+            title = "Free match tickets",
+            subtitle = "Match tickets aren't open yet. When they are, your pass will appear here and in your Tickets Wallet.",
+            onClose = onClose,
+        )
+        Spacer(Modifier.height(Space.md))
+        SecondaryButton(text = "Close", onClick = onClose, modifier = Modifier.fillMaxWidth())
+        return
+    }
     SheetHeading(
         eyebrow = "GATE PASS",
         title = "Entry Pass",

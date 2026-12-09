@@ -9,7 +9,7 @@ import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.NoCredentialException
-import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
 import kotlinx.coroutines.Dispatchers
@@ -26,13 +26,15 @@ actual suspend fun launchGoogleSignIn(): Result<GoogleSignInResult> {
     return try {
         withContext(Dispatchers.Main) {
             val credentialManager = CredentialManager.create(context)
-            val googleIdOption = GetGoogleIdOption.Builder()
-                .setFilterByAuthorizedAccounts(false)
-                .setServerClientId("1005422083260-c6dqg27334dv1pgtl5shehjo76fahdon.apps.googleusercontent.com")
-                .setAutoSelectEnabled(false)
-                .build()
+            // An explicit "Sign in with Google" button uses Google's button flow: it always shows the
+            // account chooser. The one-tap option (GetGoogleIdOption) is paused by Google after a
+            // dismissal or while it refreshes, and then reports "no credential" even when the
+            // phone has accounts (phone test).
+            val signInOption = GetSignInWithGoogleOption.Builder(
+                serverClientId = "1005422083260-c6dqg27334dv1pgtl5shehjo76fahdon.apps.googleusercontent.com",
+            ).build()
             val request = GetCredentialRequest.Builder()
-                .addCredentialOption(googleIdOption)
+                .addCredentialOption(signInOption)
                 .build()
             val result = credentialManager.getCredential(activity, request)
             val credential = result.credential

@@ -57,6 +57,7 @@ import com.khetantechnologies.urja.ui.components.SectionGap
 import com.khetantechnologies.urja.ui.components.SectionTitle
 import com.khetantechnologies.urja.ui.components.SlotMeter
 import com.khetantechnologies.urja.ui.content.FestShowcase
+import com.khetantechnologies.urja.ui.content.showsSampleShowcase
 import com.khetantechnologies.urja.ui.theme.LocalPaperType
 import com.khetantechnologies.urja.ui.theme.LocalUrjaLayoutInfo
 import com.khetantechnologies.urja.ui.theme.Paper
@@ -127,27 +128,33 @@ fun RewardsScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onPredictOp
                 )
             }
             Spacer(Modifier.height(Space.md))
-            ButtonPair(
-                first = { m ->
-                    SecondaryButton(
-                        text = "Scan QR",
-                        onClick = { onModal(FestModal.OFFLINE_VERIFICATION) },
-                        modifier = m,
-                        icon = Icons.Outlined.QrCode2,
-                        dark = true,
-                    )
-                },
-                second = { m ->
-                    PrimaryButton(
-                        text = "Check-In",
-                        onClick = { checkInMatch?.let { onVenueCheckInOpen(it.id) } },
-                        enabled = checkInMatch != null,
-                        modifier = m,
-                        icon = Icons.Outlined.PhotoCamera,
-                        dark = true,
-                    )
-                },
-            )
+            val checkInButton: @Composable (Modifier) -> Unit = { m ->
+                PrimaryButton(
+                    text = "Check-In",
+                    onClick = { checkInMatch?.let { onVenueCheckInOpen(it.id) } },
+                    enabled = checkInMatch != null,
+                    modifier = m,
+                    icon = Icons.Outlined.PhotoCamera,
+                    dark = true,
+                )
+            }
+            // "Scan QR" opens the demo check-in sheet; a Firebase athlete checks in with GPS only.
+            if (store.showsSampleShowcase) {
+                ButtonPair(
+                    first = { m ->
+                        SecondaryButton(
+                            text = "Scan QR",
+                            onClick = { onModal(FestModal.OFFLINE_VERIFICATION) },
+                            modifier = m,
+                            icon = Icons.Outlined.QrCode2,
+                            dark = true,
+                        )
+                    },
+                    second = checkInButton,
+                )
+            } else {
+                checkInButton(Modifier.fillMaxWidth())
+            }
             if (checkInMatch == null) {
                 Spacer(Modifier.height(6.dp))
                 Text(CHECK_IN_CLOSED_NOTE, style = type.meta, color = Paper.muted)

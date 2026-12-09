@@ -11,6 +11,8 @@ import com.khetantechnologies.urja.model.UserProfile
 import com.khetantechnologies.urja.location.LocationFix
 import com.khetantechnologies.urja.notifications.getRemoteNotificationDeviceId
 import dev.gitlive.firebase.Firebase
+import dev.gitlive.firebase.FirebaseNetworkException
+import kotlinx.coroutines.withTimeoutOrNull
 import dev.gitlive.firebase.auth.GoogleAuthProvider
 import dev.gitlive.firebase.auth.auth
 import dev.gitlive.firebase.firestore.DocumentSnapshot
@@ -224,8 +226,26 @@ class FirebaseUrjaRepository : DemoUrjaRepository(), UserStateRepository, Profil
     /** Returns the signed-in Firebase athlete, e.g. to restore a session on app launch. */
     override suspend fun restoreSession(): UserProfile? {
         val user = Firebase.auth.currentUser ?: return null
+        // A refused saved sign-in must end at the sign-in screen, not hang on loading (phone test).
+        when (
+            checkSession(
+                timeoutMillis = SESSION_CHECK_TIMEOUT_MILLIS,
+                refresh = { user.getIdToken(true) },
+                isNetworkError = { it is FirebaseNetworkException },
+            )
+        ) {
+            SessionCheck.VALID -> Unit
+            SessionCheck.INVALID -> {
+                Firebase.auth.signOut()
+                clearCachedProfile()
+                return null
+            }
+            SessionCheck.OFFLINE -> return cachedProfileOrSignOut(user.uid)
+        }
         return try {
-            val profile = loadProfile(user.uid, user.displayName, user.email)
+            val profile = withTimeoutOrNull(SESSION_CHECK_TIMEOUT_MILLIS) {
+                loadProfile(user.uid, user.displayName, user.email)
+            } ?: return cachedProfileOrSignOut(user.uid)
             // An incomplete profile means the athlete never finished the mandatory form.
             // Treat the session as signed-out so the Google sign-in screen is shown again.
             if (!profile.hasCompletedProfile) {
@@ -239,16 +259,22 @@ class FirebaseUrjaRepository : DemoUrjaRepository(), UserStateRepository, Profil
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            // Offline launch: use the last profile cached on this device. Only a profile that
-            // was actually completed may skip the mandatory form; anything else keeps the
-            // athlete signed out until they finish it online.
-            val cached = readCachedProfile()
-                ?.let { runCatching { json.decodeFromString<UserProfile>(it) }.getOrNull() }
-            if (cached != null && cached.id == user.uid && cached.hasCompletedProfile) return cached
-            Firebase.auth.signOut()
-            clearCachedProfile()
-            return null
+            cachedProfileOrSignOut(user.uid)
         }
+    }
+
+    /**
+     * Offline launch: use the last profile cached on this device. Only a profile that was actually
+     * completed may skip the mandatory form; anything else keeps the athlete signed out until they
+     * finish it online.
+     */
+    private suspend fun cachedProfileOrSignOut(uid: String): UserProfile? {
+        val cached = readCachedProfile()
+            ?.let { runCatching { json.decodeFromString<UserProfile>(it) }.getOrNull() }
+        if (cached != null && cached.id == uid && cached.hasCompletedProfile) return cached
+        Firebase.auth.signOut()
+        clearCachedProfile()
+        return null
     }
 
     override suspend fun signOut() {

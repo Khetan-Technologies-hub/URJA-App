@@ -190,12 +190,15 @@ fun eraBadge(era: UrjaEra): String = "ERA ${era.chapterNumber} • ${era.title}"
 /** `ERA 2: VIRASAT` — the header chip abbreviates differently. */
 fun eraChip(era: UrjaEra): String = "ERA ${era.chapterNumber}: ${era.title}"
 
-/** `The Origin • 8 Matches` under each era card. */
-fun eraSummary(era: UrjaEra): String = when (era) {
-    UrjaEra.AADI -> "The Origin • 8 Matches"
-    UrjaEra.VIRASAT -> "The Legacy • 14 Matches"
-    UrjaEra.UDAAN -> "Transformation • 11 Matches"
-    UrjaEra.VIJAY -> "The Future • 9 Finals"
+/** `The Origin • 8 Matches` under each era card, counted from the loaded fixtures. */
+fun eraSummary(era: UrjaEra, matchCount: Int): String {
+    val tagline = when (era) {
+        UrjaEra.AADI -> "The Origin"
+        UrjaEra.VIRASAT -> "The Legacy"
+        UrjaEra.UDAAN -> "Transformation"
+        UrjaEra.VIJAY -> "The Future"
+    }
+    return "$tagline • $matchCount ${if (matchCount == 1) "Match" else "Matches"}"
 }
 
 @Immutable
