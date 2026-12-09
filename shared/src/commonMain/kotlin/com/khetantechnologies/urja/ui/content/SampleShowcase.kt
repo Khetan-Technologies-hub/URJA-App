@@ -27,10 +27,13 @@ fun UrjaAppStore.passportStamps(): List<FestShowcase.PassportStamp> =
                 era = era,
                 venue = "",
                 verified = false,
-                lockedHint = "Check in at a ${era.title} match to stamp it.",
+                lockedHint = "Check in at ${article(era.title)} ${era.title} match to stamp it.",
             )
         }
     }
+
+/** "an" before a vowel sound (AADI), "a" otherwise (VIRASAT). */
+private fun article(word: String): String = if (word.firstOrNull()?.uppercaseChar() in "AEIOU") "an" else "a"
 
 /** Ticket stubs: the demo athlete's samples; none for a Firebase athlete until ticketing exists. */
 fun UrjaAppStore.ticketStubs(): List<FestShowcase.TicketStub> =

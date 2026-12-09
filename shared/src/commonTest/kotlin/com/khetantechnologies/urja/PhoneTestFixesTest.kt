@@ -62,6 +62,8 @@ class PhoneTestFixesTest {
         assertFalse(store.showsSampleShowcase)
         assertEquals(4, store.passportStamps().size)
         assertTrue(store.passportStamps().none { it.verified }, "a new account has no verified stamps")
+        assertEquals("Check in at an AADI match to stamp it.", store.passportStamps().first().lockedHint)
+        assertEquals("Check in at a VIRASAT match to stamp it.", store.passportStamps()[1].lockedHint)
         assertTrue(store.ticketStubs().isEmpty())
         assertNull(store.crowdSplit())
     }

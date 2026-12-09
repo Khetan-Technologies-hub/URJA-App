@@ -225,7 +225,8 @@ fun ProfileScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onEditProfi
                         )
                         Spacer(Modifier.height(2.dp))
                         Text(
-                            "${tx.timestampLabel} • ${tx.detail}",
+                            // No dangling "•" when an entry has no detail (phone test).
+                            listOf(tx.timestampLabel, tx.detail).filter { it.isNotBlank() }.joinToString(" • "),
                             style = type.meta,
                             color = Paper.mutedInk,
                         )
