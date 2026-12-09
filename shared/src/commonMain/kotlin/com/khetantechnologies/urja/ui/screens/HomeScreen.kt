@@ -4,6 +4,8 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.khetantechnologies.urja.util.SpokenScore
+import com.khetantechnologies.urja.ui.components.ContinuousMarquee
+
 import com.khetantechnologies.urja.ui.components.MatchesLoadState
 import com.khetantechnologies.urja.ui.components.LiveFeedEffect
 import com.khetantechnologies.urja.ui.components.LiveFeedOfflineNote
@@ -767,25 +769,7 @@ private fun LiveTicker(matches: List<com.khetantechnologies.urja.model.FestMatch
 
     val type = LocalPaperType.current
 
-    val scrollState = rememberScrollState()
-
     val reducedMotion = LocalReducedMotion.current
-
-    // The strip scrolls itself in a loop; under reduced motion it stays still and can be
-    // scrolled by hand.
-    LaunchedEffect(matches, reducedMotion) {
-
-        if (reducedMotion) return@LaunchedEffect
-
-        while (true) {
-
-            scrollState.animateScrollTo(scrollState.maxValue, animationSpec = androidx.compose.animation.core.tween(12000))
-
-            scrollState.scrollTo(0)
-
-        }
-
-    }
 
     val shape = RoundedCornerShape(Radius.control)
 
@@ -805,9 +789,13 @@ private fun LiveTicker(matches: List<com.khetantechnologies.urja.model.FestMatch
 
     ) {
 
-        Row(
+        // Scrolls continuously at a constant speed; score updates and refreshes (or being offline)
 
-            Modifier.horizontalScroll(scrollState),
+        // don't restart it. Under reduced motion it stays still and can be scrolled by hand.
+
+        ContinuousMarquee(animate = !reducedMotion) {
+
+        Row(
 
             horizontalArrangement = Arrangement.spacedBy(Space.lg),
 
@@ -849,11 +837,11 @@ private fun LiveTicker(matches: List<com.khetantechnologies.urja.model.FestMatch
 
         }
 
+        }
+
     }
 
 }
-
-
 
 /**
 
