@@ -1,6 +1,6 @@
 # Handoff — Ticket #102
 
-**Ticket:** #102 — balance, points history and rank from the server
+**Ticket:** #102 — [VIJAY] Show server points, ledger and leaderboards in the app
 **Branch:** `ticket-102-server-points`, **stacked on `ticket-101-grading-points`** (PR #144, itself stacked on #137). Merge #137, then #144, then this.
 
 ## Summary
