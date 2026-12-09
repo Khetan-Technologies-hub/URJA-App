@@ -155,6 +155,21 @@ from `seed:matches` and on any of the app's demo match IDs present. Run `seed:ma
 refuses to run without the emulator. Real coordinates come from the organisers through the
 dashboard.
 
+### Check-in site settings (#103)
+
+- `upsertCheckInSite({ sportId, lat, lng, radiusMeters, minStayMinutes, platform, reason? })`,
+  owner or organiser. Returns `{ sportId, lat, lng, radiusMeters, minStayMinutes, isSample: false }`.
+  - Validates the #85 ranges: `lat` −90…90, `lng` −180…180, `radiusMeters` a whole number
+    25–2000, `minStayMinutes` a whole number 0–480.
+  - Checks that `sports/{sportId}` exists. A bad field is refused with `details.field`.
+  - Writes `checkInSites/{sportId}` with `isSample: false`, `updatedAt` and `updatedBy`. Audited.
+- `listCheckInSites()`, any staff role. Returns `{ sites: [{ sportId, lat, lng, radiusMeters,
+  minStayMinutes, isSample, active, updatedAt }] }`. `active` says whether the site would open
+  check-in in this project.
+- **Sample sites:** `seed-checkin-sample` marks its sites `isSample: true`. In a production project
+  the check-in callables treat a sample site as not configured, so `getVenueCheckIn` says
+  `NOT_OPEN`. In the emulator and `demo-*` projects samples still work.
+
 ## Predictions (#100)
 
 Athletes save one prediction per match. The uid always comes from Firebase Auth; a `uid` (or any

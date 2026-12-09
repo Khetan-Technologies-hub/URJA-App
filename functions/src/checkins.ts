@@ -1,5 +1,7 @@
-import { Timestamp, type DocumentReference, type Firestore } from "firebase-admin/firestore";
+import { FieldValue, Timestamp, type DocumentReference, type Firestore } from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/v2/https";
+import { parsePlatform, parseReason, writeAuditEntry } from "./audit.js";
+import { ADMIN_ROLES, requireRole, type AdminRequest } from "./roles.js";
 import { isValidSportId } from "./matches.js";
 
 /** Mirrors `PointsConfig.VENUE_CHECKIN_POINTS` in the app. */
@@ -165,8 +167,21 @@ function isIntegerInRange(value: unknown, min: number, max: number): value is nu
 }
 
 /** A missing or invalid site document means the sport is not configured. */
-function readSite(data: Record<string, unknown> | undefined): CheckInSite | null {
+/**
+ * Sample sites (`isSample: true`, from the seed script) open check-in only in the emulator and
+ * `demo-*` projects; a production project treats them as not configured (#103).
+ */
+export function sampleSitesAllowed(env: Record<string, string | undefined> = process.env): boolean {
+  const project = env.GCLOUD_PROJECT ?? env.GOOGLE_CLOUD_PROJECT ?? "";
+  return env.FUNCTIONS_EMULATOR === "true" || env.FIRESTORE_EMULATOR_HOST !== undefined || project.startsWith("demo-");
+}
+
+export function readSite(
+  data: Record<string, unknown> | undefined,
+  allowSample: boolean = sampleSitesAllowed(),
+): CheckInSite | null {
   if (!data) return null;
+  if (data.isSample === true && !allowSample) return null;
   if (
     !isFiniteNumber(data.lat) ||
     data.lat < -90 ||
@@ -248,6 +263,82 @@ function refs(firestore: Firestore, uid: string, matchId: string) {
       .doc(uid)
       .collection("transactions")
       .doc(`checkin_${matchId}`),
+  };
+}
+
+export const MIN_RADIUS_METERS = 25;
+export const MAX_RADIUS_METERS = 2000;
+export const MAX_MIN_STAY_MINUTES = 480;
+
+function siteField(field: string, message: string): never {
+  throw new HttpsError("invalid-argument", message, { field });
+}
+
+/**
+ * `upsertCheckInSite({ sportId, lat, lng, radiusMeters, minStayMinutes, platform, reason? })`,
+ * owner or organiser (#103). Validates the #85 ranges and that the sport exists in the catalogue,
+ * then writes `checkInSites/{sportId}` with `isSample: false` and `updatedAt`. Audited.
+ */
+export async function upsertCheckInSiteHandler(request: AdminRequest<unknown>, firestore: Firestore) {
+  const caller = requireRole(request, "owner", "organiser");
+  const data = requestObject(request.data);
+  const platform = parsePlatform(data.platform);
+  const reason = parseReason(data.reason);
+  if (!isValidSportId(data.sportId)) siteField("sportId", "Provide a valid sportId.");
+  const sportId = data.sportId as string;
+  if (!isFiniteNumber(data.lat) || data.lat < -90 || data.lat > 90) siteField("lat", "lat must be a number from -90 to 90.");
+  if (!isFiniteNumber(data.lng) || data.lng < -180 || data.lng > 180) siteField("lng", "lng must be a number from -180 to 180.");
+  if (!isIntegerInRange(data.radiusMeters, MIN_RADIUS_METERS, MAX_RADIUS_METERS)) {
+    siteField("radiusMeters", `radiusMeters must be a whole number from ${MIN_RADIUS_METERS} to ${MAX_RADIUS_METERS}.`);
+  }
+  if (!isIntegerInRange(data.minStayMinutes, 0, MAX_MIN_STAY_MINUTES)) {
+    siteField("minStayMinutes", `minStayMinutes must be a whole number from 0 to ${MAX_MIN_STAY_MINUTES}.`);
+  }
+  const site = {
+    lat: data.lat as number,
+    lng: data.lng as number,
+    radiusMeters: data.radiusMeters as number,
+    minStayMinutes: data.minStayMinutes as number,
+  };
+  const ref = siteRef(firestore, sportId);
+  return firestore.runTransaction(async (transaction) => {
+    const [sport, existing] = await Promise.all([
+      transaction.get(firestore.collection("sports").doc(sportId)),
+      transaction.get(ref),
+    ]);
+    if (!sport.exists) siteField("sportId", `sportId "${sportId}" does not match any sport.`);
+    transaction.set(ref, { ...site, isSample: false, updatedAt: FieldValue.serverTimestamp(), updatedBy: caller.uid });
+    writeAuditEntry(transaction, firestore, {
+      actor: caller, platform, action: "upsertCheckInSite", target: ref.path,
+      before: existing.data() ?? null, after: { ...site, isSample: false }, reason,
+    });
+    return { sportId, ...site, isSample: false };
+  });
+}
+
+/**
+ * `listCheckInSites()`, any staff role: every site with `sportId`, values, `isSample`, whether
+ * check-in would open with it here (`active`) and `updatedAt` (ISO-8601).
+ */
+export async function listCheckInSitesHandler(request: AdminRequest<unknown>, firestore: Firestore) {
+  requireRole(request, ...ADMIN_ROLES);
+  const allowSample = sampleSitesAllowed();
+  const snapshot = await firestore.collection("checkInSites").get();
+  return {
+    sites: snapshot.docs.map((document) => {
+      const data = document.data();
+      const updatedAt = data.updatedAt instanceof Timestamp ? data.updatedAt.toDate().toISOString() : null;
+      return {
+        sportId: document.id,
+        lat: data.lat ?? null,
+        lng: data.lng ?? null,
+        radiusMeters: data.radiusMeters ?? null,
+        minStayMinutes: data.minStayMinutes ?? null,
+        isSample: data.isSample === true,
+        active: readSite(data, allowSample) !== null,
+        updatedAt,
+      };
+    }),
   };
 }
 

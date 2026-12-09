@@ -21,6 +21,8 @@ import {
   claimVenueCheckInHandler,
   getVenueCheckInHandler,
   startVenueCheckInHandler,
+  listCheckInSitesHandler,
+  upsertCheckInSiteHandler,
 } from "./checkins.js";
 import { listMatchesHandler, publishMatchUpdateHandler, toHandlerRequest } from "./matches.js";
 import {
@@ -179,6 +181,14 @@ export const upsertUdaanMilestone = onCall(async (request) => upsertUdaanMilesto
 export const upsertFutureChampion = onCall(async (request) => upsertFutureChampionHandler(toAdminRequest(request.data, request.auth), firestore));
 export const factCheckContent = onCall(async (request) => factCheckContentHandler(toAdminRequest(request.data, request.auth), firestore));
 export const listContent = onCall(async (request) => listContentHandler(toAdminRequest(request.data, request.auth), firestore));
+// Check-in site settings (#103): organisers write them, staff read them.
+export const upsertCheckInSite = onCall(async (request) =>
+  upsertCheckInSiteHandler(toAdminRequest(request.data, request.auth), firestore),
+);
+
+export const listCheckInSites = onCall(async (request) =>
+  listCheckInSitesHandler(toAdminRequest(request.data, request.auth), firestore),
+);
 
 export const deliverMatchNotifications = onDocumentUpdated(
   { document: "matches/{matchId}", retry: true },

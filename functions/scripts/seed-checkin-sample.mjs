@@ -61,6 +61,8 @@ for (const [sportId, site] of Object.entries(sites)) {
   batch.set(firestore.collection("checkInSites").doc(sportId), {
     ...site,
     note: NOTE,
+    // Sample sites never open check-in in a production project (#103).
+    isSample: true,
     updatedAt: FieldValue.serverTimestamp(),
   });
 }
