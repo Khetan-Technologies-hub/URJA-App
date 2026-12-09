@@ -343,7 +343,8 @@ private fun CollegePicker(colleges: List<CollegeInfo>, selectedId: String, onPic
                 )
                 Icon(Icons.Outlined.ArrowDropDown, contentDescription = null, tint = Paper.ink)
             }
-            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            // The paper card colour, not Material's default lavender (phone test).
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = Paper.card) {
                 colleges.forEach { item ->
                     DropdownMenuItem(
                         text = { Text("${item.name} · ${item.city}", style = type.bodyText, color = Paper.ink) },

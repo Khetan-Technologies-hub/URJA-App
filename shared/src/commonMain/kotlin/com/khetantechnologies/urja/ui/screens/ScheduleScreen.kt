@@ -166,7 +166,12 @@ fun ScheduleScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onMatchOpe
                     Spacer(Modifier.height(6.dp))
                     MetaRow(
                         Icons.Outlined.LocationOn,
-                        listOf(venue.campusZone, venue.addressText).filter { it.isNotBlank() }.joinToString(" • "),
+                        // The address often starts with the zone; don't print the zone twice (phone test).
+                        if (venue.campusZone.isNotBlank() && venue.addressText.contains(venue.campusZone, ignoreCase = true)) {
+                            venue.addressText
+                        } else {
+                            listOf(venue.campusZone, venue.addressText).filter { it.isNotBlank() }.joinToString(" • ")
+                        },
                         color = Paper.mutedInk,
                     )
                     Spacer(Modifier.height(Space.sm))
