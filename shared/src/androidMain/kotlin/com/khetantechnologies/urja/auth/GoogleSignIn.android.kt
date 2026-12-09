@@ -9,6 +9,7 @@ import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.NoCredentialException
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
@@ -26,17 +27,21 @@ actual suspend fun launchGoogleSignIn(): Result<GoogleSignInResult> {
     return try {
         withContext(Dispatchers.Main) {
             val credentialManager = CredentialManager.create(context)
-            // An explicit "Sign in with Google" button uses Google's button flow: it always shows the
-            // account chooser. The one-tap option (GetGoogleIdOption) is paused by Google after a
-            // dismissal or while it refreshes, and then reports "no credential" even when the
-            // phone has accounts (phone test).
-            val signInOption = GetSignInWithGoogleOption.Builder(
-                serverClientId = "1005422083260-c6dqg27334dv1pgtl5shehjo76fahdon.apps.googleusercontent.com",
-            ).build()
-            val request = GetCredentialRequest.Builder()
-                .addCredentialOption(signInOption)
+            // The bottom-sheet account chooser (one-tap) first. Google pauses it after a dismissal
+            // or while it refreshes, and then reports "no credential" even when the phone has
+            // accounts (phone test). Only then, fall back to the button flow's centred chooser,
+            // which always shows the accounts. A deliberate cancel is not retried.
+            val bottomSheet = GetGoogleIdOption.Builder()
+                .setFilterByAuthorizedAccounts(false)
+                .setServerClientId(WEB_CLIENT_ID)
+                .setAutoSelectEnabled(false)
                 .build()
-            val result = credentialManager.getCredential(activity, request)
+            val result = try {
+                credentialManager.getCredential(activity, GetCredentialRequest.Builder().addCredentialOption(bottomSheet).build())
+            } catch (e: androidx.credentials.exceptions.NoCredentialException) {
+                val chooser = GetSignInWithGoogleOption.Builder(serverClientId = WEB_CLIENT_ID).build()
+                credentialManager.getCredential(activity, GetCredentialRequest.Builder().addCredentialOption(chooser).build())
+            }
             val credential = result.credential
             if (credential is CustomCredential &&
                 credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
@@ -78,3 +83,6 @@ private fun isNetworkAvailable(context: Context): Boolean {
     return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
         caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
 }
+
+/** The backend's web OAuth client: Google issues the ID token for it. */
+private const val WEB_CLIENT_ID = "1005422083260-c6dqg27334dv1pgtl5shehjo76fahdon.apps.googleusercontent.com"
