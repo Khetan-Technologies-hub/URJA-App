@@ -252,6 +252,7 @@ data class FutureChampion(
     val achievement: String,
 )
 
+@Serializable
 data class PredictionBonusQuestion(
     val id: String,
     val kind: BonusQuestionKind,
@@ -261,6 +262,8 @@ data class PredictionBonusQuestion(
     val officialAnswer: String? = null,
 )
 
+/** Serializable so a signed-in athlete's last fixtures can be kept on the device (offline). */
+@Serializable
 data class FestMatch(
     val id: String,
     val sport: String,

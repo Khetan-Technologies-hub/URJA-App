@@ -21,7 +21,10 @@ import com.khetantechnologies.urja.state.UrjaAppStore
 import com.khetantechnologies.urja.ui.theme.LocalPaperType
 import com.khetantechnologies.urja.ui.theme.Paper
 import com.khetantechnologies.urja.ui.theme.Space
+import com.khetantechnologies.urja.util.MatchTiming
 import com.khetantechnologies.urja.util.currentTimeMillis
+import com.khetantechnologies.urja.util.localUtcOffsetMinutes
+import androidx.compose.ui.platform.testTag
 import kotlinx.coroutines.delay
 
 /** Shown when the server has no fixtures published (#93). */
@@ -74,10 +77,38 @@ fun MatchesLoadState(
                 CenteredEmpty(emptyText, modifier)
                 return true
             }
+            // Saved fixtures on screen (instant launch, or offline): say how old they are.
+            store.fixturesSavedAtMillis?.let { savedAt ->
+                Text(
+                    savedFixturesNoteText(savedAt, offline = store.fixturesOffline),
+                    style = LocalPaperType.current.meta,
+                    color = Paper.mutedInk,
+                    modifier = modifier
+                        .fillMaxWidth()
+                        .padding(vertical = Space.xs)
+                        .testTag("saved-fixtures-note")
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
             return false
         }
     }
 }
+
+/**
+ * "Offline · last updated 10:42 AM" when the server can't be reached, or "Saved fixtures from
+ * 10:42 AM · updating…" while it's being asked.
+ */
+fun savedFixturesNoteText(
+    savedAtMillis: Long,
+    offline: Boolean,
+    utcOffsetMinutes: (Long) -> Int = ::localUtcOffsetMinutes,
+): String =
+    if (offline) {
+        offlineNoteText(savedAtMillis, utcOffsetMinutes)
+    } else {
+        "Saved fixtures from ${MatchTiming.clockText(savedAtMillis, utcOffsetMinutes(savedAtMillis))} · updating…"
+    }
 
 /**
  * The current time, refreshed every [periodMillis] while on screen, for countdowns that tick
