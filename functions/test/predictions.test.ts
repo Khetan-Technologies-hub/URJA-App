@@ -158,6 +158,22 @@ test("a fixture without a kickoff time locks only on status", async () => {
   assert.equal(result.created, true);
 });
 
+test("a malformed kickoffAt or lockAt refuses the save instead of switching the lock off", async () => {
+  const late = KICKOFF + 60 * MINUTE;
+  await firestore.collection("matches").doc("m2").set(matchFixture({ kickoffAt: "2027-02-20T04:30:00Z" }));
+  await rejectsWith(save({ matchId: "m2", pickedWinner: "TIET Patiala" }, late), "data-loss");
+
+  await firestore.collection("matches").doc("m3").set(matchFixture({ lockAt: "soon" }));
+  await rejectsWith(save({ matchId: "m3", pickedWinner: "TIET Patiala" }, KICKOFF - 60 * MINUTE), "data-loss");
+
+  await firestore.collection("matches").doc("m4").set(
+    matchFixture({ lockAt: Timestamp.fromMillis(KICKOFF - 30 * MINUTE), kickoffAt: -1 }),
+  );
+  await rejectsWith(save({ matchId: "m4", pickedWinner: "TIET Patiala" }, KICKOFF - 60 * MINUTE), "data-loss");
+
+  for (const matchId of ["m2", "m3", "m4"]) assert.equal(await stored(UID, matchId), undefined);
+});
+
 test("invalid match, winner or answers are rejected without changes", async () => {
   await save({ matchId: "m1", pickedWinner: "TIET Patiala", bonusAnswers: { q_top: "A" } }, KICKOFF - 10 * MINUTE);
   const at = KICKOFF - 5 * MINUTE;

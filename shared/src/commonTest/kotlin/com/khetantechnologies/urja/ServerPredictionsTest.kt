@@ -15,6 +15,7 @@ import com.khetantechnologies.urja.model.UserProfile
 import com.khetantechnologies.urja.state.MatchesLoad
 import com.khetantechnologies.urja.state.PredictionSave
 import com.khetantechnologies.urja.state.UrjaAppStore
+import com.khetantechnologies.urja.ui.screens.PREDICTIONS_LOAD_ERROR
 import com.khetantechnologies.urja.ui.screens.predictionStatusText
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -176,11 +177,20 @@ class ServerPredictionsTest {
         val store = signedIn(server)
         waitUntil { store.predictionsLoadFailed }
         assertTrue(store.predictions.isEmpty())
+        // The empty card says the pick couldn't load, rather than inviting a first pick.
+        assertEquals(
+            PREDICTIONS_LOAD_ERROR,
+            predictionStatusText(null, null, null, null, store.predictionsLoadFailed),
+        )
 
         server.loadFails = false
         store.refreshMatches(userInitiated = true)
         waitUntil { !store.predictionsLoadFailed }
         assertEquals(setOf("m_x"), store.predictions.keys)
+        assertEquals(
+            "Locked: Team X • $SAVED_ON_SERVER_LABEL",
+            predictionStatusText("Team X", null, SAVED_ON_SERVER_LABEL, null, store.predictionsLoadFailed),
+        )
     }
 
     @Test

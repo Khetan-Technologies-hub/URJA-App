@@ -168,7 +168,8 @@ other unknown field) in the request is ignored.
   - Accepted only while the match is `UPCOMING` **and** the server time is before `lockAt`
     (a Timestamp on the match), or `kickoffAt` when there is no `lockAt`. A fixture with neither
     locks only on status. Otherwise `failed-precondition`, with `details.reason` `MATCH_STARTED`
-    or `LOCKED`.
+    or `LOCKED`. A `lockAt` or `kickoffAt` that is set but isn't a Timestamp or epoch
+    milliseconds is `data-loss`, so a bad time never switches the lock off.
   - Invalid input is `invalid-argument` with `details.field` (`matchId`, `pickedWinner`,
     `bonusAnswers` or `bonusAnswers.<questionId>`); a missing match is `not-found`. Validation and
     the write share one transaction, so a refused call changes nothing.

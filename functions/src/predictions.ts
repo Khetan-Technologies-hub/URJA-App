@@ -72,10 +72,18 @@ function parsePredictionInput(value: unknown): PredictionInput {
   };
 }
 
-function toMillis(value: unknown): number | null {
-  if (value instanceof Timestamp) return value.toMillis();
-  if (typeof value === "number" && Number.isSafeInteger(value) && value > 0) return value;
-  return null;
+/**
+ * A lock time as epoch milliseconds: a Timestamp, or epoch milliseconds in older fixtures. Absent
+ * or `null` means "not set". Anything else is corrupt data and refuses the save (`data-loss`), so a
+ * bad time can never switch the lock off.
+ */
+function lockTimeMillis(value: unknown, matchId: string, field: string): number | null {
+  if (value === undefined || value === null) return null;
+  const millis = value instanceof Timestamp ? value.toMillis() : value;
+  if (typeof millis !== "number" || !Number.isSafeInteger(millis) || millis <= 0) {
+    throw new HttpsError("data-loss", `Match ${matchId} has an invalid ${field}.`);
+  }
+  return millis;
 }
 
 /**
@@ -104,12 +112,15 @@ function readMatchForPrediction(matchId: string, value: Record<string, unknown>)
     }
     bonusOptions.set(question.id, question.options as string[]);
   }
+  // Both are checked, so a bad kickoffAt is caught even when lockAt is set.
+  const lockAt = lockTimeMillis(value.lockAt, matchId, "lockAt");
+  const kickoffAt = lockTimeMillis(value.kickoffAt, matchId, "kickoffAt");
   return {
     status: value.status,
     teamA: value.teamA,
     teamB: value.teamB,
     bonusOptions,
-    lockAtMillis: toMillis(value.lockAt) ?? toMillis(value.kickoffAt),
+    lockAtMillis: lockAt ?? kickoffAt,
   };
 }
 

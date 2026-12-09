@@ -1220,8 +1220,13 @@ private fun PredictionCard(store: UrjaAppStore, matchId: String, home: String, a
 
         Text(
 
-            predictionStatusText(pick, pending, saved?.savedAtLabel, store.predictionErrors[matchId])
-                ?: "Tap a side to lock your prediction before the match starts",
+            predictionStatusText(
+                pick,
+                pending,
+                saved?.savedAtLabel,
+                store.predictionErrors[matchId],
+                store.predictionsLoadFailed,
+            ) ?: "Tap a side to lock your prediction before the match starts",
 
             style = type.meta,
 
