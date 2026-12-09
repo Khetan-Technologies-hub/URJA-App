@@ -1,5 +1,9 @@
 package com.khetantechnologies.urja.ui.screens
 
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import com.khetantechnologies.urja.util.SpokenScore
 import com.khetantechnologies.urja.ui.components.MatchesLoadState
 import com.khetantechnologies.urja.ui.components.LiveFeedEffect
 import com.khetantechnologies.urja.ui.components.LiveFeedOfflineNote
@@ -825,7 +829,13 @@ private fun LiveTicker(matches: List<com.khetantechnologies.urja.model.FestMatch
 
                     }
 
-                    Text("${m.teamA} ${m.scoreA}-${m.scoreB} ${m.teamB}", style = type.monoCode, color = Paper.ink)
+                    Text(
+                        "${m.teamA} ${m.scoreA}-${m.scoreB} ${m.teamB}",
+                        style = type.monoCode,
+                        color = Paper.ink,
+                        // Each team before its own score: "TIET Patiala 164 for 4, PEC Chandigarh 138 for 6" (#128).
+                        modifier = Modifier.semantics { contentDescription = SpokenScore.match(m.teamA, m.scoreA, m.teamB, m.scoreB) },
+                    )
 
                     Spacer(Modifier.width(Space.xs))
 
@@ -1117,7 +1127,13 @@ private fun TickerTeam(team: String, score: String, leading: Boolean) {
 
             score,
 
-            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            // Read "164 for 4", not "164 slash 4" (#128); the visible score is unchanged. The
+            // spoken text replaces the score's text rather than adding a content description, so
+            // the card this sits in still reads its team names and status too.
+            modifier = Modifier.clearAndSetSemantics {
+                text = AnnotatedString(SpokenScore.of(score))
+                liveRegion = LiveRegionMode.Polite
+            },
 
             style = if (leading) type.monoBig.copy(fontSize = 18.sp) else type.monoValue,
 
@@ -1139,7 +1155,11 @@ private fun PredictionCard(store: UrjaAppStore, matchId: String, home: String, a
 
     val saved = store.predictions[matchId]
 
-    var pick by remember(matchId) { mutableStateOf(saved?.pickedWinner) }
+    // The pick shown is the one the server (or, for the demo athlete, the device) confirmed, or
+    // the one on its way; a refused pick falls back to the last confirmed one (#100).
+    val pending = store.pendingPredictions[matchId]
+
+    val pick = pending ?: saved?.pickedWinner
 
     val homePick = FestShowcase.HOME_PICK_PERCENT
 
@@ -1174,8 +1194,6 @@ private fun PredictionCard(store: UrjaAppStore, matchId: String, home: String, a
 
             ) {
 
-                pick = home
-
                 store.savePrediction(matchId, home, emptyMap())
 
             }
@@ -1189,8 +1207,6 @@ private fun PredictionCard(store: UrjaAppStore, matchId: String, home: String, a
                 modifier = Modifier.weight(1f),
 
             ) {
-
-                pick = away
 
                 store.savePrediction(matchId, away, emptyMap())
 
@@ -1220,9 +1236,13 @@ private fun PredictionCard(store: UrjaAppStore, matchId: String, home: String, a
 
         Text(
 
-            if (pick == null) "Tap a side to lock your prediction before the match starts"
-
-            else "Locked: $pick • ${saved?.savedAtLabel ?: "Saved"}",
+            predictionStatusText(
+                pick,
+                pending,
+                saved?.savedAtLabel,
+                store.predictionErrors[matchId],
+                store.predictionsLoadFailed,
+            ) ?: "Tap a side to lock your prediction before the match starts",
 
             style = type.meta,
 

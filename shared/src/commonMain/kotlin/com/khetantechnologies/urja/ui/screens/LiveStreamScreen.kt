@@ -1,5 +1,7 @@
 package com.khetantechnologies.urja.ui.screens
 
+import androidx.compose.ui.semantics.contentDescription
+import com.khetantechnologies.urja.util.SpokenScore
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -91,7 +93,16 @@ fun LiveStreamScreen(
         SectionTitle("Match", index = "01")
         Spacer(Modifier.height(Space.sm))
         Text("${match.teamA} vs ${match.teamB}", style = type.h2, color = Paper.ink)
-        Text("${match.scoreA} - ${match.scoreB}", style = type.score, color = Paper.goldInk, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        Text(
+            "${match.scoreA} - ${match.scoreB}",
+            style = type.score,
+            color = Paper.goldInk,
+            // "164 for 4, 138 for 6" rather than "164 slash 4 dash 138 slash 6" (#128).
+            modifier = Modifier.semantics {
+                contentDescription = SpokenScore.pair(match.scoreA, match.scoreB)
+                liveRegion = LiveRegionMode.Polite
+            },
+        )
         Spacer(Modifier.height(Space.xs))
         Text(match.clockOrDetail, style = type.monoCode, color = Paper.mutedInk)
         Text(match.venueName, style = type.meta, color = Paper.mutedInk)

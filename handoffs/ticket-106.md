@@ -41,7 +41,7 @@ Seven collections now hold what the Users app hard-codes today: `festConfig/curr
 
 ## How to test
 
-1. `npm --prefix functions test`: 67/67 against the emulators. I used a copy of `firebase.json` on other ports, as 9099 was taken.
+1. `npm --prefix functions test`: 79/79 against the emulators (after merging main). I used a copy of `firebase.json` on other ports, as 9099 was taken.
 2. `npm run seed:content` with the Firestore emulator: 35 sample documents.
 
 ## Acceptance criteria

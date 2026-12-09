@@ -16,6 +16,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import com.khetantechnologies.urja.auth.GoogleSignInActivityHolder
+import com.khetantechnologies.urja.location.AndroidLocationBridge
 import com.khetantechnologies.urja.notifications.AndroidNotificationBridge
 import com.khetantechnologies.urja.notifications.AndroidRemoteNotificationRegistration
 import com.khetantechnologies.urja.navigation.DeepLinkInbox
@@ -73,6 +74,12 @@ class MainActivity : ComponentActivity() {
             AndroidNotificationBridge.completePermissionRequest(granted)
         }
 
+    // Venue check-in (#86): asked only when the athlete taps Start or Claim.
+    private val locationPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
+            AndroidLocationBridge.completePermissionRequest(results.values.any { it })
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
@@ -88,6 +95,11 @@ class MainActivity : ComponentActivity() {
         AndroidNotificationBridge.requestPermission = { callback ->
             AndroidNotificationBridge.permissionResultCallback = callback
             notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        }
+        AndroidLocationBridge.launchRequest = {
+            locationPermissionLauncher.launch(
+                arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION),
+            )
         }
         // A relaunch after process death replays the old intent; only a fresh launch carries a link.
         if (savedInstanceState == null) handleLinkIntent(intent)

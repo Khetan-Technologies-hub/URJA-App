@@ -6,7 +6,7 @@ import { deleteApp, initializeApp, type App } from "firebase-admin/app";
 import { getAuth, type Auth } from "firebase-admin/auth";
 import { getFirestore, type Firestore } from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/v2/https";
-import { bootstrapOwner, setAdminRoleHandler } from "../src/admin.js";
+import { bootstrapOwner, listAdminUsersHandler, setAdminRoleHandler } from "../src/admin.js";
 import { getAuditLogHandler, redact, redactEmail } from "../src/audit.js";
 import { publishMatchUpdateHandler, toHandlerRequest } from "../src/matches.js";
 import { toAdminRequest, type AdminRequest } from "../src/roles.js";
@@ -368,6 +368,55 @@ test("getAuditLog is owner only and pages newest first", async () => {
   assert.ok(times.every((time, index) => index === 0 || time <= times[index - 1]));
   assert.equal(all[all.length - 1].action, "bootstrapOwner");
   assert.ok(!JSON.stringify(all).includes(MEMBER));
+});
+
+test("listAdminUsers is owner only and lists active then revoked accounts", async () => {
+  await setAdminRoleHandler(await requestAs(OWNER, grant(OTHER, "scorer")), firestore, auth);
+  await setAdminRoleHandler(await requestAs(OWNER, grant(MEMBER, "desk")), firestore, auth);
+  await setAdminRoleHandler(await requestAs(OWNER, grant(MEMBER, null)), firestore, auth);
+
+  await assert.rejects(
+    listAdminUsersHandler(await requestAs(OTHER, {}), firestore),
+    rejectsWith("permission-denied"),
+  );
+  await assert.rejects(listAdminUsersHandler({ data: {}, auth: null }, firestore), rejectsWith("unauthenticated"));
+
+  const owner = await signIn(OWNER);
+  const { users } = await listAdminUsersHandler(await requestAs(OWNER, {}), firestore);
+  assert.deepEqual(
+    users.map((user) => [user.email, user.role, user.active]),
+    [
+      [OTHER, "scorer", true],
+      [OWNER, "owner", true],
+      [MEMBER, null, false],
+    ],
+  );
+  const other = users[0];
+  assert.equal(other.grantedBy, owner.uid);
+  assert.ok(other.grantedAt && !Number.isNaN(Date.parse(other.grantedAt)));
+  assert.equal(other.revokedAt, null);
+  const revoked = users[2];
+  assert.equal(revoked.revokedBy, owner.uid);
+  assert.ok(revoked.revokedAt && !Number.isNaN(Date.parse(revoked.revokedAt)));
+});
+
+test("listAdminUsers shows no revoke fields for an account granted again after a revoke", async () => {
+  await setAdminRoleHandler(await requestAs(OWNER, grant(MEMBER, "desk")), firestore, auth);
+  await setAdminRoleHandler(await requestAs(OWNER, grant(MEMBER, null)), firestore, auth);
+  await setAdminRoleHandler(await requestAs(OWNER, grant(MEMBER, "scorer")), firestore, auth);
+
+  const member = await signIn(MEMBER);
+  const record = (await firestore.collection("adminUsers").doc(member.uid).get()).data();
+  assert.equal(record?.active, true);
+  assert.equal("revokedBy" in (record ?? {}), false);
+  assert.equal("revokedAt" in (record ?? {}), false);
+
+  const { users } = await listAdminUsersHandler(await requestAs(OWNER, {}), firestore);
+  const listed = users.find((user) => user.uid === member.uid);
+  assert.deepEqual(
+    [listed?.role, listed?.active, listed?.revokedBy, listed?.revokedAt],
+    ["scorer", true, null, null],
+  );
 });
 
 test("Firestore rules deny client reads and writes to admin users and the audit log", async () => {
