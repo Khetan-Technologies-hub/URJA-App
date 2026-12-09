@@ -276,9 +276,9 @@ private fun ProfileField(
 ) {
     val type = LocalPaperType.current
     // The label is drawn inside the field's decoration, so it belongs to the edit box's own
-    // semantics node: TalkBack reads "ROLL NUMBER, 100000001, edit box" instead of only the
-    // placeholder or the value, and never reads the label as a separate item (#127, WCAG 1.3.1,
-    // 2.5.3, 4.1.2). Tapping the label also focuses the field.
+    // semantics node: TalkBack reads "100000001, Edit box, ROLL NUMBER" (value or hint, role,
+    // then label) instead of only the placeholder or the value, and never reads the label as a
+    // separate item (#127, WCAG 1.3.1, 2.5.3, 4.1.2). Tapping the label also focuses the field.
     BasicTextField(
         value = value,
         onValueChange = onValueChange,

@@ -576,8 +576,9 @@ class LargeTextLayoutTest {
     }
 
     /**
-     * #127: each Profile setup field is one edit box whose spoken name starts with its visible
-     * label, then its value or hint. The label isn't a separate item, so it isn't read twice.
+     * #127: each Profile setup field is one edit box that carries its visible label as well as its
+     * value or hint. The label isn't a separate item, so it isn't read twice. (TalkBack speaks the
+     * value first, then "Edit box", then the label.)
      */
     @Test
     fun profileSetupFieldsReadTheirLabelAndValue() {
