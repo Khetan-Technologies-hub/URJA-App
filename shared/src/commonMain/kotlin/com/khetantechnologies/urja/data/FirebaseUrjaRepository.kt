@@ -11,7 +11,6 @@ import com.khetantechnologies.urja.model.UserProfile
 import com.khetantechnologies.urja.location.LocationFix
 import com.khetantechnologies.urja.notifications.getRemoteNotificationDeviceId
 import dev.gitlive.firebase.Firebase
-import dev.gitlive.firebase.FirebaseNetworkException
 import kotlinx.coroutines.withTimeoutOrNull
 import dev.gitlive.firebase.auth.GoogleAuthProvider
 import dev.gitlive.firebase.auth.auth
@@ -231,7 +230,6 @@ class FirebaseUrjaRepository : DemoUrjaRepository(), UserStateRepository, Profil
             checkSession(
                 timeoutMillis = SESSION_CHECK_TIMEOUT_MILLIS,
                 refresh = { user.getIdToken(true) },
-                isNetworkError = { it is FirebaseNetworkException },
             )
         ) {
             SessionCheck.VALID -> Unit
