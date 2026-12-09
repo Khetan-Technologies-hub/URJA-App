@@ -23,6 +23,11 @@ export type SavedPrediction = PredictionInput & {
   createdAt: string;
   /** When the server last saved it, ISO-8601. */
   savedAt: string;
+  /** Set once the match is graded (#101). */
+  isGraded?: boolean;
+  pointsAwarded?: number;
+  perfectSweepEarned?: boolean;
+  gradingBreakdown?: string[];
 };
 
 type MatchPredictionView = {
@@ -166,6 +171,14 @@ function readStoredPrediction(uid: string, id: string, value: Record<string, unk
     bonusAnswers: answers as Record<string, string>,
     createdAt: createdAt.toDate().toISOString(),
     savedAt: updatedAt.toDate().toISOString(),
+    ...(value.isGraded === true
+      ? {
+          isGraded: true,
+          pointsAwarded: Number(value.pointsAwarded ?? 0),
+          perfectSweepEarned: value.perfectSweepEarned === true,
+          gradingBreakdown: Array.isArray(value.gradingBreakdown) ? (value.gradingBreakdown as string[]) : [],
+        }
+      : {}),
   };
 }
 

@@ -179,6 +179,57 @@ Each prediction is `{ matchId, pickedWinner, bonusAnswers, createdAt, savedAt }`
 server times. It is stored at `predictions/{uid}/matches/{matchId}` with `uid`, `createdAt` and
 `updatedAt`. Rules let an athlete read only their own; clients can't write any.
 
+## Points, grading and leaderboards (#101)
+
+Points live only on the server.
+
+- `pointLedgers/{uid}/transactions/{id}`: one entry per credit, with a deterministic ID:
+  `welcome`, `prediction_{matchId}`, `checkin_{matchId}` (#85), `adjust_{id}`. Fields: `source`
+  (`PREDICTION`, `ATTENDANCE`, `BONUS`, `REDEMPTION`, `REFUND`, `ADJUSTMENT`), `pointsDelta`,
+  `title`, `detail?`, `matchId?`, `createdBy?`, `createdAt`.
+- `pointsAccounts/{uid}`: `availablePoints` (the wallet, always the sum of the ledger),
+  `totalPoints` (leaderboard points: **prediction points only**, the default for spec §11 Q5),
+  `predictionsGraded`, `predictionsWon`, `displayName`, `collegeId`, `college`.
+
+Every credit (`applyCredit` in `src/points.ts`) writes the entry and updates the account in one
+transaction, and does nothing if the entry already exists. The #85 check-in claim now goes through
+it too.
+
+**Grading.** `gradeMatchOnCompletion` runs when a match goes `LIVE → COMPLETED`.
+- It grades each prediction in its own transaction, with the app's `DefaultPredictionGrader`
+  rules:
+  - the winner earns `winnerPoints`;
+  - each correct bonus answer earns its question's `pointsReward`;
+  - all correct, with at least one question, adds `perfectSweepBonus`.
+- It writes `isGraded`, `pointsAwarded`, `perfectSweepEarned`, `gradingBreakdown` and `gradedAt`
+  on the prediction (`getMyPredictions` returns them), plus the `prediction_{matchId}` entry.
+- Retries are safe. It then rebuilds the leaderboards.
+
+**Config.** `config/points` holds `winnerPoints`, `defaultMarginPoints`,
+`defaultTopPerformerPoints`, `perfectSweepBonus`, `venueCheckInPoints`, `welcomeBonus`,
+`registrationBonus` (0–1000), `maxCheckInsPerDay` (1–20), `rewardTiers` and `ranks`. Until an owner
+saves it, today's app values apply (`DEFAULT_POINTS_CONFIG`). Changes affect future awards only.
+The check-in points and daily limit still use #85's constants, which have the same values.
+
+**Callables.**
+- `updatePointsConfig({ platform, reason?, ...fields })`, owner only. Sends changed fields only;
+  audited.
+- `adjustPoints({ uid, delta, reason, platform })`, owner only. `delta` −10000…10000, not 0;
+  `reason` is required. It refuses to take a balance below 0 (`NEGATIVE_BALANCE`); audited.
+- `awardWelcomeBonus()`, signed in. Credits `welcome` once.
+- `getMyPointLedger()`, signed in. Returns `{ availablePoints, totalPoints, predictionsGraded,
+  predictionsWon, entries }`, newest first.
+- `getLeaderboards()`, signed in. Returns `{ individual, colleges, updatedAt, me }`.
+  - `individual`: top 100 `{ rank, displayName, collegeId, college, totalPoints, predictionsWon,
+    predictionsGraded }`, with no uids. Ties share a rank.
+  - `colleges`: `{ rank, collegeId, college, totalPoints, members }`.
+  - `me`: `{ rank, totalPoints, displayName }`, or `null` before any grading.
+- `getMyRank()`, signed in. Returns `{ me }`.
+
+`leaderboards/individual` and `leaderboards/colleges` are rebuilt after grading and every hour
+(`rebuildLeaderboardsHourly`). Clients can't read or write `pointsAccounts`, `leaderboards` or
+`config`, and they read only their own ledger.
+
 ## Admin roles and audit log
 
 URJA Admin access uses a `role` custom claim: `owner`, `organiser`, `scorer`, `desk` or `viewer`.
