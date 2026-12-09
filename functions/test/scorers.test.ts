@@ -44,6 +44,40 @@ async function signIn(email: string): Promise<SignedIn> {
   return { uid: body.localId, claims };
 }
 
+/** Signs in and returns the refresh token, to check whether a change revoked it. */
+async function refreshTokenFor(email: string): Promise<string> {
+  const response = await fetch(
+    `http://${authHost}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=fake-api-key`,
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password, returnSecureToken: true }) },
+  );
+  const body = (await response.json()) as { refreshToken?: string };
+  assert.ok(response.ok && body.refreshToken);
+  return body.refreshToken;
+}
+
+/** Exchanges a refresh token for a new ID token's claims, or null when the refresh fails. */
+async function refresh(refreshToken: string): Promise<Record<string, unknown> | null> {
+  const response = await fetch(`http://${authHost}/securetoken.googleapis.com/v1/token?key=fake-api-key`, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: refreshToken }).toString(),
+  });
+  if (!response.ok) return null;
+  const body = (await response.json()) as { id_token: string };
+  return JSON.parse(Buffer.from(body.id_token.split(".")[1], "base64url").toString("utf8")) as Record<string, unknown>;
+}
+
+/** Revocation has one-second resolution, so wait past it before a change that might revoke. */
+const nextSecond = () => new Promise((resolve) => setTimeout(resolve, 1100));
+
+/**
+ * When the account's refresh tokens were last revoked. The Auth emulator records revocations here
+ * but still accepts the old refresh token, so tests check this instead of a refused refresh.
+ */
+async function revokedAt(email: string): Promise<string | undefined> {
+  return (await auth.getUserByEmail(email)).tokensValidAfterTime;
+}
+
 async function requestAs(email: string, data: unknown): Promise<AdminRequest<unknown>> {
   const session = await signIn(email);
   return toAdminRequest(data, { uid: session.uid, token: session.claims });
@@ -241,6 +275,71 @@ test("listScorers is for owners and organisers only", async () => {
   assert.equal(scorers.length, 1);
   assert.deepEqual(scorers[0].sportIds, ["cricket"]);
   assert.ok(scorers[0].assignedAt);
+});
+
+test("gaining a sport keeps the scorer signed in; losing one revokes their refresh token", async () => {
+  const token = await refreshTokenFor(SCORER);
+  const before = await revokedAt(SCORER);
+  await nextSecond();
+  await assignSportScorerHandler(await requestAs(OWNER, assign("cricket", SCORER)), firestore, auth);
+  await assignSportScorerHandler(await requestAs(OWNER, assign("football", SCORER)), firestore, auth);
+  assert.equal(await revokedAt(SCORER), before, "a grant must not revoke refresh tokens");
+  // The same session picks up the new claims with an ordinary token refresh.
+  const refreshed = await refresh(token);
+  assert.ok(refreshed);
+  assert.deepEqual([refreshed.role, refreshed.sportIds], ["scorer", ["cricket", "football"]]);
+
+  await nextSecond();
+  await assignSportScorerHandler(await requestAs(OWNER, assign("football", SCORER, false)), firestore, auth);
+  assert.notEqual(await revokedAt(SCORER), before, "removing a sport must revoke refresh tokens");
+  assert.deepEqual((await signIn(SCORER)).claims.sportIds, ["cricket"]);
+});
+
+test("applying a pending assignment at first sign-in doesn't sign the new scorer out", async () => {
+  await assignSportScorerHandler(await requestAs(OWNER, assign("cricket", LATER)), firestore, auth);
+  const created = await auth.createUser({ email: LATER, password });
+  const token = await refreshTokenFor(LATER);
+  const before = await revokedAt(LATER);
+  await nextSecond();
+  assert.ok(await applyPendingScorer(firestore, auth, created));
+  assert.equal(await revokedAt(LATER), before, "applying a pending grant must not revoke refresh tokens");
+  const refreshed = await refresh(token);
+  assert.ok(refreshed);
+  assert.deepEqual(refreshed.sportIds, ["cricket"]);
+});
+
+test("a change to an existing account folds in and deletes its pending record", async () => {
+  // The account exists but its pending record was never applied (e.g. the trigger didn't run).
+  await auth.createUser({ email: LATER, password });
+  await firestore.collection("pendingScorers").doc(pendingId(LATER)).set({ email: LATER, sportIds: ["cricket"] });
+
+  // Removing the pending sport removes it for good.
+  const removed = await assignSportScorerHandler(await requestAs(OWNER, assign("cricket", LATER, false)), firestore, auth);
+  assert.deepEqual([removed.role, removed.sportIds], [null, []]);
+  assert.equal((await firestore.collection("pendingScorers").doc(pendingId(LATER)).get()).exists, false);
+  const profile = await getMyAdminProfileHandler(await requestAs(LATER, {}), firestore, auth);
+  assert.deepEqual(profile, { role: null, sportIds: [], applied: false });
+
+  // Assigning another sport keeps the pending one too, and lists the email once.
+  await firestore.collection("pendingScorers").doc(pendingId(LATER)).set({ email: LATER, sportIds: ["cricket"] });
+  const added = await assignSportScorerHandler(await requestAs(OWNER, assign("football", LATER)), firestore, auth);
+  assert.deepEqual([added.role, added.sportIds], ["scorer", ["cricket", "football"]]);
+  assert.equal((await firestore.collection("pendingScorers").doc(pendingId(LATER)).get()).exists, false);
+  const { scorers } = await listScorersHandler(await requestAs(OWNER, {}), firestore);
+  assert.deepEqual(scorers.map((entry) => [entry.email, entry.pending]), [[LATER, false]]);
+});
+
+test("re-granting a scorer clears the earlier revoke fields", async () => {
+  await assignSportScorerHandler(await requestAs(OWNER, assign("cricket", SCORER)), firestore, auth);
+  await assignSportScorerHandler(await requestAs(OWNER, assign("cricket", SCORER, false)), firestore, auth);
+  const uid = (await auth.getUserByEmail(SCORER)).uid;
+  const revoked = (await firestore.collection("adminUsers").doc(uid).get()).data();
+  assert.ok(revoked?.revokedBy && revoked.revokedAt);
+  await assignSportScorerHandler(await requestAs(OWNER, assign("football", SCORER)), firestore, auth);
+  const regranted = (await firestore.collection("adminUsers").doc(uid).get()).data();
+  assert.deepEqual([regranted?.role, regranted?.active], ["scorer", true]);
+  assert.equal(regranted?.revokedBy, undefined);
+  assert.equal(regranted?.revokedAt, undefined);
 });
 
 // ---- publishMatchUpdate ----

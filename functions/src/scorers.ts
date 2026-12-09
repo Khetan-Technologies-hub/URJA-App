@@ -85,7 +85,13 @@ function nextRole(current: AdminRole | null, sportIds: string[]): AdminRole | nu
   return current === "scorer" ? null : current;
 }
 
-/** Applies a new sport list to a signed-up account: record, audit entry, then claims. */
+/**
+ * Applies a new sport list to a signed-up account: record, audit entry, then claims.
+ *
+ * Any pending assignment for the account's email is folded in first and deleted in the same
+ * transaction, so a pending record never outlives the account it was waiting for (an owner's later
+ * removal can't be undone by an old pending sport). `appliedPending` says whether one existed.
+ */
 async function applyToAccount(
   firestore: Firestore,
   auth: Auth,
@@ -93,17 +99,25 @@ async function applyToAccount(
   email: string,
   change: (current: string[]) => string[],
   audit: { actor: AuditActor; platform: AuditPlatform; action: string; reason?: string },
-): Promise<ScorerChange> {
+): Promise<ScorerChange & { appliedPending: boolean }> {
   const ref = firestore.collection(ADMIN_USERS_COLLECTION).doc(user.uid);
+  const pendingRef = firestore.collection(PENDING_SCORERS_COLLECTION).doc(pendingId(email));
   const result = await firestore.runTransaction(async (transaction) => {
     const snapshot = await transaction.get(ref);
+    const pending = await transaction.get(pendingRef);
     const data = snapshot.data();
     const currentRole = data?.active === true && isAdminRole(data.role) ? (data.role as AdminRole) : null;
     const currentSports = sportIdsOf(data?.sportIds);
-    const sportIds = [...new Set(change(currentSports))].sort();
+    const pendingSports = sportIdsOf(pending.data()?.sportIds);
+    const sportIds = [...new Set(change([...currentSports, ...pendingSports]))].sort();
     const role = nextRole(currentRole, sportIds);
     const changed = role !== currentRole || JSON.stringify(sportIds) !== JSON.stringify([...currentSports].sort());
-    if (!changed) return { role, sportIds, changed };
+    // Gaining a sport needs no sign-out: the claims apply at the next token refresh. Losing a sport,
+    // or any change away from an existing role, revokes refresh tokens so the old access ends.
+    const lostAccess =
+      (currentRole !== null && role !== currentRole) || currentSports.some((id) => !sportIds.includes(id));
+    if (pending.exists) transaction.delete(pendingRef);
+    if (!changed) return { role, sportIds, changed, lostAccess, appliedPending: pending.exists };
     const now = FieldValue.serverTimestamp();
     transaction.set(
       ref,
@@ -114,7 +128,10 @@ async function applyToAccount(
         sportIds,
         sportsAssignedBy: audit.actor.uid,
         sportsAssignedAt: now,
-        ...(role !== currentRole && role !== null ? { grantedBy: audit.actor.uid, grantedAt: now } : {}),
+        // A grant ends any earlier revoke, so its fields must not survive the merge (as in admin.ts).
+        ...(role !== currentRole && role !== null
+          ? { grantedBy: audit.actor.uid, grantedAt: now, revokedBy: FieldValue.delete(), revokedAt: FieldValue.delete() }
+          : {}),
         ...(role === null && currentRole !== null ? { revokedBy: audit.actor.uid, revokedAt: now } : {}),
       },
       { merge: true },
@@ -124,18 +141,34 @@ async function applyToAccount(
       platform: audit.platform,
       action: audit.action,
       target: ref.path,
-      before: snapshot.exists ? { email, role: currentRole, sportIds: currentSports } : null,
+      before:
+        snapshot.exists || pending.exists
+          ? {
+              email,
+              role: currentRole,
+              sportIds: currentSports,
+              ...(pending.exists ? { pendingSportIds: pendingSports } : {}),
+            }
+          : null,
       after: { email, role, sportIds },
       reason: audit.reason,
     });
-    return { role, sportIds, changed };
+    return { role, sportIds, changed, lostAccess, appliedPending: pending.exists };
   });
   // Claims live in Firebase Auth, outside the transaction; a failure here fails the call, and a
   // retry finds the record already changed and re-applies the claims.
   const { sportIds: _old, ...kept } = claimsForRole(user.customClaims, result.role);
   await auth.setCustomUserClaims(user.uid, result.sportIds.length > 0 ? { ...kept, sportIds: result.sportIds } : kept);
-  if (result.changed) await auth.revokeRefreshTokens(user.uid);
-  return { uid: user.uid, email, role: result.role, sportIds: result.sportIds, pending: false, changed: result.changed };
+  if (result.lostAccess) await auth.revokeRefreshTokens(user.uid);
+  return {
+    uid: user.uid,
+    email,
+    role: result.role,
+    sportIds: result.sportIds,
+    pending: false,
+    changed: result.changed,
+    appliedPending: result.appliedPending,
+  };
 }
 
 /**
@@ -159,7 +192,10 @@ export async function assignSportScorerHandler(
   const audit = { actor: caller, platform: input.platform, action: "assignSportScorer", reason: input.reason };
 
   const user = await findUser(auth, input.email);
-  if (user) return applyToAccount(firestore, auth, user, input.email, change, audit);
+  if (user) {
+    const { appliedPending: _applied, ...result } = await applyToAccount(firestore, auth, user, input.email, change, audit);
+    return result;
+  }
 
   // Never signed in: keep the assignment until they do.
   const ref = firestore.collection(PENDING_SCORERS_COLLECTION).doc(pendingId(input.email));
@@ -202,20 +238,19 @@ export const PENDING_ACTOR: AuditActor = { uid: "pending-scorer-assignment", ema
 export async function applyPendingScorer(firestore: Firestore, auth: Auth, user: UserRecord): Promise<ScorerChange | null> {
   const email = user.email?.trim().toLowerCase();
   if (!email) return null;
-  const ref = firestore.collection(PENDING_SCORERS_COLLECTION).doc(pendingId(email));
-  const pending = await ref.get();
-  if (!pending.exists) return null;
-  const sports = sportIdsOf(pending.data()?.sportIds);
-  const result = await applyToAccount(
+  // Cheap check first, so an account with nothing pending never opens a transaction.
+  if (!(await firestore.collection(PENDING_SCORERS_COLLECTION).doc(pendingId(email)).get()).exists) return null;
+  // The transaction re-reads, applies and deletes the pending record, so a concurrent call (the
+  // trigger and getMyAdminProfile together) applies it once and the other finds nothing to do.
+  const { appliedPending, ...result } = await applyToAccount(
     firestore,
     auth,
     user,
     email,
-    (current) => [...current, ...sports],
+    (current) => current,
     { actor: PENDING_ACTOR, platform: "script", action: "applyPendingScorer" },
   );
-  await ref.delete();
-  return result;
+  return appliedPending ? result : null;
 }
 
 /**
@@ -287,7 +322,7 @@ export async function listScorersHandler(
         pending: true,
       };
     }),
-  ].slice(0, 5000);
+  ];
   scorers.sort((a, b) => a.email.localeCompare(b.email));
   return { scorers };
 }

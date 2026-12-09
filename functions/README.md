@@ -228,12 +228,17 @@ when the match has no `sportId`. Nothing is written. Owners and organisers are u
     without a role, or with `desk` or `viewer`, becomes a `scorer`; `owner` and `organiser` keep
     their role.
   - `assign: false` removes it. Removing a scorer's last sport removes the `scorer` role.
-  - Claims (`role`, `organizer`, `sportIds`) are set, and the account's refresh tokens are revoked
-    so the change applies at its next sign-in. Each change is audited (`assignSportScorer`).
+  - Claims (`role`, `organizer`, `sportIds`) are set. Each change is audited (`assignSportScorer`).
+  - Gaining a sport doesn't sign anyone out: the new claims apply at the next ID-token refresh (at
+    most an hour, or at once if the app forces one). Losing a sport, or any change away from an
+    existing role, also revokes the account's refresh tokens, so the old access ends at the next
+    refresh and the scorer has to sign in again.
   - An email that has never signed in gets a pending assignment in
     `pendingScorers/{sha256(email)}`. It applies on that account's first sign-in (the
     `applyPendingScorerOnSignUp` auth trigger) or its first `getMyAdminProfile` call, and is audited
-    as `applyPendingScorer`.
+    as `applyPendingScorer`. Applying it never revokes tokens.
+  - Any change to an account that exists folds in and deletes a pending record for its email in
+    the same transaction, so a pending sport can't come back after the owner removes it.
 - `listScorers()`, owner or organiser. Returns `{ scorers }`: every account with sports, and every
   pending assignment, with `uid` (`null` when pending), `email`, `role`, `sportIds`, `assignedBy`,
   `assignedAt` and `pending`, sorted by email.
@@ -242,7 +247,8 @@ when the match has no `sportId`. Nothing is written. Owners and organisers are u
   `scoring` is `null` for a sport that isn't set up. URJA Admin's scorer portal (#21) builds its
   board from it.
 - `getMyAdminProfile()`, any signed-in account. Applies a pending assignment and returns
-  `{ role, sportIds, applied }`. After `applied: true` the app refreshes its ID token.
+  `{ role, sportIds, applied }`. When `applied` is `true`, or `role`/`sportIds` differ from the ID
+  token's claims, the app forces an ID-token refresh to pick up the new claims.
 
 `pendingScorers` is closed to clients.
 
