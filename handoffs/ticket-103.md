@@ -1,6 +1,6 @@
 # Handoff — Ticket #103
 
-**Ticket:** #103 — Check-in site settings from the URJA Admin app (backend)
+**Ticket:** #103 — [VIJAY] Let organisers save check-in sites from the admin app
 **Branch:** `ticket-103-checkin-sites`, from `main`. Its dependencies, #85, #95 and #96, are merged.
 
 ## Summary
