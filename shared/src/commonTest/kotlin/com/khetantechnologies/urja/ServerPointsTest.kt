@@ -10,7 +10,10 @@ import com.khetantechnologies.urja.data.PointLedgerDto
 import com.khetantechnologies.urja.data.PointsConfigDto
 import com.khetantechnologies.urja.data.RankDto
 import com.khetantechnologies.urja.data.RewardTierDto
+import com.khetantechnologies.urja.data.UserState
+import com.khetantechnologies.urja.data.UserStateRepository
 import com.khetantechnologies.urja.data.clearCachedProfile
+import kotlinx.coroutines.CompletableDeferred
 import com.khetantechnologies.urja.data.istLedgerLabel
 import com.khetantechnologies.urja.model.FestMatch
 import com.khetantechnologies.urja.model.PointSource
@@ -27,7 +30,7 @@ import kotlin.test.assertTrue
 
 /** Points from the server (#102): ledger, leaderboards, config, and no client credits. */
 class ServerPointsTest {
-    private class ServerRepo : DemoUrjaRepository() {
+    private open class ServerRepo : DemoUrjaRepository() {
         var entries = listOf(
             LedgerEntryDto("welcome", "BONUS", 100, "Welcome to URJA 2027", createdAt = "2027-02-18T12:30:00.000Z"),
         )
@@ -101,6 +104,32 @@ class ServerPointsTest {
         store.refreshMatchesNow(userInitiated = true)
         waitFor { store.pointsBalance == 350 }
         assertEquals(PointSource.PREDICTION, store.transactions.first().source)
+    }
+
+    /** Device state answers "nothing saved" only after the server ledger has loaded. */
+    private class LateEmptyUserState : ServerRepo(), UserStateRepository {
+        val ledgerLoaded = CompletableDeferred<Unit>()
+        // getPointsConfig is the last points call before the store applies the ledger.
+        override suspend fun getPointsConfig() = super.getPointsConfig().also { ledgerLoaded.complete(Unit) }
+        override suspend fun loadUserState(userId: String): UserState? {
+            ledgerLoaded.await()
+            // Let the store apply the server ledger first, as happened on the phone.
+            withContext(Dispatchers.Default) { delay(150) }
+            return null
+        }
+        override suspend fun saveUserState(userId: String, state: UserState) {}
+    }
+
+    @Test
+    fun anEmptyDeviceStateNeverWipesTheServerLedger() = runTest {
+        clearCachedProfile()
+        val repo = LateEmptyUserState()
+        val store = UrjaAppStore(authRepo = repo)
+        store.loadInitialData()
+        assertTrue(store.restoreSession())
+        waitFor { repo.ledgerLoaded.isCompleted && store.serverBoards != null }
+        withContext(Dispatchers.Default) { delay(500) }
+        assertEquals(100, store.pointsBalance, "the welcome credit from the server survives")
     }
 
     @Test

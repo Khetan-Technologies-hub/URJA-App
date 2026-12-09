@@ -1034,12 +1034,14 @@ class UrjaAppStore(
                     redeemedVouchers = st.redeemedVouchers
                     starredMatchIds = st.starredMatchIds.toSet()
                     claimedBonusIds = st.claimedBonusIds.toSet()
-                } else if (authRepo is FirebaseUrjaRepository) {
+                } else if (authRepo is FirebaseUrjaRepository || isServerSession) {
                     // A real athlete with no saved state starts clean and never
                     // inherits the demo athlete's seeded history.
                     registrations = emptyList()
                     predictions = emptyMap()
-                    transactions = emptyList()
+                    // The server ledger may already be loaded: clearing it here zeroed the
+                    // balance on the phone test (#102).
+                    if (!usesServerPoints) transactions = emptyList()
                     redeemedVouchers = emptyList()
                     starredMatchIds = emptySet()
                     claimedBonusIds = emptySet()
