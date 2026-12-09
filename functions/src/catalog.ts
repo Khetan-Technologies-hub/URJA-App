@@ -36,9 +36,9 @@ export function invalidField(field: string, message: string): HttpsError {
   return new HttpsError("invalid-argument", message, { field });
 }
 
-type Parser = (value: unknown, field: string) => unknown;
+export type Parser = (value: unknown, field: string) => unknown;
 
-function text(min: number, max: number, pattern?: RegExp, patternHint?: string): Parser {
+export function text(min: number, max: number, pattern?: RegExp, patternHint?: string): Parser {
   return (value, field) => {
     if (typeof value !== "string") {
       throw invalidField(field, `${field} must be text of ${min} to ${max} characters.`);
@@ -54,7 +54,7 @@ function text(min: number, max: number, pattern?: RegExp, patternHint?: string):
   };
 }
 
-function wholeNumber(min: number, max: number): Parser {
+export function wholeNumber(min: number, max: number): Parser {
   return (value, field) => {
     if (typeof value !== "number" || !Number.isInteger(value) || value < min || value > max) {
       throw invalidField(field, `${field} must be a whole number from ${min} to ${max}.`);
@@ -63,7 +63,7 @@ function wholeNumber(min: number, max: number): Parser {
   };
 }
 
-function decimal(min: number, max: number): Parser {
+export function decimal(min: number, max: number): Parser {
   return (value, field) => {
     if (typeof value !== "number" || !Number.isFinite(value) || value < min || value > max) {
       throw invalidField(field, `${field} must be a number from ${min} to ${max}.`);
@@ -72,12 +72,12 @@ function decimal(min: number, max: number): Parser {
   };
 }
 
-const bool: Parser = (value, field) => {
+export const bool: Parser = (value, field) => {
   if (typeof value !== "boolean") throw invalidField(field, `${field} must be true or false.`);
   return value;
 };
 
-function oneOf(values: readonly string[]): Parser {
+export function oneOf(values: readonly string[]): Parser {
   return (value, field) => {
     if (typeof value !== "string" || !values.includes(value)) {
       throw invalidField(field, `${field} must be one of ${values.join(", ")}.`);
@@ -86,7 +86,7 @@ function oneOf(values: readonly string[]): Parser {
   };
 }
 
-const documentId: Parser = (value, field) => {
+export const documentId: Parser = (value, field) => {
   if (typeof value !== "string" || !ID_PATTERN.test(value)) {
     throw invalidField(
       field,
@@ -96,7 +96,7 @@ const documentId: Parser = (value, field) => {
   return value;
 };
 
-const httpsUrl: Parser = (value, field) => {
+export const httpsUrl: Parser = (value, field) => {
   if (typeof value !== "string" || value.length > 500) {
     throw invalidField(field, `${field} must be an https link of up to 500 characters.`);
   }
@@ -111,11 +111,11 @@ const httpsUrl: Parser = (value, field) => {
 };
 
 /** Accepts null to clear an optional field. */
-function nullable(parser: Parser): Parser {
+export function nullable(parser: Parser): Parser {
   return (value, field) => (value === null ? null : parser(value, field));
 }
 
-function list(parser: Parser, maxItems: number, unique = false): Parser {
+export function list(parser: Parser, maxItems: number, unique = false): Parser {
   return (value, field) => {
     if (!Array.isArray(value) || value.length > maxItems) {
       throw invalidField(field, `${field} must be a list of up to ${maxItems} items.`);
@@ -129,7 +129,7 @@ function list(parser: Parser, maxItems: number, unique = false): Parser {
 }
 
 /** An ISO-8601 date-time with a zone, stored as a Timestamp. */
-const instant: Parser = (value, field) => {
+export const instant: Parser = (value, field) => {
   if (
     typeof value !== "string" ||
     !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/.test(value) ||
@@ -143,7 +143,7 @@ const instant: Parser = (value, field) => {
   return Timestamp.fromMillis(Date.parse(value));
 };
 
-function object(fields: Record<string, FieldSpec>): Parser {
+export function object(fields: Record<string, FieldSpec>): Parser {
   return (value, field) => {
     if (typeof value !== "object" || value === null || Array.isArray(value)) {
       throw invalidField(field, `${field} must be an object.`);
@@ -166,7 +166,7 @@ function object(fields: Record<string, FieldSpec>): Parser {
   };
 }
 
-type FieldSpec = {
+export type FieldSpec = {
   parse: Parser;
   /** Must be sent when the document is created. */
   required?: boolean;
@@ -189,17 +189,18 @@ const COMMON_SERVER_FIELDS = ["createdAt", "updatedAt", "updatedBy"];
 
 // ----- Entities ---------------------------------------------------------------------------------
 
-type Doc = Record<string, unknown>;
+export type Doc = Record<string, unknown>;
 
-type LinkReader = {
+export type LinkReader = {
   transaction: Transaction;
   firestore: Firestore;
   id: string;
   existing: Doc | null;
 };
 
-type Entity = {
-  collection: CatalogCollection;
+export type Entity = {
+  /** Firestore collection; the catalogue's five, or a content collection (#106). */
+  collection: string;
   action: string;
   fields: Record<string, FieldSpec>;
   serverFields: string[];
@@ -215,11 +216,28 @@ type Entity = {
   ) => Promise<{ derived?: Doc; afterWrite?: (transaction: Transaction) => void }>;
   /** Fields set only on create, such as `slotsTaken`. */
   onCreate?: Doc;
+  /**
+   * Content that a second person must fact-check before it's published (#106). The server then
+   * tracks `contentEditedBy`, clears `factCheckedBy`/`factCheckedAt` whenever an entity field
+   * changes, and refuses `published: true` unless someone other than the last content editor has
+   * fact-checked it.
+   */
+  factChecked?: boolean;
+  /** When set, the only ID this collection accepts, e.g. `current` for `festConfig` (#106). */
+  fixedId?: string;
+  /**
+   * Fields of fact-checked content that aren't facts, such as `festConfig.minAppVersion`: changing
+   * one keeps the current fact check, so published content stays live (#106).
+   */
+  uncheckedFields?: string[];
 };
 
-async function requireLinked(
+/** Server-owned fields of fact-checked content (#106). */
+export const FACT_CHECK_FIELDS = ["contentEditedBy", "contentVersion", "factCheckedBy", "factCheckedAt"];
+
+export async function requireLinked(
   reader: LinkReader,
-  collection: CatalogCollection,
+  collection: string,
   id: string,
   field: string,
 ): Promise<DocumentData> {
@@ -499,7 +517,11 @@ function parseUpsert(entity: Entity, fields: Record<string, FieldSpec>, value: u
   for (const [key, fieldValue] of Object.entries(data)) {
     if (key === "id" || key === "platform" || key === "reason") continue;
     if (fieldValue === undefined) continue;
-    if (COMMON_SERVER_FIELDS.includes(key) || entity.serverFields.includes(key)) {
+    if (
+      COMMON_SERVER_FIELDS.includes(key) ||
+      entity.serverFields.includes(key) ||
+      (entity.factChecked && FACT_CHECK_FIELDS.includes(key))
+    ) {
       throw invalidField(key, `${key} is set by the server and can't be sent.`);
     }
     const spec = fields[key];
@@ -522,6 +544,10 @@ export async function upsertCatalogDocument(
   const fields = { ...COMMON_FIELDS, ...entity.fields };
   const editable = Object.keys(fields);
   const { id, platform, reason, values } = parseUpsert(entity, fields, request.data);
+  if (entity.fixedId !== undefined && id !== entity.fixedId) {
+    throw invalidField("id", `id must be "${entity.fixedId}" for ${entity.collection}.`);
+  }
+  const serverFields = entity.factChecked ? [...entity.serverFields, ...FACT_CHECK_FIELDS] : entity.serverFields;
   const ref: DocumentReference = firestore.collection(entity.collection).doc(id);
 
   return firestore.runTransaction(async (transaction) => {
@@ -545,11 +571,37 @@ export async function upsertCatalogDocument(
       merged = { ...existing, ...values };
     }
 
+    if (entity.factChecked) {
+      // Any change to the content itself, or to whether it's sample, needs a fresh fact check by
+      // someone else. `contentVersion` counts those changes so a check applies to the version read.
+      const checkedKeys = [
+        ...Object.keys(entity.fields).filter((key) => !entity.uncheckedFields?.includes(key)),
+        "isSample",
+      ];
+      const contentChanged =
+        existing === null ||
+        checkedKeys.some(
+          (key) => JSON.stringify(toJson(existing[key] ?? null)) !== JSON.stringify(toJson(merged[key] ?? null)),
+        );
+      if (contentChanged) {
+        merged.contentEditedBy = caller.uid;
+        merged.contentVersion = (typeof existing?.contentVersion === "number" ? existing.contentVersion : 0) + 1;
+        merged.factCheckedBy = null;
+        merged.factCheckedAt = null;
+      }
+      if (merged.published === true && (typeof merged.factCheckedBy !== "string" || merged.factCheckedBy === merged.contentEditedBy)) {
+        throw new HttpsError(
+          "failed-precondition",
+          "This can't be published until someone other than its last editor has fact-checked it.",
+          { field: "published", reason: "NOT_FACT_CHECKED" },
+        );
+      }
+    }
     entity.validate?.(merged, existing);
     const { derived = {}, afterWrite } =
       (await entity.resolve?.(merged, { transaction, firestore, id, existing })) ?? {};
 
-    const tracked = [...editable, ...entity.serverFields];
+    const tracked = [...editable, ...serverFields];
     const before = existing === null ? null : pick(existing, tracked);
     const after = pick({ ...merged, ...derived }, tracked);
     if (before !== null && sameValues(before, after)) {
