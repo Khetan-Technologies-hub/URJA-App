@@ -1,6 +1,6 @@
 # Handoff — Ticket #107
 
-**Ticket:** #107 — Fest content from the server: countdown, era cards, heritage and legends
+**Ticket:** #107 — [Core] Show fest settings, era and heritage content from the server
 **Branch:** `ticket-107-fest-content-app`, **stacked on `ticket-106-fest-content`** (PR #142), which adds the content collections, rules and callables. Merge #142 first.
 
 ## Summary
