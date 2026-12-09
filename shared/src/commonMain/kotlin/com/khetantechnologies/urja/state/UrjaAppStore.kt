@@ -71,6 +71,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
 /**
@@ -313,6 +315,14 @@ class UrjaAppStore(
     /** The server's leaderboards (#102); `null` until loaded or for the demo athlete. */
     var serverBoards by mutableStateOf<LeaderboardsDto?>(null)
         private set
+
+    /** False while a Firebase athlete's ledger hasn't arrived yet; the UI then shows "…", not 0. */
+    var pointsLoaded by mutableStateOf(false)
+        private set
+
+    /** Whether [pointsBalance] can be shown: always for the demo athlete, once loaded otherwise. */
+    val pointsReady: Boolean
+        get() = !usesServerPoints || pointsLoaded
 
     /** Reward tiers, ranks and point values: the server's config, or the same defaults offline. */
     var pointsConfig by mutableStateOf(PointsConfigDto())
@@ -1015,6 +1025,7 @@ class UrjaAppStore(
         if (isServerSession) storeScope.launch { loadMatches() }
         if (usesServerPoints) {
             transactions = emptyList()
+            pointsLoaded = false
             serverBoards = null
             storeScope.launch {
                 runCatching { pointsRepo.awardWelcomeBonus() }
@@ -1104,6 +1115,7 @@ class UrjaAppStore(
         // The next session loads its own matches; a late response for this one is dropped.
         matchesGeneration++
         serverBoards = null
+        pointsLoaded = false
         pointsConfig = PointsConfigDto()
         resetLiveFeed()
         if (isServerSession) {
@@ -1139,11 +1151,18 @@ class UrjaAppStore(
     suspend fun loadServerPoints() {
         if (!usesServerPoints) return
         val uid = currentUser?.id ?: return
-        val ledger = runCatching { pointsRepo.getMyPointLedger() }.getOrNull()
-        val boards = runCatching { pointsRepo.getLeaderboards() }.getOrNull()
-        val config = runCatching { pointsRepo.getPointsConfig() }.getOrNull()
+        // The three reads are independent: load them together, not one after another.
+        val (ledger, boards, config) = coroutineScope {
+            val ledger = async { runCatching { pointsRepo.getMyPointLedger() }.getOrNull() }
+            val boards = async { runCatching { pointsRepo.getLeaderboards() }.getOrNull() }
+            val config = async { runCatching { pointsRepo.getPointsConfig() }.getOrNull() }
+            Triple(ledger.await(), boards.await(), config.await())
+        }
         if (currentUser?.id != uid || !usesServerPoints) return
-        ledger?.let { transactions = it.entries.map { entry -> entry.toTransaction() } }
+        ledger?.let {
+            transactions = it.entries.map { entry -> entry.toTransaction() }
+            pointsLoaded = true
+        }
         boards?.let { serverBoards = it }
         config?.let { pointsConfig = it }
     }

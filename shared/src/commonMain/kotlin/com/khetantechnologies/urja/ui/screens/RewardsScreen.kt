@@ -108,7 +108,7 @@ fun RewardsScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onPredictOp
                 Column {
                     Text(store.rankTierLabel, style = type.eyebrow, color = Paper.page)
                     Spacer(Modifier.height(2.dp))
-                    Text(formatPoints(coins), style = type.monoBig, color = Paper.page)
+                    Text(if (store.pointsReady) formatPoints(coins) else "…", style = type.monoBig, color = Paper.page)
                 }
                 }
                 Column(horizontalAlignment = Alignment.End) {
