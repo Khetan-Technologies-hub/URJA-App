@@ -33,7 +33,7 @@ fun UrjaAppStore.passportStamps(): List<FestShowcase.PassportStamp> =
     }
 
 /** "an" before a vowel sound (AADI), "a" otherwise (VIRASAT). */
-private fun article(word: String): String = if (word.firstOrNull()?.uppercaseChar() in "AEIOU") "an" else "a"
+private fun article(word: String): String = if (word.firstOrNull()?.uppercaseChar()?.let { it in "AEIOU" } == true) "an" else "a"
 
 /** Ticket stubs: the demo athlete's samples; none for a Firebase athlete until ticketing exists. */
 fun UrjaAppStore.ticketStubs(): List<FestShowcase.TicketStub> =
