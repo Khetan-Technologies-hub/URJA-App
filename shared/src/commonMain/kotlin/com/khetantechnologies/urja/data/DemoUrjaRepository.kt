@@ -566,7 +566,9 @@ open class DemoUrjaRepository :
             coordinatesLabel = "30.3564° N, 76.3647° E",
             sportsHosted = listOf("Cricket", "Opening Ceremony"),
             capacity = 4500,
-            demoDistanceMeters = 58,
+            addressText = "Sample address · North Sports Complex, Thapar campus, Patiala",
+            lat = 30.3564,
+            lng = 76.3647,
         ),
         VenueInfo(
             id = "v_akhada",
@@ -575,7 +577,9 @@ open class DemoUrjaRepository :
             coordinatesLabel = "30.3548° N, 76.3659° E",
             sportsHosted = listOf("Kabaddi", "Kushti / Wrestling", "Mallakhamb"),
             capacity = 2200,
-            demoDistanceMeters = 84,
+            addressText = "Sample address · Central Heritage Plaza, Thapar campus, Patiala",
+            lat = 30.3548,
+            lng = 76.3659,
         ),
         VenueInfo(
             id = "v_bball",
@@ -584,7 +588,9 @@ open class DemoUrjaRepository :
             coordinatesLabel = "30.3539° N, 76.3632° E",
             sportsHosted = listOf("Basketball", "Badminton Annex"),
             capacity = 1400,
-            demoDistanceMeters = 112,
+            addressText = "Sample address · West Arena Block, Thapar campus, Patiala",
+            lat = 30.3539,
+            lng = 76.3632,
         ),
         VenueInfo(
             id = "v_track",
@@ -593,7 +599,9 @@ open class DemoUrjaRepository :
             coordinatesLabel = "30.3555° N, 76.3681° E",
             sportsHosted = listOf("Hockey", "Football", "Javelin & Track", "Kho-Kho"),
             capacity = 3200,
-            demoDistanceMeters = 132,
+            addressText = "Sample address · East Stadium Oval, Thapar campus, Patiala",
+            lat = 30.3555,
+            lng = 76.3681,
         ),
         VenueInfo(
             id = "v_chess",
@@ -602,7 +610,9 @@ open class DemoUrjaRepository :
             coordinatesLabel = "30.3542° N, 76.3644° E",
             sportsHosted = listOf("Chess / Chaturanga"),
             capacity = 650,
-            demoDistanceMeters = 45,
+            addressText = "Sample address · Main Auditorium Wing, Thapar campus, Patiala",
+            lat = 30.3542,
+            lng = 76.3644,
         ),
         VenueInfo(
             id = "v_archery",
@@ -611,7 +621,9 @@ open class DemoUrjaRepository :
             coordinatesLabel = "30.3512° N, 76.3668° E",
             sportsHosted = listOf("Archery"),
             capacity = 400,
-            demoDistanceMeters = 176,
+            addressText = "Sample address · South Practice Fields, Thapar campus, Patiala",
+            lat = 30.3512,
+            lng = 76.3668,
         ),
     )
 

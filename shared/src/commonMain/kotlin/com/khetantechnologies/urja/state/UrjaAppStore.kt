@@ -8,6 +8,8 @@ import com.khetantechnologies.urja.data.AuthRepository
 import com.khetantechnologies.urja.data.CachedPoints
 import com.khetantechnologies.urja.util.currentTimeMillis
 import com.khetantechnologies.urja.data.CatalogRepository
+import com.khetantechnologies.urja.model.CollegeInfo
+import com.khetantechnologies.urja.model.OTHER_COLLEGE_ID
 import com.khetantechnologies.urja.data.FestContentRepository
 import com.khetantechnologies.urja.util.currentTimeMillis
 import com.khetantechnologies.urja.model.EraContent
@@ -559,6 +561,16 @@ class UrjaAppStore(
         private set
     var venues by mutableStateOf<List<VenueInfo>>(emptyList())
         private set
+
+    /** Participating colleges for the profile form (#105); empty for the demo catalogue. */
+    var colleges by mutableStateOf<List<CollegeInfo>>(emptyList())
+        private set
+
+    /** The server catalogue's load state; `IDLE` when the catalogue is the demo one (#105). */
+    var catalogueLoad by mutableStateOf(CatalogueLoad.IDLE)
+        private set
+    private var catalogueGeneration = 0
+    private val demoCatalogue: CatalogRepository = DemoUrjaRepository()
     private var seedLeaderboard by mutableStateOf<List<LeaderboardEntry>>(emptyList())
 
     var isDataLoaded by mutableStateOf(false)
@@ -570,8 +582,13 @@ class UrjaAppStore(
         // Server content is read after sign-in (the rules require it); Firebase users never see
         // the sample content meanwhile (#107).
         if (!contentRepo.servesServerContent) applyContent(contentRepo, catalogRepo)
-        events = catalogRepo.getEvents()
-        venues = catalogRepo.getVenues()
+        // Likewise the server catalogue: until an athlete is signed in nothing is shown, and
+        // Firebase users never see the demo catalogue (#105).
+        if (!catalogRepo.servesServerCatalogue) {
+            events = catalogRepo.getEvents()
+            venues = catalogRepo.getVenues()
+            colleges = catalogRepo.getColleges()
+        }
         // A demo-only store has its matches before sign-in (links opened at launch resolve against
         // them). A server-backed store loads them when a session starts, never demo data first.
         if (!matchRepo.servesServerFixtures && currentUser == null) {
@@ -983,6 +1000,7 @@ class UrjaAppStore(
      */
     suspend fun refreshMatchesNow(userInitiated: Boolean = false) {
         if (!isServerSession || currentUser == null) return
+        if (catalogueLoad == CatalogueLoad.FAILED) storeScope.launch { loadCatalogue() }
         // Points follow the same pull-to-refresh, so a new grading shows (#102).
         if (usesServerPoints) storeScope.launch { loadServerPoints() }
         when (matchesLoad) {
@@ -1118,6 +1136,24 @@ class UrjaAppStore(
         feedbackMessage = toast
         celebrationTick += 1
         if (isServerSession) storeScope.launch { loadMatches() }
+        if (catalogRepo.servesServerCatalogue) {
+            if (isDemo) {
+                // The demo athlete browses the demo catalogue, as before.
+                val generation = ++catalogueGeneration
+                catalogueLoad = CatalogueLoad.IDLE
+                storeScope.launch {
+                    val demoEvents = demoCatalogue.getEvents()
+                    val demoVenues = demoCatalogue.getVenues()
+                    // Signed out (or into another account) meanwhile: this load belongs to nobody.
+                    if (generation != catalogueGeneration) return@launch
+                    events = demoEvents
+                    venues = demoVenues
+                    colleges = emptyList()
+                }
+            } else {
+                storeScope.launch { loadCatalogue() }
+            }
+        }
         if (contentRepo.servesServerContent) {
             if (isDemo) {
                 contentGeneration++
@@ -1223,6 +1259,13 @@ class UrjaAppStore(
         currentUser = null
         // The next session loads its own matches; a late response for this one is dropped.
         matchesGeneration++
+        if (catalogRepo.servesServerCatalogue) {
+            catalogueGeneration++
+            events = emptyList()
+            venues = emptyList()
+            colleges = emptyList()
+            catalogueLoad = CatalogueLoad.IDLE
+        }
         if (contentRepo.servesServerContent) {
             contentGeneration++
             clearContent()
@@ -1360,7 +1403,40 @@ class UrjaAppStore(
      * athlete (or a new device) goes straight into the app.
      */
     val needsProfileSetup: Boolean
-        get() = currentUser?.hasCompletedProfile != true
+        get() = currentUser?.hasCompletedProfile != true || needsCollegePick
+
+    /**
+     * True when the server lists colleges but the athlete hasn't picked one: profiles saved before
+     * #105 only have a typed college. They keep loading, and the profile form asks for a pick.
+     */
+    val needsCollegePick: Boolean
+        get() {
+            val user = currentUser ?: return false
+            return colleges.isNotEmpty() && user.collegeId.isBlank()
+        }
+
+    /**
+     * Loads events, venues and colleges from the server (#105). A failure keeps the lists empty,
+     * never demo data, and pull-to-refresh retries it.
+     */
+    suspend fun loadCatalogue() {
+        val generation = ++catalogueGeneration
+        catalogueLoad = CatalogueLoad.LOADING
+        try {
+            val loadedEvents = catalogRepo.getEvents()
+            val loadedVenues = catalogRepo.getVenues()
+            val loadedColleges = catalogRepo.getColleges()
+            if (generation != catalogueGeneration) return
+            events = loadedEvents
+            venues = loadedVenues
+            colleges = loadedColleges
+            catalogueLoad = CatalogueLoad.READY
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (failure: Exception) {
+            if (generation == catalogueGeneration) catalogueLoad = CatalogueLoad.FAILED
+        }
+    }
 
     /**
      * Saves the mandatory academic + contact details onto the Google-verified profile and
@@ -1371,12 +1447,19 @@ class UrjaAppStore(
         branch: String,
         college: String,
         phone: String,
+        /** A `colleges` id or [OTHER_COLLEGE_ID]; required when the server lists colleges. */
+        collegeId: String = "",
     ): Result<UserProfile> {
         val user = currentUser
             ?: return Result.failure(IllegalStateException("Sign in again to finish your profile."))
         val cleanRoll = rollNumber.trim()
         val cleanBranch = branch.trim()
-        val cleanCollege = college.trim()
+        val picked = colleges.firstOrNull { it.id == collegeId }
+        if (colleges.isNotEmpty() && picked == null && collegeId != OTHER_COLLEGE_ID) {
+            return Result.failure(IllegalArgumentException("Pick your college from the list, or choose Other."))
+        }
+        // A picked college is saved by its listed name, so leaderboards group it correctly.
+        val cleanCollege = picked?.name ?: college.trim()
         val cleanPhone = phone.trim()
         if (cleanRoll.length < 3) {
             return Result.failure(IllegalArgumentException("Enter your roll number."))
@@ -1396,6 +1479,7 @@ class UrjaAppStore(
             college = cleanCollege,
             phone = cleanPhone,
             profileComplete = true,
+            collegeId = if (colleges.isEmpty()) user.collegeId else collegeId,
         )
         // Persist first so a backend failure keeps the athlete on the form with an error
         // instead of silently letting them in with an unsaved profile.
@@ -1918,6 +2002,9 @@ fun defaultEraForDay(dayNumber: Int): UrjaEra = when (dayNumber) {
 }
 
 /** The current session's match list load (#93). */
+/** Where the server catalogue (#105) is. */
+enum class CatalogueLoad { IDLE, LOADING, READY, FAILED }
+
 sealed interface MatchesLoad {
     /** Signed out: nothing to load. */
     data object Idle : MatchesLoad

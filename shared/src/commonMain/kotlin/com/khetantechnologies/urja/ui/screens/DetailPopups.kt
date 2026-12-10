@@ -172,7 +172,7 @@ fun LegendDetailPopup(legend: LegendProfile, onClose: () -> Unit) {
 }
 
 @Composable
-fun VenueDetailPopup(venue: VenueInfo, onClose: () -> Unit) {
+fun VenueDetailPopup(venue: VenueInfo, onClose: () -> Unit, todaysMatches: List<com.khetantechnologies.urja.model.FestMatch> = emptyList()) {
     val type = LocalPaperType.current
     DetailSheet(onClose = onClose) {
         ImageHeader(painterResource(Res.drawable.venue_photo), venue.name)
@@ -186,8 +186,11 @@ fun VenueDetailPopup(venue: VenueInfo, onClose: () -> Unit) {
         LabelValue("Capacity", venue.capacity.toString())
         Spacer(Modifier.height(Space.xs))
         LabelValue("Sports hosted", venue.sportsHosted.joinToString(", "))
-        Spacer(Modifier.height(Space.xs))
-        LabelValue("Demo distance", "${venue.demoDistanceMeters} m")
+        Spacer(Modifier.height(Space.sm))
+        VenueLocation(venue)
+        Spacer(Modifier.height(Space.sm))
+        Text("TODAY HERE", style = type.eyebrow, color = Paper.mutedInk)
+        VenueToday(todaysMatches)
     }
 }
 

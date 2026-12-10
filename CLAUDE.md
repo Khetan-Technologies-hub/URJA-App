@@ -117,6 +117,11 @@ See `docs/BACKLOG.md` for the full epic and ticket structure (E0.1–E5.7).
   - They also reload after a verified check-in. The last server copy is saved per account for an instant balance and offline use; a failed first load with nothing saved shows Retry on Rewards.
   - Leaderboards and rank are in the store, but no screen shows them yet.
   - The demo athlete keeps the demo ledger and board.
+- **Server catalogue (#105):**
+  - Signed-in athletes read published `events`, `venues`, `colleges` and `sports` from Firestore once signed in. They never see the demo catalogue; a failed load shows nothing and pull-to-refresh retries it. A document that can't be read is skipped; the rest still show.
+  - The profile form picks a college from the list, or Other with a typed name, and `users/{uid}.collegeId` is saved (`"other"` for Other). Older profiles with only a typed college still load, and are asked to pick one.
+  - Leaderboards group a listed college by `collegeId`, and Other by its typed name, so unlisted colleges never share one row.
+  - Venues show their address, an "Open in Maps" link and today's matches (IST). The demo athlete keeps the sample catalogue.
 - **Fest content (#107):**
   - Signed-in athletes read the published `festConfig/current`, which drives the countdown, edition, dates and day → era.
   - They also read `eraContent` (era hero cards and key moments), heritage sports, legends (with images via Coil, listed on the era screen their `era` names; none = VIRASAT; each section loads and fails on its own), past editions, milestones and champions. These load once signed in; pull-to-refresh reloads them, and an app resume does only when they're over 15 minutes old.

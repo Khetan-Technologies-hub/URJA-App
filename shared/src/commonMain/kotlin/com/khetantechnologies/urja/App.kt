@@ -310,7 +310,17 @@ fun App() {
                         }
                         is UrjaRoute.VenueDetail -> {
                             val venue = store.venues.firstOrNull { it.id == route.venueId }
-                            if (venue != null) VenueDetailPopup(venue = venue, onClose = { close(route) })
+                            if (venue != null) {
+                                VenueDetailPopup(
+                                    venue = venue,
+                                    onClose = { close(route) },
+                                    todaysMatches = com.khetantechnologies.urja.data.matchesAtVenueToday(
+                                        store.matches,
+                                        venue.id,
+                                        com.khetantechnologies.urja.util.currentTimeMillis(),
+                                    ),
+                                )
+                            }
                         }
                         else -> Unit
                     }

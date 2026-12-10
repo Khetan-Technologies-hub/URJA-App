@@ -183,7 +183,7 @@ export function applyCredit(
     predictionsGraded: Number(account.predictionsGraded ?? 0) + (prediction ? 1 : 0),
     predictionsWon: Number(account.predictionsWon ?? 0) + (prediction?.won ? 1 : 0),
     displayName: typeof profile.name === "string" && profile.name.trim() ? profile.name.trim() : "Athlete",
-    collegeId: typeof profile.collegeId === "string" ? profile.collegeId : null,
+    collegeId: listedCollegeId(profile.collegeId),
     college: typeof profile.college === "string" ? profile.college : null,
     updatedAt: now,
     ...(context.account.exists ? {} : { createdAt: now }),
@@ -285,6 +285,19 @@ export async function getPointsConfigHandler(request: SignedInRequest, firestore
 
 export const LEADERBOARD_SIZE = 100;
 
+/** `users/{uid}.collegeId` when the athlete picked "Other" in the app (#105). */
+export const OTHER_COLLEGE_ID = "other";
+
+/**
+ * The `colleges` id an athlete belongs to, or null. "Other" (#105) is not a college: those
+ * athletes are grouped by the name they typed, so unlisted colleges never share one row.
+ */
+export function listedCollegeId(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const id = value.trim();
+  return id && id !== OTHER_COLLEGE_ID ? id : null;
+}
+
 /**
  * Rebuilds `leaderboards/individual` (top 100 by prediction points) and `leaderboards/colleges`
  * (every college's total). Runs after grading and on a schedule. Display names and colleges only:
@@ -297,7 +310,8 @@ export async function rebuildLeaderboards(firestore: Firestore): Promise<{ indiv
     .filter((data) => Number(data.predictionsGraded ?? 0) > 0)
     .map((data) => ({
       displayName: String(data.displayName ?? "Athlete"),
-      collegeId: typeof data.collegeId === "string" ? data.collegeId : null,
+      // Accounts written before #105's "Other" fix may still hold "other".
+      collegeId: listedCollegeId(data.collegeId),
       college: typeof data.college === "string" ? data.college : null,
       totalPoints: Number(data.totalPoints ?? 0),
       predictionsWon: Number(data.predictionsWon ?? 0),
