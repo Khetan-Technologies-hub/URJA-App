@@ -1330,9 +1330,12 @@ class UrjaAppStore(
      * Loads the organisers' published content (#107), one section at a time: a section that fails
      * keeps what it showed before (empty on first load), never sample content, and the others still
      * update. A failed section makes the next app resume retry instead of waiting 15 minutes.
+     * Content is as old as the moment it was requested, so a load that finishes late can't make
+     * it look newer than it is.
      */
     suspend fun loadFestContent() {
         val generation = ++contentGeneration
+        val requestedAt = nowMillis()
         var allLoaded = true
         suspend fun <T> section(read: suspend () -> T, apply: (T) -> Unit) {
             val value = try {
@@ -1354,7 +1357,7 @@ class UrjaAppStore(
         section({ catalogRepo.getPastEditions() }) { pastEditions = it }
         section({ catalogRepo.getUdaanMilestones() }) { udaanMilestones = it }
         section({ catalogRepo.getVijayFutureChampions() }) { futureChampions = it }
-        if (allLoaded && generation == contentGeneration) contentLoadedAtMillis = nowMillis()
+        if (allLoaded && generation == contentGeneration) contentLoadedAtMillis = requestedAt
     }
 
     /**
