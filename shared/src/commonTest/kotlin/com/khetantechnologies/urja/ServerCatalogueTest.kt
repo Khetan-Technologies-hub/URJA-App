@@ -6,6 +6,7 @@ import com.khetantechnologies.urja.data.EventDoc
 import com.khetantechnologies.urja.data.VenueDoc
 import com.khetantechnologies.urja.data.clearCachedProfile
 import com.khetantechnologies.urja.data.matchesAtVenueToday
+import com.khetantechnologies.urja.data.readEach
 import com.khetantechnologies.urja.data.toCollegeInfo
 import com.khetantechnologies.urja.data.toSportEvent
 import com.khetantechnologies.urja.data.toVenueInfo
@@ -59,6 +60,19 @@ class ServerCatalogueTest {
         assertEquals("https://maps.example/turf", venue.copy(mapsUrl = "https://maps.example/turf").mapLink)
         assertNull(venue.copy(lat = null).mapLink)
         assertEquals(CollegeInfo("c1", "Thapar Institute", "TIET", "Patiala"), CollegeDoc("Thapar Institute", "TIET", "Patiala").toCollegeInfo("c1"))
+    }
+
+    @Test
+    fun aDocumentThatCantBeReadIsSkippedAndTheRestStillShow() {
+        val docs = listOf("good", "malformed", "nameless", "also good")
+        val read: (String) -> String? = { doc ->
+            when (doc) {
+                "malformed" -> throw IllegalArgumentException("expected Double, found String")
+                "nameless" -> null
+                else -> doc
+            }
+        }
+        assertEquals(listOf("good", "also good"), readEach(docs, read))
     }
 
     @Test

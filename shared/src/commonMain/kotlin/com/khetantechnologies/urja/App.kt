@@ -370,7 +370,7 @@ internal fun TabShell(store: UrjaAppStore, tabStates: SaveableStateHolder) {
     val header = @Composable {
         UrjaHeader(
             era = store.activeEra,
-            coins = store.pointsBalance,
+            coins = store.pointsBalance.takeIf { store.pointsReady },
             unread = true,
             onCoins = { store.selectTab(FestTab.REWARDS) },
             onBell = { store.navigate(UrjaRoute.Sheet(FestModal.NOTIFICATIONS)) },

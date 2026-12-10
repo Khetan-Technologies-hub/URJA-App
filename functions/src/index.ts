@@ -41,6 +41,18 @@ import {
   upsertUdaanMilestoneHandler,
 } from "./content.js";
 import { getMyPredictionsHandler, savePredictionHandler } from "./predictions.js";
+import { gradeCompletedMatch, isCompletion } from "./grading.js";
+import {
+  adjustPointsHandler,
+  awardWelcomeBonusHandler,
+  getLeaderboardsHandler,
+  getMyPointLedgerHandler,
+  getMyRankHandler,
+  getPointsConfigHandler,
+  rebuildLeaderboards,
+  updatePointsConfigHandler,
+} from "./points.js";
+import { getAdminMatchesHandler, importFixturesHandler, upsertFixtureHandler } from "./fixtures.js";
 import { toAdminRequest } from "./roles.js";
 import {
   applyPendingScorer,
@@ -179,6 +191,48 @@ export const upsertUdaanMilestone = onCall(async (request) => upsertUdaanMilesto
 export const upsertFutureChampion = onCall(async (request) => upsertFutureChampionHandler(toAdminRequest(request.data, request.auth), firestore));
 export const factCheckContent = onCall(async (request) => factCheckContentHandler(toAdminRequest(request.data, request.auth), firestore));
 export const listContent = onCall(async (request) => listContentHandler(toAdminRequest(request.data, request.auth), firestore));
+// Points (#101). Athletes read their own; owners configure and adjust; grading runs on completion.
+const signedIn = (request: { data: unknown; auth?: { uid: string } }) => ({
+  data: request.data,
+  auth: request.auth ? { uid: request.auth.uid } : null,
+});
+
+export const awardWelcomeBonus = onCall(async (request) => awardWelcomeBonusHandler(signedIn(request), firestore));
+export const getMyPointLedger = onCall(async (request) => getMyPointLedgerHandler(signedIn(request), firestore));
+export const getLeaderboards = onCall(async (request) => getLeaderboardsHandler(signedIn(request), firestore));
+export const getMyRank = onCall(async (request) => getMyRankHandler(signedIn(request), firestore));
+export const getPointsConfig = onCall(async (request) => getPointsConfigHandler(signedIn(request), firestore));
+export const updatePointsConfig = onCall(async (request) => updatePointsConfigHandler(toAdminRequest(request.data, request.auth), firestore));
+export const adjustPoints = onCall(async (request) => adjustPointsHandler(toAdminRequest(request.data, request.auth), firestore));
+
+/**
+ * Grades every prediction once a match goes LIVE → COMPLETED. Retries are safe (idempotent).
+ * Predictions are graded one transaction each, so a busy match gets the 9-minute event maximum
+ * rather than the 60-second default. Needs the collection-group index on `matchId` (#143).
+ */
+export const gradeMatchOnCompletion = onDocumentUpdated({ document: "matches/{matchId}", retry: true, timeoutSeconds: 540 }, async (event) => {
+  if (!isCompletion(event.data?.before.data(), event.data?.after.data())) return;
+  const result = await gradeCompletedMatch(firestore, event.params.matchId);
+  logger.info("Graded predictions.", result);
+});
+
+/** Keeps the leaderboards fresh even when nothing is graded (profile names, adjustments). */
+export const rebuildLeaderboardsHourly = onSchedule("every 60 minutes", async () => {
+  await rebuildLeaderboards(firestore);
+});
+
+// Fixtures (#97). Owner or organiser write; any admin role reads drafts.
+export const upsertFixture = onCall(async (request) =>
+  upsertFixtureHandler(toAdminRequest(request.data, request.auth), firestore),
+);
+
+export const importFixtures = onCall(async (request) =>
+  importFixturesHandler(toAdminRequest(request.data, request.auth), firestore),
+);
+
+export const getAdminMatches = onCall(async (request) =>
+  getAdminMatchesHandler(toAdminRequest(request.data, request.auth), firestore),
+);
 
 export const deliverMatchNotifications = onDocumentUpdated(
   { document: "matches/{matchId}", retry: true },

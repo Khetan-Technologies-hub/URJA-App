@@ -52,14 +52,17 @@ class FirebaseUrjaRepository : DemoUrjaRepository(), UserStateRepository, Profil
 
     /*
      * The fest catalogue (#105). Only `published == true` documents are asked for, as the rules
-     * require. Any failure throws, so the store shows an error instead of the demo catalogue.
+     * require. A failed query throws, so the store shows an error instead of the demo catalogue;
+     * a single document that can't be decoded is skipped, so it never blanks the whole list.
      */
     private suspend fun <T> published(collection: String, read: (DocumentSnapshot) -> T?): List<T> =
-        Firebase.firestore.collection(collection)
-            .where { "published" equalTo true }
-            .get()
-            .documents
-            .mapNotNull(read)
+        readEach(
+            Firebase.firestore.collection(collection)
+                .where { "published" equalTo true }
+                .get()
+                .documents,
+            read,
+        )
 
     override suspend fun getEvents(): List<SportEvent> {
         val sportNames = published("sports") { it.id to it.data(SportDoc.serializer()).name }.toMap()
@@ -136,6 +139,23 @@ class FirebaseUrjaRepository : DemoUrjaRepository(), UserStateRepository, Profil
     } catch (e: Exception) {
         throw PredictionRefusedException(predictionRefusalMessage("UNKNOWN", null), e)
     }
+
+    // --- Points (#102): the server ledger, leaderboards and config (URJA-App#101). ---
+
+    override val servesServerPoints: Boolean get() = true
+
+    override suspend fun awardWelcomeBonus() {
+        Firebase.functions.httpsCallable("awardWelcomeBonus", timeout = MATCHES_TIMEOUT).invoke()
+    }
+
+    override suspend fun getMyPointLedger(): PointLedgerDto =
+        Firebase.functions.httpsCallable("getMyPointLedger", timeout = MATCHES_TIMEOUT).invoke().data(PointLedgerDto.serializer())
+
+    override suspend fun getLeaderboards(): LeaderboardsDto =
+        Firebase.functions.httpsCallable("getLeaderboards", timeout = MATCHES_TIMEOUT).invoke().data(LeaderboardsDto.serializer())
+
+    override suspend fun getPointsConfig(): PointsConfigDto =
+        Firebase.functions.httpsCallable("getPointsConfig", timeout = MATCHES_TIMEOUT).invoke().data(PointsConfigDto.serializer())
 
     /** `getMyPredictions` (#100). Throws on any failure; the store keeps what it had. */
     override suspend fun getMyPredictions(): List<UserPrediction> =

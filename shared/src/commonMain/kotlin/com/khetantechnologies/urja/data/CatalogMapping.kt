@@ -61,6 +61,19 @@ data class CollegeDoc(
     val city: String = "",
 )
 
+/**
+ * Reads each item with [read], skipping any that can't be read (a malformed document) or that
+ * [read] rejects with null. One bad catalogue document must not hide all the others.
+ */
+fun <D, T> readEach(items: List<D>, read: (D) -> T?): List<T> =
+    items.mapNotNull { item ->
+        try {
+            read(item)
+        } catch (malformed: Exception) {
+            null
+        }
+    }
+
 private fun era(value: String): UrjaEra = UrjaEra.entries.firstOrNull { it.name == value } ?: UrjaEra.VIJAY
 
 private fun category(value: String): SportCategory =
