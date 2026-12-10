@@ -51,6 +51,7 @@ import {
   rebuildLeaderboards,
   updatePointsConfigHandler,
 } from "./points.js";
+import { getAdminMatchesHandler, importFixturesHandler, upsertFixtureHandler } from "./fixtures.js";
 import { toAdminRequest } from "./roles.js";
 import {
   applyPendingScorer,
@@ -217,6 +218,19 @@ export const gradeMatchOnCompletion = onDocumentUpdated({ document: "matches/{ma
 export const rebuildLeaderboardsHourly = onSchedule("every 60 minutes", async () => {
   await rebuildLeaderboards(firestore);
 });
+
+// Fixtures (#97). Owner or organiser write; any admin role reads drafts.
+export const upsertFixture = onCall(async (request) =>
+  upsertFixtureHandler(toAdminRequest(request.data, request.auth), firestore),
+);
+
+export const importFixtures = onCall(async (request) =>
+  importFixturesHandler(toAdminRequest(request.data, request.auth), firestore),
+);
+
+export const getAdminMatches = onCall(async (request) =>
+  getAdminMatchesHandler(toAdminRequest(request.data, request.auth), firestore),
+);
 
 export const deliverMatchNotifications = onDocumentUpdated(
   { document: "matches/{matchId}", retry: true },
