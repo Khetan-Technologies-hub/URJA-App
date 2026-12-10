@@ -45,12 +45,17 @@ fun ContinuousMarquee(
     val speedPxPerSecond = with(density) { velocity.toPx() }
     val gapPx = with(density) { gap.roundToPx() }
     var offsetPx by remember { mutableFloatStateOf(0f) }
+    // One copy plus its gap, measured below; the offset wraps at it so it never grows large
+    // enough to lose float precision (and jitter) after hours on screen. A plain holder, not
+    // state: measure writes it and only the frame loop reads it.
+    val cyclePx = remember { intArrayOf(0) }
     LaunchedEffect(speedPxPerSecond) {
         var last = withFrameNanos { it }
         while (true) {
             withFrameNanos { now ->
                 // Frames only run while the screen is shown, so the strip simply pauses off screen.
-                offsetPx += speedPxPerSecond * ((now - last) / 1_000_000_000f)
+                val next = offsetPx + speedPxPerSecond * ((now - last) / 1_000_000_000f)
+                offsetPx = if (cyclePx[0] > 0) next % cyclePx[0] else next
                 last = now
             }
         }
@@ -61,13 +66,17 @@ fun ContinuousMarquee(
         val width = first.maxOfOrNull { it.width } ?: 0
         val height = first.maxOfOrNull { it.height } ?: 0
         val cycle = width + gapPx
-        val copies = if (cycle <= 0) 1 else constraints.maxWidth / cycle + 2
+        cyclePx[0] = cycle
+        // A strip with no width limit (inside a horizontal scroller) would need endless copies.
+        val stripWidth = if (constraints.hasBoundedWidth) constraints.maxWidth else width
+        val copies = if (cycle <= 0) 1 else stripWidth / cycle + 2
         val all = listOf(first) + (1 until copies).map { index ->
             subcompose(index) { Box(Modifier.clearAndSetSemantics {}) { Row { content() } } }.map { it.measure(unbounded) }
         }
-        // Reading the offset here only re-places the copies each frame; nothing recomposes.
-        val shift = if (cycle > 0) (offsetPx % cycle) else 0f
-        layout(constraints.maxWidth, height) {
+        layout(stripWidth, height) {
+            // The offset is read only here, in placement: each frame re-places the copies, with
+            // no new measure or recomposition.
+            val shift = if (cycle > 0) (offsetPx % cycle) else 0f
             all.forEachIndexed { index, placeables ->
                 val x = (index * cycle - shift).roundToInt()
                 placeables.forEach { it.placeRelative(x, 0) }

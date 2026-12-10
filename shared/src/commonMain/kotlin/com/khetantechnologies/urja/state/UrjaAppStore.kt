@@ -936,10 +936,6 @@ class UrjaAppStore(
     }
 
     /**
-     * Loads the session's matches (#93). A server session calls the server and, on failure or an
-     * empty list, shows that state: it never falls back to demo matches. Also the Retry action.
-     */
-    /**
      * When the fixtures on screen were saved on this device, while they are the saved copy: at
      * launch until the server answers, and after a load fails (offline). Null once fresh.
      */
@@ -970,9 +966,21 @@ class UrjaAppStore(
         if (isServerSession) fixtureCache.write(CachedFixtures(uid, nowMillis(), fresh))
     }
 
+    /**
+     * The generation of the [loadMatches] call still waiting for the server, or null. While saved
+     * fixtures show, the list is already [MatchesLoad.Ready], so this (not [matchesLoad]) is how a
+     * quiet refresh knows a first load is running and leaves it alone.
+     */
+    private var loadingGeneration: Int? = null
+
+    /**
+     * Loads the session's matches (#93). A server session calls the server and, on failure or an
+     * empty list, shows that state: it never falls back to demo matches. Also the Retry action.
+     */
     suspend fun loadMatches() {
         if (currentUser == null) return
         val generation = ++matchesGeneration
+        loadingGeneration = generation
         val source = if (isServerSession) matchRepo else demoMatchRepo
         // Saved fixtures stay on screen while the server is asked; otherwise show the spinner.
         val showingSaved = isServerSession && fixturesSavedAtMillis != null && matches.isNotEmpty()
@@ -980,10 +988,12 @@ class UrjaAppStore(
         val result = try {
             Result.success(source.getInitialMatches())
         } catch (e: CancellationException) {
+            if (loadingGeneration == generation) loadingGeneration = null
             throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
+        if (loadingGeneration == generation) loadingGeneration = null
         if (generation != matchesGeneration) return
         result
             .onSuccess {
@@ -1057,6 +1067,9 @@ class UrjaAppStore(
             is MatchesLoad.Error -> return loadMatches()
             MatchesLoad.Ready -> Unit
         }
+        // Saved fixtures on screen while the first load asks the server: that answer is on its
+        // way, so a resume or pull doesn't send a second request that would discard it.
+        if (loadingGeneration == matchesGeneration) return
         if (isRefreshing) {
             refreshAgain = true
             return

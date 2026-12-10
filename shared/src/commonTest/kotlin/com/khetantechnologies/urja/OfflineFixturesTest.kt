@@ -117,7 +117,55 @@ class OfflineFixturesTest {
     @Test
     fun theNoteSaysHowOldTheFixturesAre() {
         // 1_800_000_000_000 is 08:00 AM in UTC+0 (2027-01-15).
-        assertEquals("Offline · last updated 08:00 AM", savedFixturesNoteText(1_800_000_000_000, offline = true) { 0 })
-        assertEquals("Saved fixtures from 08:00 AM · updating…", savedFixturesNoteText(1_800_000_000_000, offline = false) { 0 })
+        val saved = 1_800_000_000_000L
+        val laterThatDay = saved + 6 * HOUR
+        assertEquals("Offline · last updated 08:00 AM", savedFixturesNoteText(saved, offline = true, nowMillis = laterThatDay) { 0 })
+        assertEquals("Saved fixtures from 08:00 AM · updating…", savedFixturesNoteText(saved, offline = false, nowMillis = laterThatDay) { 0 })
+    }
+
+    @Test
+    fun aCopyFromAnEarlierDayCarriesItsDate() {
+        val saved = 1_800_000_000_000L // 2027-01-15 08:00 UTC
+        val twoDaysLater = saved + 2 * 24 * HOUR
+        assertEquals(
+            "Offline · last updated 15 Jan, 08:00 AM",
+            savedFixturesNoteText(saved, offline = true, nowMillis = twoDaysLater) { 0 },
+        )
+        // The day is the viewer's: 08:00 UTC on the 15th is 01:30 PM on the 15th in IST, and
+        // 11 PM IST that night is still the same day, so no date.
+        assertEquals(
+            "Offline · last updated 01:30 PM",
+            savedFixturesNoteText(saved, offline = true, nowMillis = saved + 9 * HOUR + 30 * MINUTE) { 330 },
+        )
+        // Past midnight IST it is the next day.
+        assertEquals(
+            "Offline · last updated 15 Jan, 01:30 PM",
+            savedFixturesNoteText(saved, offline = true, nowMillis = saved + 11 * HOUR) { 330 },
+        )
+    }
+
+    @Test
+    fun aResumeWhileSavedFixturesShowDoesNotAskTheServerTwice() = runTest {
+        val cache = MemoryCache().apply { saved = CachedFixtures("athlete-1", 2_000L, fixtures().take(1)) }
+        val gate = CompletableDeferred<Unit>()
+        var calls = 0
+        val repo = ServerRepo("athlete-1") { calls++; gate.await(); fixtures() }
+        val store = launch(repo, cache, now = 9_000L)
+        waitFor { calls == 1 }
+        // App resume (or a pull) while the first load is still waiting on the server.
+        store.refreshMatchesNow()
+        assertEquals(1, calls, "a second getMatches would discard the first answer")
+
+        gate.complete(Unit)
+        waitFor { store.fixturesSavedAtMillis == null }
+        assertEquals(2, store.matches.size)
+        // Once fresh, a resume refreshes as before.
+        store.refreshMatchesNow()
+        assertEquals(2, calls)
+    }
+
+    private companion object {
+        const val MINUTE = 60_000L
+        const val HOUR = 60 * MINUTE
     }
 }

@@ -78,12 +78,14 @@ fun MatchesLoadState(
                 return true
             }
             // Saved fixtures on screen (instant launch, or offline): say how old they are.
+            // The live feed's own offline note stands down while this one shows (one note, not two).
             store.fixturesSavedAtMillis?.let { savedAt ->
+                val now = rememberNowMillis(periodMillis = 60_000L)
                 Text(
-                    savedFixturesNoteText(savedAt, offline = store.fixturesOffline),
+                    savedFixturesNoteText(savedAt, offline = store.fixturesOffline, nowMillis = now),
                     style = LocalPaperType.current.meta,
                     color = Paper.mutedInk,
-                    modifier = modifier
+                    modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = Space.xs)
                         .testTag("saved-fixtures-note")
@@ -97,18 +99,18 @@ fun MatchesLoadState(
 
 /**
  * "Offline · last updated 10:42 AM" when the server can't be reached, or "Saved fixtures from
- * 10:42 AM · updating…" while it's being asked.
+ * 10:42 AM · updating…" while it's being asked. A copy saved on an earlier day carries its date
+ * ("Offline · last updated 14 Jan, 10:42 AM"), so an old copy never reads as today's.
  */
 fun savedFixturesNoteText(
     savedAtMillis: Long,
     offline: Boolean,
+    nowMillis: Long,
     utcOffsetMinutes: (Long) -> Int = ::localUtcOffsetMinutes,
-): String =
-    if (offline) {
-        offlineNoteText(savedAtMillis, utcOffsetMinutes)
-    } else {
-        "Saved fixtures from ${MatchTiming.clockText(savedAtMillis, utcOffsetMinutes(savedAtMillis))} · updating…"
-    }
+): String {
+    val saved = MatchTiming.whenText(savedAtMillis, nowMillis, utcOffsetMinutes)
+    return if (offline) "Offline · last updated $saved" else "Saved fixtures from $saved · updating…"
+}
 
 /**
  * The current time, refreshed every [periodMillis] while on screen, for countdowns that tick

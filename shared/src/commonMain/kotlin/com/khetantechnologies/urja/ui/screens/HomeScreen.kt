@@ -5,7 +5,6 @@ import androidx.compose.ui.semantics.text
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.khetantechnologies.urja.util.SpokenScore
 import com.khetantechnologies.urja.ui.components.ContinuousMarquee
-
 import com.khetantechnologies.urja.ui.components.MatchesLoadState
 import com.khetantechnologies.urja.ui.components.LiveFeedEffect
 import com.khetantechnologies.urja.ui.components.LiveFeedOfflineNote
@@ -58,7 +57,6 @@ import androidx.compose.foundation.lazy.LazyRow
 
 import androidx.compose.foundation.lazy.items
 
-import androidx.compose.foundation.horizontalScroll
 
 import androidx.compose.foundation.rememberScrollState
 
@@ -363,7 +361,7 @@ fun HomeScreen(
 
         Spacer(Modifier.height(Space.sm))
 
-        LiveFeedOfflineNote(store)
+        LiveFeedOfflineNote(store, besideSavedFixturesNote = true)
 
         LazyRow(
 
