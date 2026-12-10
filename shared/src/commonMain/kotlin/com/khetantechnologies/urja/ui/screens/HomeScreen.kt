@@ -273,49 +273,16 @@ fun HomeScreen(
 
 
         if (hero != null) {
-
-
-
             MatchdayCard(
-
-
-
                 hero = hero,
-
-
-
                 onPrimary = {
-
-
-
                     when {
-
-
-
                         hero.live || hero.primary == PrimaryCta.WATCH_LIVE -> onTab(FestTab.LIVE)
-
-
-
                         hero.primary == PrimaryCta.PREDICT -> onTab(FestTab.LIVE)
-
-
-
                         else -> onModal(FestModal.TICKET_STUB)
-
-
-
                     }
-
-
-
                 },
-
-
-
             )
-
-
-
         }
 
 

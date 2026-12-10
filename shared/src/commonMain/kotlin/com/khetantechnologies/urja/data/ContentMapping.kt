@@ -83,6 +83,7 @@ data class LegendDoc(
     val quote: String? = null,
     val imageDescription: String = "",
     val imageUrl: String? = null,
+    val era: String? = null,
 )
 
 @Serializable
@@ -168,6 +169,7 @@ fun LegendDoc.toLegend(id: String): LegendProfile? =
         quote = quote.orEmpty(),
         imageDescription = imageDescription,
         imageUrl = imageUrl?.takeIf { it.startsWith("https://") },
+        era = era?.let(::eraOf),
     )
 
 /** College ids are shown by name ([collegeNames]); an unknown id shows nothing. */

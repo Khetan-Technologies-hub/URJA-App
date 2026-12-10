@@ -139,50 +139,59 @@ fun EraDetailScreen(
 
 @Composable
 private fun AadiContent(store: UrjaAppStore, accent: com.khetantechnologies.urja.ui.theme.EraAccent, traditional: Boolean, onSportOpen: (String) -> Unit = {}, onLegendOpen: (String) -> Unit = {}) {
-    val type = LocalPaperType.current
-    SectionHeader("Heritage sports", "Where it all began", accent)
-    store.aadiSports.forEach { sport ->
-        HeritageSportCard(sport, accent, traditional, onClick = { onSportOpen(sport.id) })
-        Spacer(Modifier.height(Space.sm))
-    }
-    if (store.aadiSports.isEmpty()) {
-        EmptyNote("Heritage sports loading…")
-    }
-    Spacer(Modifier.height(Space.md))
-    SectionHeader("Legends of the origin", "Voices from the past", accent)
-    store.legends.filter { it.eraYears.contains("19") || it.sport.contains("Traditional", ignoreCase = true) }
-        .take(3)
-        .forEach { legend -> LegendCard(legend, accent, traditional, onClick = { onLegendOpen(legend.id) }) }
+    // An empty section is hidden: until the organisers publish it there is nothing to show (#107).
+    HeritageSection(store.aadiSports, "Where it all began", accent, traditional, onSportOpen)
+    LegendsSection(store.legendsFor(UrjaEra.AADI), "Legends of the origin", "Voices from the past", accent, traditional, onLegendOpen)
 }
 
 @Composable
 private fun VirasatContent(store: UrjaAppStore, accent: com.khetantechnologies.urja.ui.theme.EraAccent, traditional: Boolean, onSportOpen: (String) -> Unit = {}, onLegendOpen: (String) -> Unit = {}) {
-    val type = LocalPaperType.current
-    SectionHeader("Heritage sports", "Traditions passed down", accent)
-    store.virasatSports.forEach { sport ->
+    HeritageSection(store.virasatSports, "Traditions passed down", accent, traditional, onSportOpen)
+    LegendsSection(store.legendsFor(UrjaEra.VIRASAT), "Legends of the legacy", "The golden era", accent, traditional, onLegendOpen)
+}
+
+@Composable
+private fun HeritageSection(
+    sports: List<HeritageSport>,
+    subtitle: String,
+    accent: com.khetantechnologies.urja.ui.theme.EraAccent,
+    traditional: Boolean,
+    onSportOpen: (String) -> Unit,
+) {
+    if (sports.isEmpty()) return
+    SectionHeader("Heritage sports", subtitle, accent)
+    sports.forEach { sport ->
         HeritageSportCard(sport, accent, traditional, onClick = { onSportOpen(sport.id) })
         Spacer(Modifier.height(Space.sm))
     }
-    if (store.virasatSports.isEmpty()) {
-        EmptyNote("Heritage sports loading…")
-    }
     Spacer(Modifier.height(Space.md))
-    SectionHeader("Legends of the legacy", "The golden era", accent)
-    store.legends.take(4).forEach { legend -> LegendCard(legend, accent, traditional, onClick = { onLegendOpen(legend.id) }) }
+}
+
+@Composable
+private fun LegendsSection(
+    legends: List<LegendProfile>,
+    title: String,
+    subtitle: String,
+    accent: com.khetantechnologies.urja.ui.theme.EraAccent,
+    traditional: Boolean,
+    onLegendOpen: (String) -> Unit,
+) {
+    if (legends.isEmpty()) return
+    SectionHeader(title, subtitle, accent)
+    legends.forEach { legend -> LegendCard(legend, accent, traditional, onClick = { onLegendOpen(legend.id) }) }
 }
 
 @Composable
 private fun UdaanContent(store: UrjaAppStore, accent: com.khetantechnologies.urja.ui.theme.EraAccent, onVenueOpen: (String) -> Unit = {}) {
     val type = LocalPaperType.current
-    SectionHeader("Transformation", "From fields to world arenas", accent)
-    store.udaanMilestones.forEach { m ->
-        MilestoneCard(m, accent)
-        Spacer(Modifier.height(Space.sm))
+    if (store.udaanMilestones.isNotEmpty()) {
+        SectionHeader("Transformation", "From fields to world arenas", accent)
+        store.udaanMilestones.forEach { m ->
+            MilestoneCard(m, accent)
+            Spacer(Modifier.height(Space.sm))
+        }
+        Spacer(Modifier.height(Space.md))
     }
-    if (store.udaanMilestones.isEmpty()) {
-        EmptyNote("Milestones loading…")
-    }
-    Spacer(Modifier.height(Space.md))
     SectionHeader("Venues", "Where it happens", accent)
     store.venues.take(4).forEach { v ->
         VenueRow(v, accent, onClick = { onVenueOpen(v.id) })
@@ -195,15 +204,14 @@ private fun VijayContent(store: UrjaAppStore, accent: com.khetantechnologies.urj
     val type = LocalPaperType.current
     val checkInMatch = store.checkInMatch
     val nextPredictableMatchId = store.nextPredictableMatch?.id
-    SectionHeader("Future champions", "Next-gen athletes", accent)
-    store.futureChampions.forEach { c ->
-        ChampionCard(c, accent)
-        Spacer(Modifier.height(Space.sm))
+    if (store.futureChampions.isNotEmpty()) {
+        SectionHeader("Future champions", "Next-gen athletes", accent)
+        store.futureChampions.forEach { c ->
+            ChampionCard(c, accent)
+            Spacer(Modifier.height(Space.sm))
+        }
+        Spacer(Modifier.height(Space.md))
     }
-    if (store.futureChampions.isEmpty()) {
-        EmptyNote("Champions loading…")
-    }
-    Spacer(Modifier.height(Space.md))
     SectionHeader("Rewards economy", "Points, goodies, leaderboard", accent)
     Text(
         "Earn points via check-ins, predictions and QR checkpoints. Redeem them for goodies at the pickup desk.",
@@ -364,8 +372,3 @@ private fun ChampionCard(c: com.khetantechnologies.urja.model.FutureChampion, ac
     }
 }
 
-@Composable
-private fun EmptyNote(text: String) {
-    val type = LocalPaperType.current
-    Text(text, style = type.meta, color = Paper.mutedInk)
-}

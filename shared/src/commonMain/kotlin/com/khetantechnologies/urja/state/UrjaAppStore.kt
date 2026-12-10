@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import com.khetantechnologies.urja.data.AuthRepository
 import com.khetantechnologies.urja.data.CatalogRepository
 import com.khetantechnologies.urja.data.FestContentRepository
+import com.khetantechnologies.urja.util.currentTimeMillis
 import com.khetantechnologies.urja.model.EraContent
 import com.khetantechnologies.urja.model.EraHero
 import com.khetantechnologies.urja.model.FestConfig
@@ -92,6 +93,8 @@ class UrjaAppStore(
     private val checkInRepo: CheckInRepository? = (authRepo as? CheckInRepository),
     /** One GPS fix per check-in step (#86). */
     private val deviceLocation: DeviceLocation = platformDeviceLocation(),
+    /** Wall-clock time, replaceable in tests (#107 content refresh). */
+    private val nowMillis: () -> Long = ::currentTimeMillis,
 ) {
     private val storeScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -434,11 +437,21 @@ class UrjaAppStore(
         (catalogRepo as? FestContentRepository) ?: DemoUrjaRepository()
     private var contentGeneration = 0
 
+    /** When the server content last loaded (0 = never), so a resume reloads it at most every 15 minutes. */
+    private var contentLoadedAtMillis = 0L
+
     /** The era of a fest day: from the published config, else the four days walk the four eras. */
     fun eraForDay(dayNumber: Int): UrjaEra = festConfig?.eraForDay(dayNumber) ?: defaultEraForDay(dayNumber)
 
     /** The hero card for [era], with its hero match applied; null when there is no content. */
     fun eraHero(era: UrjaEra): EraHero? = eraContent[era]?.toHero(matches)
+
+    /**
+     * The legends an era screen lists, by the organisers' `era` (#107). A legend without an era
+     * belongs to VIRASAT, the legacy chapter.
+     */
+    fun legendsFor(era: UrjaEra): List<LegendProfile> =
+        legends.filter { (it.era ?: UrjaEra.VIRASAT) == era }
 
     var aadiSports by mutableStateOf<List<HeritageSport>>(emptyList())
         private set
@@ -853,6 +866,13 @@ class UrjaAppStore(
         // Restarts the live feed if its listener had failed.
         ensureLiveFeed()
         storeScope.launch { refreshMatchesNow(userInitiated) }
+        // Fest content (#107): every pull-to-refresh, so a changed festConfig shows; on resume only
+        // when it is older than 15 minutes, to keep Firestore reads down during the fest.
+        if (contentRepo.servesServerContent &&
+            (userInitiated || nowMillis() - contentLoadedAtMillis >= CONTENT_RESUME_REFRESH_MS)
+        ) {
+            storeScope.launch { loadFestContent() }
+        }
         // Saved picks that failed to load earlier are fetched again (#100).
         if (predictionsLoadFailed) storeScope.launch { loadServerPredictions() }
     }
@@ -866,8 +886,6 @@ class UrjaAppStore(
      */
     suspend fun refreshMatchesNow(userInitiated: Boolean = false) {
         if (!isServerSession || currentUser == null) return
-        // Fest content follows the same refresh, so a changed festConfig shows (#107).
-        if (contentRepo.servesServerContent) storeScope.launch { loadFestContent() }
         when (matchesLoad) {
             MatchesLoad.Loading, MatchesLoad.Idle -> return
             is MatchesLoad.Error -> return loadMatches()
@@ -1133,6 +1151,7 @@ class UrjaAppStore(
     }
 
     private fun clearContent() {
+        contentLoadedAtMillis = 0L
         festConfig = null
         eraContent = emptyMap()
         aadiSports = emptyList()
@@ -1167,6 +1186,7 @@ class UrjaAppStore(
             pastEditions = editions
             udaanMilestones = milestones
             futureChampions = champions
+            contentLoadedAtMillis = nowMillis()
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (ignored: Exception) {
@@ -1713,7 +1733,9 @@ fun selectCheckInMatch(matches: List<FestMatch>): FestMatch? =
         .sortedBy { it.dayNumber }
         .firstOrNull()
 
-/** The current session's match list load (#93). */
+/** A resume reloads the fest content (#107) only when it is older than this. */
+const val CONTENT_RESUME_REFRESH_MS = 15 * 60 * 1000L
+
 /** The four fest days walk the four eras, when no published config says otherwise. */
 fun defaultEraForDay(dayNumber: Int): UrjaEra = when (dayNumber) {
     1 -> UrjaEra.AADI
@@ -1722,6 +1744,7 @@ fun defaultEraForDay(dayNumber: Int): UrjaEra = when (dayNumber) {
     else -> UrjaEra.VIJAY
 }
 
+/** The current session's match list load (#93). */
 sealed interface MatchesLoad {
     /** Signed out: nothing to load. */
     data object Idle : MatchesLoad

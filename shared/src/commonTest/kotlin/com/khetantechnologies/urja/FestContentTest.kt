@@ -81,6 +81,8 @@ class FestContentTest {
         assertEquals("https://img.example/asha.jpg", legend.imageUrl)
         assertEquals("Asha lifting the cup", legend.imageDescription)
         assertNull(LegendDoc(name = "Ravi", imageUrl = "http://insecure/x.jpg").toLegend("l2")!!.imageUrl)
+        assertEquals(UrjaEra.AADI, LegendDoc(name = "Asha", era = "AADI").toLegend("l3")!!.era)
+        assertNull(LegendDoc(name = "Asha", era = "MODERN").toLegend("l4")!!.era, "an unknown era is dropped")
         val edition = PastEditionDoc(year = 2026, championCollegeId = "col_tiet", runnerUpCollegeId = "col_gone")
             .toPastEdition(mapOf("col_tiet" to "Thapar Institute"))!!
         assertEquals("Thapar Institute" to "", edition.championCollege to edition.runnerUpCollege)
@@ -137,7 +139,7 @@ class FestContentTest {
         // The organisers publish festConfig; a refresh shows the new countdown and day → era.
         repo.config = FestConfig("12th Edition", "TIET", start, end, listOf(FestDay(4, "2027-02-21", UrjaEra.AADI)))
         waitFor { store.matchesLoad !is com.khetantechnologies.urja.state.MatchesLoad.Loading }
-        store.refreshMatchesNow(userInitiated = true)
+        store.refreshMatches(userInitiated = true)
         waitFor { store.festConfig != null }
         assertEquals("12th Edition", store.festConfig?.editionLabel)
         assertEquals(UrjaEra.AADI, store.eraForDay(4))
@@ -150,6 +152,57 @@ class FestContentTest {
         store.signOut()
         assertNull(store.festConfig)
         assertTrue(store.eraContent.isEmpty())
+    }
+
+    @Test
+    fun aResumeReloadsContentAtMostEvery15Minutes() = runTest {
+        clearCachedProfile()
+        var now = start
+        val repo = object : DemoUrjaRepository() {
+            var configReads = 0
+            override val servesServerFixtures: Boolean get() = true
+            override val servesServerContent: Boolean get() = true
+            override suspend fun getInitialMatches(): List<FestMatch> = emptyList()
+            override suspend fun getFestConfig(): FestConfig? {
+                configReads++
+                return null
+            }
+            override suspend fun getEraContent(): Map<UrjaEra, EraContent> =
+                mapOf(UrjaEra.AADI to EraContent(UrjaEra.AADI, "Server hero"))
+            override suspend fun restoreSession(): UserProfile = ServerRepo().restoreSession()
+        }
+        val store = UrjaAppStore(authRepo = repo, nowMillis = { now })
+        store.loadInitialData()
+        assertTrue(store.restoreSession())
+        waitFor { store.eraContent.isNotEmpty() }
+        waitFor { store.matchesLoad !is com.khetantechnologies.urja.state.MatchesLoad.Loading }
+        assertEquals(1, repo.configReads)
+
+        // A resume (and a finished match's re-fetch) soon after: no content reload.
+        now += 60_000
+        store.refreshMatches()
+        store.refreshMatchesNow()
+        withContext(Dispatchers.Default) { delay(200) }
+        assertEquals(1, repo.configReads)
+
+        // Pull-to-refresh always reloads.
+        store.refreshMatches(userInitiated = true)
+        waitFor { repo.configReads == 2 }
+
+        // A resume after 15 minutes reloads.
+        now += com.khetantechnologies.urja.state.CONTENT_RESUME_REFRESH_MS
+        store.refreshMatches()
+        waitFor { repo.configReads == 3 }
+    }
+
+    @Test
+    fun eraScreensListLegendsByTheirEra() = runTest {
+        val store = UrjaAppStore()
+        store.loadInitialData()
+        assertEquals(listOf("leg_balbir", "leg_dhyanchand", "leg_jadhav"), store.legendsFor(UrjaEra.AADI).map { it.id }.sorted())
+        assertTrue(store.legendsFor(UrjaEra.VIRASAT).none { it.era == UrjaEra.AADI })
+        assertEquals(store.legends.size, store.legendsFor(UrjaEra.AADI).size + store.legendsFor(UrjaEra.VIRASAT).size)
+        assertTrue(store.legendsFor(UrjaEra.UDAAN).isEmpty())
     }
 
     @Test
