@@ -93,13 +93,15 @@ class FestContentTest {
     private class ServerRepo : DemoUrjaRepository() {
         var config: FestConfig? = null
         var fail = false
+        var failLegends = false
         override val servesServerFixtures: Boolean get() = true
         override val servesServerContent: Boolean get() = true
         override suspend fun getInitialMatches(): List<FestMatch> = emptyList()
         override suspend fun getFestConfig(): FestConfig? = if (fail) throw IllegalStateException("offline") else config
         override suspend fun getEraContent(): Map<UrjaEra, EraContent> =
             mapOf(UrjaEra.AADI to EraContent(UrjaEra.AADI, "Server hero", primaryCta = PrimaryCta.TICKET))
-        override suspend fun getLegends(): List<LegendProfile> = emptyList()
+        override suspend fun getLegends(): List<LegendProfile> =
+            if (failLegends) throw IllegalStateException("offline") else emptyList()
         override suspend fun getAadiOriginSports() = emptyList<com.khetantechnologies.urja.model.HeritageSport>()
         override suspend fun getVirasatTraditionalSports() = emptyList<com.khetantechnologies.urja.model.HeritageSport>()
         override suspend fun getPastEditions() = emptyList<com.khetantechnologies.urja.model.PastEdition>()
@@ -148,6 +150,14 @@ class FestContentTest {
         repo.fail = true
         store.loadFestContent()
         assertEquals("12th Edition", store.festConfig?.editionLabel)
+
+        // Each section loads on its own: failing legends don't hold back a new festConfig.
+        repo.fail = false
+        repo.failLegends = true
+        repo.config = repo.config!!.copy(editionLabel = "13th Edition")
+        store.loadFestContent()
+        assertEquals("13th Edition", store.festConfig?.editionLabel)
+        assertEquals("Server hero", store.eraHero(UrjaEra.AADI)?.title)
 
         store.signOut()
         assertNull(store.festConfig)
@@ -203,6 +213,20 @@ class FestContentTest {
         assertTrue(store.legendsFor(UrjaEra.VIRASAT).none { it.era == UrjaEra.AADI })
         assertEquals(store.legends.size, store.legendsFor(UrjaEra.AADI).size + store.legendsFor(UrjaEra.VIRASAT).size)
         assertTrue(store.legendsFor(UrjaEra.UDAAN).isEmpty())
+    }
+
+    @Test
+    fun predictOpensTheHeroMatchWhileOpenElseTheNextOne() = runTest {
+        val store = UrjaAppStore()
+        store.loadInitialData()
+        val next = store.nextPredictableMatch!!
+        val open = store.matches.last { store.grader.canPredict(it) }
+        val closed = store.matches.firstOrNull { !store.grader.canPredict(it) }
+        fun hero(matchId: String?) = EraContent(UrjaEra.VIJAY, "Finals", heroMatchId = matchId, primaryCta = PrimaryCta.PREDICT)
+            .toHero(store.matches)
+        assertEquals(open.id, store.predictMatchIdFor(hero(open.id)))
+        assertEquals(next.id, store.predictMatchIdFor(hero(null)))
+        if (closed != null) assertEquals(next.id, store.predictMatchIdFor(hero(closed.id)))
     }
 
     @Test

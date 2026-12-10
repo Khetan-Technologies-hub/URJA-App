@@ -422,6 +422,7 @@ private fun TabContent(store: UrjaAppStore, tabStates: SaveableStateHolder, modi
                     onModal = openSheet,
                     onEraOpen = { store.navigate(UrjaRoute.EraDetail(it)) },
                     onMatchOpen = openMatch,
+                    onPredictOpen = { store.navigate(UrjaRoute.PredictMatch(it)) },
                 )
                 FestTab.SCHEDULE -> ScheduleScreen(
                     store,

@@ -447,6 +447,14 @@ class UrjaAppStore(
     fun eraHero(era: UrjaEra): EraHero? = eraContent[era]?.toHero(matches)
 
     /**
+     * Where an era hero's "Predict & Win" goes (#107): its own match while it can still be
+     * predicted, else the next match open for predictions; null when none is open.
+     */
+    fun predictMatchIdFor(hero: EraHero): String? =
+        hero.matchId?.let { id -> matches.firstOrNull { it.id == id } }?.takeIf { grader.canPredict(it) }?.id
+            ?: nextPredictableMatch?.id
+
+    /**
      * The legends an era screen lists, by the organisers' `era` (#107). A legend without an era
      * belongs to VIRASAT, the legacy chapter.
      */
@@ -1163,35 +1171,34 @@ class UrjaAppStore(
     }
 
     /**
-     * Loads the organisers' published content (#107). It's all or nothing: a failure keeps what
-     * was shown before (empty on first load), never sample content, and the next refresh retries.
+     * Loads the organisers' published content (#107), one section at a time: a section that fails
+     * keeps what it showed before (empty on first load), never sample content, and the others still
+     * update. A failed section makes the next app resume retry instead of waiting 15 minutes.
      */
     suspend fun loadFestContent() {
         val generation = ++contentGeneration
-        try {
-            val config = contentRepo.getFestConfig()
-            val eras = contentRepo.getEraContent()
-            val aadi = catalogRepo.getAadiOriginSports()
-            val virasat = catalogRepo.getVirasatTraditionalSports()
-            val loadedLegends = catalogRepo.getLegends()
-            val editions = catalogRepo.getPastEditions()
-            val milestones = catalogRepo.getUdaanMilestones()
-            val champions = catalogRepo.getVijayFutureChampions()
-            if (generation != contentGeneration) return
-            festConfig = config
-            eraContent = eras
-            aadiSports = aadi
-            virasatSports = virasat
-            legends = loadedLegends
-            pastEditions = editions
-            udaanMilestones = milestones
-            futureChampions = champions
-            contentLoadedAtMillis = nowMillis()
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (ignored: Exception) {
-            // Keep the last content; pull-to-refresh tries again.
+        var allLoaded = true
+        suspend fun <T> section(read: suspend () -> T, apply: (T) -> Unit) {
+            val value = try {
+                read()
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (ignored: Exception) {
+                allLoaded = false
+                return
+            }
+            // Signed out, or a newer load started: this answer belongs to nobody.
+            if (generation == contentGeneration) apply(value)
         }
+        section({ contentRepo.getFestConfig() }) { festConfig = it }
+        section({ contentRepo.getEraContent() }) { eraContent = it }
+        section({ catalogRepo.getAadiOriginSports() }) { aadiSports = it }
+        section({ catalogRepo.getVirasatTraditionalSports() }) { virasatSports = it }
+        section({ catalogRepo.getLegends() }) { legends = it }
+        section({ catalogRepo.getPastEditions() }) { pastEditions = it }
+        section({ catalogRepo.getUdaanMilestones() }) { udaanMilestones = it }
+        section({ catalogRepo.getVijayFutureChampions() }) { futureChampions = it }
+        if (allLoaded && generation == contentGeneration) contentLoadedAtMillis = nowMillis()
     }
 
     /**

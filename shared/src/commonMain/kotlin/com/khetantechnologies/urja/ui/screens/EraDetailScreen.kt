@@ -128,8 +128,8 @@ fun EraDetailScreen(
         when (era) {
             UrjaEra.AADI -> AadiContent(store, accent, traditional, onSportOpen, onLegendOpen)
             UrjaEra.VIRASAT -> VirasatContent(store, accent, traditional, onSportOpen, onLegendOpen)
-            UrjaEra.UDAAN -> UdaanContent(store, accent, onVenueOpen)
-            UrjaEra.VIJAY -> VijayContent(store, accent, onPredictOpen, onVenueCheckInOpen)
+            UrjaEra.UDAAN -> UdaanContent(store, accent, traditional, onVenueOpen, onLegendOpen)
+            UrjaEra.VIJAY -> VijayContent(store, accent, traditional, onPredictOpen, onVenueCheckInOpen, onLegendOpen)
         }
 
         Spacer(Modifier.height(Space.lg))
@@ -179,10 +179,11 @@ private fun LegendsSection(
     if (legends.isEmpty()) return
     SectionHeader(title, subtitle, accent)
     legends.forEach { legend -> LegendCard(legend, accent, traditional, onClick = { onLegendOpen(legend.id) }) }
+    Spacer(Modifier.height(Space.md))
 }
 
 @Composable
-private fun UdaanContent(store: UrjaAppStore, accent: com.khetantechnologies.urja.ui.theme.EraAccent, onVenueOpen: (String) -> Unit = {}) {
+private fun UdaanContent(store: UrjaAppStore, accent: com.khetantechnologies.urja.ui.theme.EraAccent, traditional: Boolean, onVenueOpen: (String) -> Unit = {}, onLegendOpen: (String) -> Unit = {}) {
     val type = LocalPaperType.current
     if (store.udaanMilestones.isNotEmpty()) {
         SectionHeader("Transformation", "From fields to world arenas", accent)
@@ -192,6 +193,7 @@ private fun UdaanContent(store: UrjaAppStore, accent: com.khetantechnologies.urj
         }
         Spacer(Modifier.height(Space.md))
     }
+    LegendsSection(store.legendsFor(UrjaEra.UDAAN), "Legends of the transformation", "Who changed the game", accent, traditional, onLegendOpen)
     SectionHeader("Venues", "Where it happens", accent)
     store.venues.take(4).forEach { v ->
         VenueRow(v, accent, onClick = { onVenueOpen(v.id) })
@@ -200,7 +202,7 @@ private fun UdaanContent(store: UrjaAppStore, accent: com.khetantechnologies.urj
 }
 
 @Composable
-private fun VijayContent(store: UrjaAppStore, accent: com.khetantechnologies.urja.ui.theme.EraAccent, onPredictOpen: (String) -> Unit = {}, onVenueCheckInOpen: (String) -> Unit = {}) {
+private fun VijayContent(store: UrjaAppStore, accent: com.khetantechnologies.urja.ui.theme.EraAccent, traditional: Boolean, onPredictOpen: (String) -> Unit = {}, onVenueCheckInOpen: (String) -> Unit = {}, onLegendOpen: (String) -> Unit = {}) {
     val type = LocalPaperType.current
     val checkInMatch = store.checkInMatch
     val nextPredictableMatchId = store.nextPredictableMatch?.id
@@ -212,6 +214,7 @@ private fun VijayContent(store: UrjaAppStore, accent: com.khetantechnologies.urj
         }
         Spacer(Modifier.height(Space.md))
     }
+    LegendsSection(store.legendsFor(UrjaEra.VIJAY), "Legends of the future", "Champions in the making", accent, traditional, onLegendOpen)
     SectionHeader("Rewards economy", "Points, goodies, leaderboard", accent)
     Text(
         "Earn points via check-ins, predictions and QR checkpoints. Redeem them for goodies at the pickup desk.",

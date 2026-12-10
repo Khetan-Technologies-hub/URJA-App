@@ -197,6 +197,7 @@ fun HomeScreen(
 
         onEraOpen: (UrjaEra) -> Unit = { store.selectEra(it) },
     onMatchOpen: (String) -> Unit = {},
+    onPredictOpen: (String) -> Unit = {},
 ) {
 
     val type = LocalPaperType.current
@@ -278,7 +279,9 @@ fun HomeScreen(
                 onPrimary = {
                     when {
                         hero.live || hero.primary == PrimaryCta.WATCH_LIVE -> onTab(FestTab.LIVE)
-                        hero.primary == PrimaryCta.PREDICT -> onTab(FestTab.LIVE)
+                        // The hero's match, or the next open one; Live when none is open.
+                        hero.primary == PrimaryCta.PREDICT ->
+                            store.predictMatchIdFor(hero)?.let(onPredictOpen) ?: onTab(FestTab.LIVE)
                         else -> onModal(FestModal.TICKET_STUB)
                     }
                 },
