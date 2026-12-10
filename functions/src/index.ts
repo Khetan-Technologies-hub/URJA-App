@@ -48,6 +48,7 @@ import {
   getLeaderboardsHandler,
   getMyPointLedgerHandler,
   getMyRankHandler,
+  getPointsConfigHandler,
   rebuildLeaderboards,
   updatePointsConfigHandler,
 } from "./points.js";
@@ -200,6 +201,7 @@ export const awardWelcomeBonus = onCall(async (request) => awardWelcomeBonusHand
 export const getMyPointLedger = onCall(async (request) => getMyPointLedgerHandler(signedIn(request), firestore));
 export const getLeaderboards = onCall(async (request) => getLeaderboardsHandler(signedIn(request), firestore));
 export const getMyRank = onCall(async (request) => getMyRankHandler(signedIn(request), firestore));
+export const getPointsConfig = onCall(async (request) => getPointsConfigHandler(signedIn(request), firestore));
 export const updatePointsConfig = onCall(async (request) => updatePointsConfigHandler(toAdminRequest(request.data, request.auth), firestore));
 export const adjustPoints = onCall(async (request) => adjustPointsHandler(toAdminRequest(request.data, request.auth), firestore));
 

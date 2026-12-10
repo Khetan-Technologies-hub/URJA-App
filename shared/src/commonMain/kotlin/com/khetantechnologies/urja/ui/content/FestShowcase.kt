@@ -130,19 +130,7 @@ object FestShowcase {
         ),
     )
 
-    /** Rank ladder written in the banner: 1,450 coins sits 550 short of Alpha Wolf. */
-    const val RANK_NAME = "Pack Hunter"
-    const val RANK_TIER_LABEL = "PACK HUNTER • TIER 2"
-    const val NEXT_RANK_NAME = "Alpha Wolf"
-    const val NEXT_RANK_POINTS = 2_000
-
     data class EarnRule(val points: String, val label: String)
-
-    val waysToEarn = listOf(
-        EarnRule("+150 🪙", "Offline Match Check-In"),
-        EarnRule("+100 🪙", "Correct Prediction"),
-        EarnRule("+50 🪙", "Fun-Zone QR Checkpoint"),
-    )
 
     /** Crowd split shown under the prediction card; matches the cheers seeded in the store. */
     const val HOME_PICK_PERCENT = 64

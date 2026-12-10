@@ -283,6 +283,9 @@ The check-in points and daily limit still use #85's constants, which have the sa
   - `colleges`: `{ rank, collegeId, college, totalPoints, members }`.
   - `me`: `{ rank, totalPoints, displayName }`, or `null` before any grading.
 - `getMyRank()`, signed in. Returns `{ me }`.
+- `getPointsConfig()`, signed in (#102). Returns the current `config/points` merged over the
+  defaults: point values, `rewardTiers` and `ranks`, for the app's tiers, rank ladder and "ways to
+  earn".
 
 `leaderboards/individual` and `leaderboards/colleges` are rebuilt after grading and every hour
 (`rebuildLeaderboardsHourly`). Clients can't read or write `pointsAccounts`, `leaderboards` or

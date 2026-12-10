@@ -272,6 +272,15 @@ export async function getMyPointLedgerHandler(request: SignedInRequest, firestor
   };
 }
 
+/**
+ * `getPointsConfig()`, any signed-in user (#102): the reward tiers, ranks and the point values
+ * the app shows under "ways to earn". Clients can't read `config/points` directly.
+ */
+export async function getPointsConfigHandler(request: SignedInRequest, firestore: Firestore): Promise<PointsConfig> {
+  requireSignedIn(request);
+  return readPointsConfig(firestore);
+}
+
 // ----- Leaderboards ----------------------------------------------------------------------------
 
 export const LEADERBOARD_SIZE = 100;
