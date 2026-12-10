@@ -52,6 +52,57 @@ only `sample_*` documents.
   timestamp.
   Authenticated clients may read this projection; client writes and direct access to authoritative
   match documents are denied by Firestore rules.
+## Fixtures (#97)
+
+Organisers create and edit fixtures with callables. Every field the Users app reads is derived on
+the server, so a stored fixture always passes `getMatches`' checks:
+
+- `sport` / `sportId` from the event's sport;
+- `teamA` / `teamAShort` / `teamB` / `teamBShort` from the teams;
+- `venueName` from the venue;
+- `dayLabel` (`Day 1 · 18 Feb`) and `startTimeLabel` (`07:30 PM IST`) from `kickoffAt` in IST;
+- `scheduledEndAt` from `kickoffAt` + `durationMinutes`.
+
+New fixtures start `UPCOMING` with scores `—`.
+
+- `upsertFixture({ id, platform, reason?, ...fields })`, owner or organiser. Returns
+  `{ id, created, changed }`. Fields:
+  - `eventId`, `teamAId`, `teamBId` (two different teams entered in that event), `venueId`;
+  - `dayNumber` (1–30), `kickoffAt` (ISO-8601 with a zone), `stage` (1–60);
+  - optional: `durationMinutes` 10–600 (default 120), `bonusQuestions` (up to 5 of `{ id, kind,
+    prompt ≤ 60, pointsReward 0–1000, options: 2–6 unique ≤ 40 }`), `isStreamed`, `streamChannel`
+    ≤ 60, `published` (default `false`), `isSample`.
+
+  The first six are required on create. An edit sends only what changes, except that the first
+  edit of a fixture written before #97 (or by `seed:matches`) must also send `eventId`, `teamAId`,
+  `teamBId` and `venueId`, which it doesn't have yet. Such a fixture stays published.
+- **Refusals** (`failed-precondition` with `details.reason`), and nothing is written:
+  - `NOT_UPCOMING`: the fixture is LIVE or COMPLETED.
+  - `VENUE_CLASH` / `TEAM_CLASH`: the venue or a team has another non-completed fixture in an
+    overlapping time window (`details.matchId` names it).
+  - `HAS_PREDICTIONS`: teams or bonus questions would change after a fan has predicted.
+  - When `festConfig/current` (#106) exists, `dayNumber` must be one of its days and `kickoffAt`
+    must fall on that day's date (`invalid-argument`).
+  - Invalid fields are `invalid-argument` with `details.field`; unknown fields are refused.
+- `importFixtures({ rows, dryRun, platform, reason? })`, owner or organiser. Takes 1–200 rows, each
+  shaped like an `upsertFixture` call. It validates every row, including clashes between rows, and
+  returns `{ dryRun, valid, committed, rows: [{ id, action: create|update|unchanged } | { id,
+  error: { message, field?, reason? } }] }`. With `dryRun: false` it writes every row in one
+  transaction, or nothing if any row is invalid. Each write is audited (`importFixtures`).
+- `getAdminMatches()`, any admin role. Every fixture, drafts included, shaped like `getMatches`,
+  plus `published`, `sportId`, `eventId`, `teamAId`, `teamBId`, `durationMinutes` and `isSample`.
+- `getMatches` now hides fixtures with `published: false`. Fixtures written before #97 have no
+  `published` field and stay visible.
+- A draft can't be predicted: `savePrediction` answers `not-found`, as for a missing match. It
+  can't go live either: `publishMatchUpdate` refuses it with `failed-precondition`, reason `DRAFT`.
+
+**Deploy note:** the prediction check runs a collection-group query on `matches` by `matchId`,
+which needs a single-field collection-group index in production (the emulator doesn't).
+`firestore.indexes.json` declares it, so deploy it with the functions:
+`firebase deploy --only firestore:indexes,functions`. The index takes a few minutes to build;
+until it's ready, team or question edits fail. Scorers are per sport (#114), so fixtures have no
+`scorerUids`.
+
 ## Live-update push throttling
 
 `deliverMatchNotifications` runs on every `matches/{matchId}` update:
@@ -204,6 +255,13 @@ it too.
 - It writes `isGraded`, `pointsAwarded`, `perfectSweepEarned`, `gradingBreakdown` and `gradedAt`
   on the prediction (`getMyPredictions` returns them), plus the `prediction_{matchId}` entry.
 - Retries are safe. It then rebuilds the leaderboards.
+- It runs for up to 9 minutes (`timeoutSeconds: 540`), because each prediction is its own
+  transaction.
+- It finds a match's predictions with a collection-group query on `matchId`. In production that
+  needs the collection-group index on `matchId` in `firestore.indexes.json`, which #143 adds (the
+  emulator doesn't check indexes). **Deploy order:** merge #143, run
+  `firebase deploy --only firestore:indexes`, wait until the index has finished building in the
+  console, then deploy the functions. Without the index, the trigger fails and keeps retrying.
 
 **Config.** `config/points` holds `winnerPoints`, `defaultMarginPoints`,
 `defaultTopPerformerPoints`, `perfectSweepBonus`, `venueCheckInPoints`, `welcomeBonus`,

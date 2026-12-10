@@ -52,6 +52,7 @@ import {
   rebuildLeaderboards,
   updatePointsConfigHandler,
 } from "./points.js";
+import { getAdminMatchesHandler, importFixturesHandler, upsertFixtureHandler } from "./fixtures.js";
 import { toAdminRequest } from "./roles.js";
 import {
   applyPendingScorer,
@@ -204,8 +205,12 @@ export const getPointsConfig = onCall(async (request) => getPointsConfigHandler(
 export const updatePointsConfig = onCall(async (request) => updatePointsConfigHandler(toAdminRequest(request.data, request.auth), firestore));
 export const adjustPoints = onCall(async (request) => adjustPointsHandler(toAdminRequest(request.data, request.auth), firestore));
 
-/** Grades every prediction once a match goes LIVE → COMPLETED. Retries are safe (idempotent). */
-export const gradeMatchOnCompletion = onDocumentUpdated({ document: "matches/{matchId}", retry: true }, async (event) => {
+/**
+ * Grades every prediction once a match goes LIVE → COMPLETED. Retries are safe (idempotent).
+ * Predictions are graded one transaction each, so a busy match gets the 9-minute event maximum
+ * rather than the 60-second default. Needs the collection-group index on `matchId` (#143).
+ */
+export const gradeMatchOnCompletion = onDocumentUpdated({ document: "matches/{matchId}", retry: true, timeoutSeconds: 540 }, async (event) => {
   if (!isCompletion(event.data?.before.data(), event.data?.after.data())) return;
   const result = await gradeCompletedMatch(firestore, event.params.matchId);
   logger.info("Graded predictions.", result);
@@ -215,6 +220,19 @@ export const gradeMatchOnCompletion = onDocumentUpdated({ document: "matches/{ma
 export const rebuildLeaderboardsHourly = onSchedule("every 60 minutes", async () => {
   await rebuildLeaderboards(firestore);
 });
+
+// Fixtures (#97). Owner or organiser write; any admin role reads drafts.
+export const upsertFixture = onCall(async (request) =>
+  upsertFixtureHandler(toAdminRequest(request.data, request.auth), firestore),
+);
+
+export const importFixtures = onCall(async (request) =>
+  importFixturesHandler(toAdminRequest(request.data, request.auth), firestore),
+);
+
+export const getAdminMatches = onCall(async (request) =>
+  getAdminMatchesHandler(toAdminRequest(request.data, request.auth), firestore),
+);
 
 export const deliverMatchNotifications = onDocumentUpdated(
   { document: "matches/{matchId}", retry: true },
