@@ -25,7 +25,13 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.foundation.layout.heightIn
+import com.khetantechnologies.urja.model.CollegeInfo
+import com.khetantechnologies.urja.model.OTHER_COLLEGE_ID
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -80,6 +86,12 @@ fun ProfileSetupScreen(
     var roll by remember { mutableStateOf(user?.rollNumber.orEmpty()) }
     var branch by remember { mutableStateOf(user?.branch.orEmpty()) }
     var college by remember { mutableStateOf(user?.college.orEmpty()) }
+    // When the server lists colleges the athlete picks one, or Other and types it (#105).
+    val colleges = store.colleges
+    val picking = colleges.isNotEmpty()
+    var collegeId by remember(picking) {
+        mutableStateOf(user?.collegeId?.takeIf { id -> id == OTHER_COLLEGE_ID || colleges.any { it.id == id } }.orEmpty())
+    }
     var phone by remember { mutableStateOf(user?.phone.orEmpty()) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -87,7 +99,7 @@ fun ProfileSetupScreen(
     val canSubmit = !busy &&
         roll.trim().length >= 3 &&
         branch.trim().length >= 2 &&
-        college.trim().length >= 3 &&
+        (if (picking) collegeId.isNotEmpty() && (collegeId != OTHER_COLLEGE_ID || college.trim().length >= 3) else college.trim().length >= 3) &&
         phone.length == 10
 
     val submit: () -> Unit = {
@@ -99,6 +111,7 @@ fun ProfileSetupScreen(
                 branch = branch,
                 college = college,
                 phone = phone,
+                collegeId = collegeId,
             )
             result.onSuccess {
                 busy = false
@@ -200,16 +213,50 @@ fun ProfileSetupScreen(
             capitalization = KeyboardCapitalization.Words,
         )
         Spacer(Modifier.height(Space.sm))
-        ProfileField(
-            label = "COLLEGE",
-            value = college,
-            onValueChange = { v ->
-                college = v.replaceFirstChar { it.uppercase() }
-                error = null
-            },
-            hint = "e.g. TIET Patiala",
-            capitalization = KeyboardCapitalization.Words,
-        )
+        if (picking) {
+            if (store.needsCollegePick && user?.college?.isNotBlank() == true) {
+                Text(
+                    "You entered \"${user.college}\". Pick your college from the list so your points count for it.",
+                    style = type.meta,
+                    color = Paper.goldInk,
+                )
+                Spacer(Modifier.height(Space.xs))
+            }
+            CollegePicker(
+                colleges = colleges,
+                selectedId = collegeId,
+                onPick = { id ->
+                    collegeId = id
+                    if (id != OTHER_COLLEGE_ID) college = colleges.first { it.id == id }.name
+                    else if (colleges.any { it.name == college }) college = ""
+                    error = null
+                },
+            )
+            if (collegeId == OTHER_COLLEGE_ID) {
+                Spacer(Modifier.height(Space.sm))
+                ProfileField(
+                    label = "COLLEGE NAME",
+                    value = college,
+                    onValueChange = { v ->
+                        college = v.replaceFirstChar { it.uppercase() }
+                        error = null
+                    },
+                    hint = "e.g. TIET Patiala",
+                    capitalization = KeyboardCapitalization.Words,
+                )
+            }
+        } else {
+            ProfileField(
+                label = "COLLEGE",
+                value = college,
+                onValueChange = { v ->
+                    college = v.replaceFirstChar { it.uppercase() }
+                    error = null
+                },
+                hint = "e.g. TIET Patiala",
+                capitalization = KeyboardCapitalization.Words,
+            )
+        }
         Spacer(Modifier.height(Space.sm))
         ProfileField(
             label = "PHONE NUMBER",
@@ -259,6 +306,62 @@ private fun ReadOnlyField(label: String, value: String) {
                 .padding(horizontal = Space.sm, vertical = 12.dp),
         ) {
             Text(value.ifBlank { "—" }, style = type.bodyText, color = Paper.ink)
+        }
+    }
+}
+
+/** The college list as a field that opens a menu: every listed college, then "Other". */
+@Composable
+private fun CollegePicker(colleges: List<CollegeInfo>, selectedId: String, onPick: (String) -> Unit) {
+    val type = LocalPaperType.current
+    var open by remember { mutableStateOf(false) }
+    val selected = when (selectedId) {
+        "" -> null
+        OTHER_COLLEGE_ID -> "Other (not listed)"
+        else -> colleges.firstOrNull { it.id == selectedId }?.let { "${it.name} · ${it.city}" }
+    }
+    Column(Modifier.fillMaxWidth()) {
+        Text("COLLEGE", style = type.eyebrow, color = Paper.mutedInk)
+        Spacer(Modifier.height(Space.xxs))
+        Box {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(Radius.control))
+                    .background(Paper.white)
+                    .border(1.dp, Paper.ruleStrong, RoundedCornerShape(Radius.control))
+                    .clickable(role = Role.DropdownList, onClickLabel = "Choose your college") { open = true }
+                    .padding(horizontal = Space.sm, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    selected ?: "Choose your college",
+                    style = type.bodyText,
+                    color = if (selected == null) Paper.mutedInk else Paper.ink,
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(Icons.Outlined.ArrowDropDown, contentDescription = null, tint = Paper.ink)
+            }
+            // The paper card colour, not Material's default lavender (phone test).
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = Paper.card) {
+                colleges.forEach { item ->
+                    DropdownMenuItem(
+                        text = { Text("${item.name} · ${item.city}", style = type.bodyText, color = Paper.ink) },
+                        onClick = {
+                            open = false
+                            onPick(item.id)
+                        },
+                    )
+                }
+                DropdownMenuItem(
+                    text = { Text("Other (not listed)", style = type.bodyText, color = Paper.ink) },
+                    onClick = {
+                        open = false
+                        onPick(OTHER_COLLEGE_ID)
+                    },
+                )
+            }
         }
     }
 }

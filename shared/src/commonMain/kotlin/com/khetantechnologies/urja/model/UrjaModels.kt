@@ -132,6 +132,9 @@ enum class PointSource(val label: String) {
     ATTENDANCE("Venue Check-In"),
     BONUS("Bonus"),
     REDEMPTION("Redemption"),
+    /** Server ledger sources (#101/#102). */
+    REFUND("Refund"),
+    ADJUSTMENT("Adjustment"),
 }
 
 @Serializable
@@ -154,6 +157,11 @@ data class UserProfile(
     val phone: String = "",
     /** False until the athlete has filled the mandatory roll number / branch / college / phone form. */
     val profileComplete: Boolean = false,
+    /**
+     * The `colleges` document the athlete picked, or [OTHER_COLLEGE_ID]. Blank for profiles saved
+     * before #105, which only have free-text [college]; those athletes are asked to pick one.
+     */
+    val collegeId: String = "",
 ) {
     /**
      * The flag alone is not enough: documents written by older builds carry placeholder values
@@ -225,6 +233,10 @@ data class LegendProfile(
     val keyStats: List<String>,
     val quote: String,
     val imageDescription: String,
+    /** An https portrait from the organisers (#107); [imageDescription] is its accessibility text. */
+    val imageUrl: String? = null,
+    /** The era screen that lists this legend (#107); null lists it under VIRASAT, the legacy chapter. */
+    val era: UrjaEra? = null,
 )
 
 data class PastEdition(
@@ -315,8 +327,29 @@ data class VenueInfo(
     val coordinatesLabel: String,
     val sportsHosted: List<String>,
     val capacity: Int,
-    val demoDistanceMeters: Int,
+    /** Street address from the server (#105); demo venues carry a labelled sample address. */
+    val addressText: String = "",
+    val lat: Double? = null,
+    val lng: Double? = null,
+    /** The organisers' own map link, when they set one; otherwise built from [lat]/[lng]. */
+    val mapsUrl: String? = null,
+) {
+    /** A map link for the venue, or null when it has no coordinates. */
+    val mapLink: String?
+        get() = mapsUrl?.takeIf { it.isNotBlank() }
+            ?: if (lat != null && lng != null) "https://www.google.com/maps/search/?api=1&query=$lat,$lng" else null
+}
+
+/** A participating college from the server's `colleges` catalogue (#105). */
+data class CollegeInfo(
+    val id: String,
+    val name: String,
+    val shortName: String,
+    val city: String,
 )
+
+/** `UserProfile.collegeId` when the athlete's college isn't in the list ("Other", spec §11 Q10). */
+const val OTHER_COLLEGE_ID = "other"
 
 @Serializable
 data class VenueCheckInRecord(

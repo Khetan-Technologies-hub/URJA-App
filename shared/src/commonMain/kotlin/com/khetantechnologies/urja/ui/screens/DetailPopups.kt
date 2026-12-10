@@ -121,7 +121,29 @@ fun SportDetailPopup(sport: HeritageSport, onClose: () -> Unit) {
 fun LegendDetailPopup(legend: LegendProfile, onClose: () -> Unit) {
     val type = LocalPaperType.current
     DetailSheet(onClose = onClose) {
-        ImageHeader(painterResource(Res.drawable.legend_photo), legend.name)
+        val fallback = painterResource(Res.drawable.legend_photo)
+        val imageUrl = legend.imageUrl
+        if (imageUrl != null) {
+            // The organisers' portrait (#107), read out with their accessibility text.
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(180.dp)
+                    .clip(RoundedCornerShape(Radius.plate))
+                    .background(Paper.card),
+            ) {
+                coil3.compose.AsyncImage(
+                    model = imageUrl,
+                    contentDescription = legend.imageDescription.ifBlank { "Photo of ${legend.name}" },
+                    placeholder = fallback,
+                    error = fallback,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        } else {
+            ImageHeader(fallback, legend.name, legend.imageDescription)
+        }
         Spacer(Modifier.height(Space.sm))
         Text(legend.name, style = type.h1, color = Paper.ink, modifier = Modifier.semantics { heading() })
         Text(legend.sport, style = type.h2, color = Paper.goldInk)
@@ -142,13 +164,15 @@ fun LegendDetailPopup(legend: LegendProfile, onClose: () -> Unit) {
                 Text(stat, style = type.meta, color = Paper.ink)
             }
         }
-        Spacer(Modifier.height(Space.sm))
-        Text("\"${legend.quote}\"", style = type.bodyText, color = Paper.mutedInk)
+        if (legend.quote.isNotBlank()) {
+            Spacer(Modifier.height(Space.sm))
+            Text("\"${legend.quote}\"", style = type.bodyText, color = Paper.mutedInk)
+        }
     }
 }
 
 @Composable
-fun VenueDetailPopup(venue: VenueInfo, onClose: () -> Unit) {
+fun VenueDetailPopup(venue: VenueInfo, onClose: () -> Unit, todaysMatches: List<com.khetantechnologies.urja.model.FestMatch> = emptyList()) {
     val type = LocalPaperType.current
     DetailSheet(onClose = onClose) {
         ImageHeader(painterResource(Res.drawable.venue_photo), venue.name)
@@ -162,13 +186,16 @@ fun VenueDetailPopup(venue: VenueInfo, onClose: () -> Unit) {
         LabelValue("Capacity", venue.capacity.toString())
         Spacer(Modifier.height(Space.xs))
         LabelValue("Sports hosted", venue.sportsHosted.joinToString(", "))
-        Spacer(Modifier.height(Space.xs))
-        LabelValue("Demo distance", "${venue.demoDistanceMeters} m")
+        Spacer(Modifier.height(Space.sm))
+        VenueLocation(venue)
+        Spacer(Modifier.height(Space.sm))
+        Text("TODAY HERE", style = type.eyebrow, color = Paper.mutedInk)
+        VenueToday(todaysMatches)
     }
 }
 
 @Composable
-private fun ImageHeader(painter: androidx.compose.ui.graphics.painter.Painter, title: String) {
+private fun ImageHeader(painter: androidx.compose.ui.graphics.painter.Painter, title: String, description: String = "") {
     Box(
         Modifier
             .fillMaxWidth()
@@ -180,7 +207,7 @@ private fun ImageHeader(painter: androidx.compose.ui.graphics.painter.Painter, t
         androidx.compose.foundation.Image(
             painter = painter,
             // Not just the title, which the heading below already reads (audit #66).
-            contentDescription = "Photo of $title",
+            contentDescription = description.ifBlank { "Photo of $title" },
             modifier = Modifier.fillMaxSize(),
             contentScale = ContentScale.Crop,
         )

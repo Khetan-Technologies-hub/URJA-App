@@ -361,13 +361,8 @@ class UrjaAppLogicTest {
         store.cheerLiveTeamA()
         assertEquals(beforeA + 1, store.crowdCheerTeamA)
 
-        // Interactive one-time challenge bonus preserves ledger invariant & blocks duplicate claim
-        val balBefore = store.pointsBalance
-        assertTrue(store.claimInteractiveBonus("test_bullseye", "Bullseye", "AADI Challenge", 25))
-        assertEquals(balBefore + 25, store.pointsBalance)
+        // The ledger invariant holds (the client-only challenge bonus was removed in #102).
         assertEquals(store.transactions.sumOf { it.pointsDelta }, store.pointsBalance)
-        assertFalse(store.claimInteractiveBonus("test_bullseye", "Bullseye", "Duplicate", 25))
-        assertEquals(balBefore + 25, store.pointsBalance)
     }
 
     @Test

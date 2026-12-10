@@ -108,7 +108,7 @@ fun MatchDetailScreen(
             return
         }
 
-        val era = FestShowcase.eraForDay(match.dayNumber)
+        val era = store.eraForDay(match.dayNumber)
         val accent = accentFor(era)
 
         LiveFeedOfflineNote(store)

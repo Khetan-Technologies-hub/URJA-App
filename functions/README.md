@@ -52,6 +52,57 @@ only `sample_*` documents.
   timestamp.
   Authenticated clients may read this projection; client writes and direct access to authoritative
   match documents are denied by Firestore rules.
+## Fixtures (#97)
+
+Organisers create and edit fixtures with callables. Every field the Users app reads is derived on
+the server, so a stored fixture always passes `getMatches`' checks:
+
+- `sport` / `sportId` from the event's sport;
+- `teamA` / `teamAShort` / `teamB` / `teamBShort` from the teams;
+- `venueName` from the venue;
+- `dayLabel` (`Day 1 · 18 Feb`) and `startTimeLabel` (`07:30 PM IST`) from `kickoffAt` in IST;
+- `scheduledEndAt` from `kickoffAt` + `durationMinutes`.
+
+New fixtures start `UPCOMING` with scores `—`.
+
+- `upsertFixture({ id, platform, reason?, ...fields })`, owner or organiser. Returns
+  `{ id, created, changed }`. Fields:
+  - `eventId`, `teamAId`, `teamBId` (two different teams entered in that event), `venueId`;
+  - `dayNumber` (1–30), `kickoffAt` (ISO-8601 with a zone), `stage` (1–60);
+  - optional: `durationMinutes` 10–600 (default 120), `bonusQuestions` (up to 5 of `{ id, kind,
+    prompt ≤ 60, pointsReward 0–1000, options: 2–6 unique ≤ 40 }`), `isStreamed`, `streamChannel`
+    ≤ 60, `published` (default `false`), `isSample`.
+
+  The first six are required on create. An edit sends only what changes, except that the first
+  edit of a fixture written before #97 (or by `seed:matches`) must also send `eventId`, `teamAId`,
+  `teamBId` and `venueId`, which it doesn't have yet. Such a fixture stays published.
+- **Refusals** (`failed-precondition` with `details.reason`), and nothing is written:
+  - `NOT_UPCOMING`: the fixture is LIVE or COMPLETED.
+  - `VENUE_CLASH` / `TEAM_CLASH`: the venue or a team has another non-completed fixture in an
+    overlapping time window (`details.matchId` names it).
+  - `HAS_PREDICTIONS`: teams or bonus questions would change after a fan has predicted.
+  - When `festConfig/current` (#106) exists, `dayNumber` must be one of its days and `kickoffAt`
+    must fall on that day's date (`invalid-argument`).
+  - Invalid fields are `invalid-argument` with `details.field`; unknown fields are refused.
+- `importFixtures({ rows, dryRun, platform, reason? })`, owner or organiser. Takes 1–200 rows, each
+  shaped like an `upsertFixture` call. It validates every row, including clashes between rows, and
+  returns `{ dryRun, valid, committed, rows: [{ id, action: create|update|unchanged } | { id,
+  error: { message, field?, reason? } }] }`. With `dryRun: false` it writes every row in one
+  transaction, or nothing if any row is invalid. Each write is audited (`importFixtures`).
+- `getAdminMatches()`, any admin role. Every fixture, drafts included, shaped like `getMatches`,
+  plus `published`, `sportId`, `eventId`, `teamAId`, `teamBId`, `durationMinutes` and `isSample`.
+- `getMatches` now hides fixtures with `published: false`. Fixtures written before #97 have no
+  `published` field and stay visible.
+- A draft can't be predicted: `savePrediction` answers `not-found`, as for a missing match. It
+  can't go live either: `publishMatchUpdate` refuses it with `failed-precondition`, reason `DRAFT`.
+
+**Deploy note:** the prediction check runs a collection-group query on `matches` by `matchId`,
+which needs a single-field collection-group index in production (the emulator doesn't).
+`firestore.indexes.json` declares it, so deploy it with the functions:
+`firebase deploy --only firestore:indexes,functions`. The index takes a few minutes to build;
+until it's ready, team or question edits fail. Scorers are per sport (#114), so fixtures have no
+`scorerUids`.
+
 ## Live-update push throttling
 
 `deliverMatchNotifications` runs on every `matches/{matchId}` update:
@@ -68,6 +119,73 @@ only `sample_*` documents.
   logged, not queued. A retried trigger event reuses the slot it already claimed.
 - `config/*` and `notificationThrottle/*` are server-only. Firestore rules deny client access.
 
+## Notification categories and announcements (#108)
+
+**Device categories.** `users/{uid}/notificationDevices/{id}` may carry `categories`: a list of
+up to 6 of `matchStarting`, `liveUpdates`, `resultsPosted`, `liveStreams`, `pointsAwarded`,
+`announcements`.
+- Every push (match pushes and announcements) goes only to devices whose list includes its
+  category.
+- A device without the field (older apps) gets every category.
+- An `EMERGENCY` announcement ignores preferences.
+- The rules allow the field and refuse other values.
+
+**`announcements/{id}`** has these fields:
+- `title` (3–65), `body` (3–240);
+- `kind` (`MATCH`, `GENERAL`, `SCHEDULE_CHANGE`, `STREAM_LIVE`, `VENUE`, `EMERGENCY`);
+- `matchId?`, `route?` (`Schedule`, `Rewards`, `VenueDetail:{id}`, `SportDetail:{id}`);
+- `audience`: `{ all: true }`, `{ uids }` or `{ collegeIds }`, each up to 500 ids. `eventIds` is refused for now;
+- `sendAt?`, `push` (`false` means inbox only);
+- `status` (`DRAFT`, `SCHEDULED`, `SENDING`, `SENT`, `CANCELLED`);
+- `sentCount`, `failedCount`, `sentAt`, `createdBy`, `approvedBy`.
+
+**Who reads what.** Nobody writes announcements from a client.
+- A sent `{ all: true }` announcement is readable by any signed-in user. Inbox queries must filter
+  on `status == "SENT"` and `audience.all == true`.
+- A targeted announcement (`uids` or `collegeIds`) is never readable from `announcements`, so its
+  audience list stays private. When it's sent, each recipient gets a copy at
+  `announcementInbox/{uid}/items/{announcementId}` (`announcementId`, `title`, `body`, `kind`,
+  `matchId`, `route`, `sentAt`), readable only by that user.
+- The app's inbox is both lists merged.
+
+| Kind | Device category |
+|---|---|
+| `MATCH` | `matchStarting` |
+| `STREAM_LIVE` | `liveStreams` |
+| `GENERAL`, `SCHEDULE_CHANGE`, `VENUE` | `announcements` |
+| `EMERGENCY` | every device |
+
+Callables, all owner or organiser, `platform` required where audited:
+- `saveAnnouncement({ id?, title, body, kind, matchId?, route?, audience?, sendAt?, push?, platform, reason? })`
+  creates or replaces a `DRAFT` and returns `{ id, status }`.
+  - A `MATCH` announcement needs an existing `matchId`.
+  - `SENT` or `CANCELLED` announcements can't change.
+  - Audited.
+- `previewMatchAnnouncement({ matchId })` returns `{ kind: "MATCH", matchId, title, body }`. The
+  copy is built from the match and its venue, with the kickoff in **IST**, e.g. "Hockey · Final:
+  TIET vs GNDU" / "TIET Patiala vs GNDU Amritsar — Fri 19 Feb, 4:30 PM IST at Hockey Turf, South
+  Complex." Nothing is saved.
+  - Refused with `NO_VENUE_LOCATION` unless the venue is published with `lat`/`lng`.
+  - Refused with `NO_KICKOFF` without `kickoffAt`.
+- `sendAnnouncement({ id, platform, reason? })` returns `{ id, status, delivered, failed, alreadySent }`.
+  - It sends a draft now, or marks it `SCHEDULED` when `sendAt` is in the future.
+  - Delivery reuses the match-push sender: batches of 500, invalid-token cleanup, and the
+    idempotency key `notificationDeliveries/announcement_{id}`. Calling it again for a sent
+    announcement pushes nothing (`alreadySent: true`).
+  - If FCM accepts nothing, the announcement goes back to `DRAFT`.
+  - If the push went out but the send failed before marking `SENT`, the announcement stays
+    `SENDING` (it can't be edited). Calling `sendAnnouncement` again marks it `SENT` from the
+    delivery record without pushing again. While another send is still pushing, it's refused with
+    reason `SENDING`.
+  - Data: `{ announcementId, matchId?, route?, eventId }`. Audited.
+- `cancelAnnouncement({ id, platform, reason? })`: `DRAFT` or `SCHEDULED` only. Audited.
+
+`sendScheduledAnnouncements` runs every minute and sends each due `SCHEDULED` announcement once.
+It needs the composite index on `announcements` (`status`, `sendAt`) in `firestore.indexes.json`;
+deploy indexes with the functions. It also finishes sends that died more than 10 minutes ago: `SENT`
+if the delivery record says the push went out, otherwise back to `SCHEDULED` (or `DRAFT` without
+`sendAt`). A push interrupted mid-way stays `SENDING` and is logged for a person to check.
+
 ## Venue check-in (#85)
 
 Check-in is GPS only and decided by the server. It has two steps with a minimum stay: **start**
@@ -79,7 +197,7 @@ doesn't track location between the two steps.
 
 | Path | Fields | Written by |
 |---|---|---|
-| `checkInSites/{sportId}` | `lat` (−90…90), `lng` (−180…180), `radiusMeters` (integer 25–2000), `minStayMinutes` (integer 0–480), `updatedAt` | The organiser dashboard (future). Functions only read it. |
+| `checkInSites/{sportId}` | `lat` (−90…90), `lng` (−180…180), `radiusMeters` (integer 25–2000), `minStayMinutes` (integer 0–480), `isSample`, `updatedAt`, `updatedBy?` | `upsertCheckInSite` (#103), or `seed:checkins` in the emulator (`isSample: true`) |
 | `matches/{matchId}.sportId` | Optional string: lowercase letters, digits and `_`, 1–64 characters, e.g. `athletics_400m` | Organiser tooling (future); `seed:checkins` now |
 | `checkIns/{uid}/matches/{matchId}` | `matchId`, `sportId`, `status` (`PENDING` or `VERIFIED`), `startedAt`, `startDistanceMeters`, `minStayMinutes` (copied at start), `claimableAt`, `verifiedAt?`, `claimDistanceMeters?`, `pointsAwarded` | The check-in callables |
 | `pointLedgers/{uid}/transactions/checkin_{matchId}` | `source: "ATTENDANCE"`, `pointsDelta: 150`, `title`, `matchId`, `createdAt` | `claimVenueCheckIn` |
@@ -155,6 +273,24 @@ from `seed:matches` and on any of the app's demo match IDs present. Run `seed:ma
 refuses to run without the emulator. Real coordinates come from the organisers through the
 dashboard.
 
+### Check-in site settings (#103)
+
+- `upsertCheckInSite({ sportId, lat, lng, radiusMeters, minStayMinutes, platform, reason? })`,
+  owner or organiser. Returns `{ sportId, lat, lng, radiusMeters, minStayMinutes, isSample: false }`.
+  - Validates the #85 ranges: `lat` −90…90, `lng` −180…180, `radiusMeters` a whole number
+    25–2000, `minStayMinutes` a whole number 0–480.
+  - Checks that `sports/{sportId}` exists. A bad field is refused with `details.field`.
+  - Writes `checkInSites/{sportId}` with `isSample: false`, `updatedAt` and `updatedBy`. Audited.
+- `listCheckInSites()`, any staff role. Returns `{ sites: [{ sportId, lat, lng, radiusMeters,
+  minStayMinutes, isSample, active, updatedAt }] }`. `active` says whether the site would open
+  check-in in this project. A malformed stored value is listed as `null`.
+- **Edits apply at once, even mid-stay.** `claimVenueCheckIn` reads the site when the athlete
+  claims, so a moved pin or smaller radius applies to check-ins already in progress. The minimum
+  stay doesn't: it's fixed when the athlete starts. Avoid moving a site during a live match.
+- **Sample sites:** `seed-checkin-sample` marks its sites `isSample: true`. In a production project
+  the check-in callables treat a sample site as not configured, so `getVenueCheckIn` says
+  `NOT_OPEN`. In the emulator and `demo-*` projects samples still work.
+
 ## Predictions (#100)
 
 Athletes save one prediction per match. The uid always comes from Firebase Auth; a `uid` (or any
@@ -178,6 +314,67 @@ other unknown field) in the request is ignored.
 Each prediction is `{ matchId, pickedWinner, bonusAnswers, createdAt, savedAt }`, with ISO-8601
 server times. It is stored at `predictions/{uid}/matches/{matchId}` with `uid`, `createdAt` and
 `updatedAt`. Rules let an athlete read only their own; clients can't write any.
+
+## Points, grading and leaderboards (#101)
+
+Points live only on the server.
+
+- `pointLedgers/{uid}/transactions/{id}`: one entry per credit, with a deterministic ID:
+  `welcome`, `prediction_{matchId}`, `checkin_{matchId}` (#85), `adjust_{id}`. Fields: `source`
+  (`PREDICTION`, `ATTENDANCE`, `BONUS`, `REDEMPTION`, `REFUND`, `ADJUSTMENT`), `pointsDelta`,
+  `title`, `detail?`, `matchId?`, `createdBy?`, `createdAt`.
+- `pointsAccounts/{uid}`: `availablePoints` (the wallet, always the sum of the ledger),
+  `totalPoints` (leaderboard points: **prediction points only**, the default for spec §11 Q5),
+  `predictionsGraded`, `predictionsWon`, `displayName`, `collegeId`, `college`.
+
+Every credit (`applyCredit` in `src/points.ts`) writes the entry and updates the account in one
+transaction, and does nothing if the entry already exists. The #85 check-in claim now goes through
+it too.
+
+**Grading.** `gradeMatchOnCompletion` runs when a match goes `LIVE → COMPLETED`.
+- It grades each prediction in its own transaction, with the app's `DefaultPredictionGrader`
+  rules:
+  - the winner earns `winnerPoints`;
+  - each correct bonus answer earns its question's `pointsReward`;
+  - all correct, with at least one question, adds `perfectSweepBonus`.
+- It writes `isGraded`, `pointsAwarded`, `perfectSweepEarned`, `gradingBreakdown` and `gradedAt`
+  on the prediction (`getMyPredictions` returns them), plus the `prediction_{matchId}` entry.
+- Retries are safe. It then rebuilds the leaderboards.
+- It runs for up to 9 minutes (`timeoutSeconds: 540`), because each prediction is its own
+  transaction.
+- It finds a match's predictions with a collection-group query on `matchId`. In production that
+  needs the collection-group index on `matchId` in `firestore.indexes.json`, which #143 adds (the
+  emulator doesn't check indexes). **Deploy order:** merge #143, run
+  `firebase deploy --only firestore:indexes`, wait until the index has finished building in the
+  console, then deploy the functions. Without the index, the trigger fails and keeps retrying.
+
+**Config.** `config/points` holds `winnerPoints`, `defaultMarginPoints`,
+`defaultTopPerformerPoints`, `perfectSweepBonus`, `venueCheckInPoints`, `welcomeBonus`,
+`registrationBonus` (0–1000), `maxCheckInsPerDay` (1–20), `rewardTiers` and `ranks`. Until an owner
+saves it, today's app values apply (`DEFAULT_POINTS_CONFIG`). Changes affect future awards only.
+The check-in points and daily limit still use #85's constants, which have the same values.
+
+**Callables.**
+- `updatePointsConfig({ platform, reason?, ...fields })`, owner only. Sends changed fields only;
+  audited.
+- `adjustPoints({ uid, delta, reason, platform })`, owner only. `delta` −10000…10000, not 0;
+  `reason` is required. It refuses to take a balance below 0 (`NEGATIVE_BALANCE`); audited.
+- `awardWelcomeBonus()`, signed in. Credits `welcome` once.
+- `getMyPointLedger()`, signed in. Returns `{ availablePoints, totalPoints, predictionsGraded,
+  predictionsWon, entries }`, newest first.
+- `getLeaderboards()`, signed in. Returns `{ individual, colleges, updatedAt, me }`.
+  - `individual`: top 100 `{ rank, displayName, collegeId, college, totalPoints, predictionsWon,
+    predictionsGraded }`, with no uids. Ties share a rank.
+  - `colleges`: `{ rank, collegeId, college, totalPoints, members }`.
+  - `me`: `{ rank, totalPoints, displayName }`, or `null` before any grading.
+- `getMyRank()`, signed in. Returns `{ me }`.
+- `getPointsConfig()`, signed in (#102). Returns the current `config/points` merged over the
+  defaults: point values, `rewardTiers` and `ranks`, for the app's tiers, rank ladder and "ways to
+  earn".
+
+`leaderboards/individual` and `leaderboards/colleges` are rebuilt after grading and every hour
+(`rebuildLeaderboardsHourly`). Clients can't read or write `pointsAccounts`, `leaderboards` or
+`config`, and they read only their own ledger.
 
 ## Admin roles and audit log
 
