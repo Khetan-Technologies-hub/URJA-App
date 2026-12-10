@@ -35,17 +35,19 @@ async function signIn(email: string): Promise<{ uid: string; idToken: string }> 
   return { uid: body.localId, idToken: body.idToken };
 }
 
-type Value = string | number | boolean;
+type Value = string | number | boolean | null;
 
 function toFields(data: Record<string, Value>) {
   return Object.fromEntries(
     Object.entries(data).map(([key, value]) => [
       key,
-      typeof value === "string"
-        ? { stringValue: value }
-        : typeof value === "boolean"
-          ? { booleanValue: value }
-          : { integerValue: String(value) },
+      value === null
+        ? { nullValue: null }
+        : typeof value === "string"
+          ? { stringValue: value }
+          : typeof value === "boolean"
+            ? { booleanValue: value }
+            : { integerValue: String(value) },
     ]),
   );
 }
@@ -122,6 +124,25 @@ test("a draft, unknown, malformed or non-string collegeId is refused", async () 
     );
   }
   assert.equal((await firestore.collection("users").doc(athlete.uid).get()).exists, false);
+});
+
+test("an existing profile can't move to a draft, unknown, malformed or non-string collegeId", async () => {
+  const athlete = await signIn(ATHLETE);
+  assert.equal(await writeProfile(athlete, athlete.uid, { ...profile("col_tiet"), uid: athlete.uid }), 200);
+  for (const collegeId of ["col_draft", "col_nope", "Col_TIET", "x".repeat(129), 7, null]) {
+    assert.equal(
+      await writeProfile(athlete, athlete.uid, { ...profile(collegeId), uid: athlete.uid }),
+      403,
+      `collegeId ${JSON.stringify(collegeId)}`,
+    );
+  }
+  assert.equal((await firestore.collection("users").doc(athlete.uid).get()).data()?.collegeId, "col_tiet");
+});
+
+test("a null collegeId is refused even when the stored profile has none", async () => {
+  const athlete = await signIn(ATHLETE);
+  assert.equal(await writeProfile(athlete, athlete.uid, { ...profile(), uid: athlete.uid }), 200);
+  assert.equal(await writeProfile(athlete, athlete.uid, { ...profile(null), uid: athlete.uid }), 403);
 });
 
 test("a college unpublished later doesn't lock its athletes out, but nobody can move to it", async () => {
