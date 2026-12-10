@@ -3,7 +3,24 @@ service cloud.firestore {
   match /databases/{database}/documents {
     // Each athlete may only read and write their own profile document.
     match /users/{userId} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
+      allow read, delete: if request.auth != null && request.auth.uid == userId;
+      allow create, update: if request.auth != null
+        && request.auth.uid == userId
+        && validCollegeId(request.resource.data, resource);
+    }
+
+    // `collegeId` groups the college leaderboard (#102, #105), so an athlete can't set it to just
+    // anything: it is absent, empty (no pick yet), "other" (typed college), or a published
+    // `colleges` document. An unchanged value is kept, so a college unpublished later doesn't
+    // lock its athletes out of saving their profile.
+    function validCollegeId(data, existing) {
+      return !('collegeId' in data)
+        || data.collegeId in ['', 'other']
+        || (existing != null && data.collegeId == existing.data.get('collegeId', null))
+        || (data.collegeId is string
+          && data.collegeId.matches('^[a-z0-9_-]{1,128}$')
+          && exists(/databases/$(database)/documents/colleges/$(data.collegeId))
+          && get(/databases/$(database)/documents/colleges/$(data.collegeId)).data.published == true);
     }
 
     // Device tokens may only be managed by the athlete who owns the device registration.
