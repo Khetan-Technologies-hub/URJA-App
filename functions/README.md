@@ -73,7 +73,9 @@ New fixtures start `UPCOMING` with scores `—`.
     prompt ≤ 60, pointsReward 0–1000, options: 2–6 unique ≤ 40 }`), `isStreamed`, `streamChannel`
     ≤ 60, `published` (default `false`), `isSample`.
 
-  The first six are required on create. An edit sends only what changes.
+  The first six are required on create. An edit sends only what changes, except that the first
+  edit of a fixture written before #97 (or by `seed:matches`) must also send `eventId`, `teamAId`,
+  `teamBId` and `venueId`, which it doesn't have yet. Such a fixture stays published.
 - **Refusals** (`failed-precondition` with `details.reason`), and nothing is written:
   - `NOT_UPCOMING`: the fixture is LIVE or COMPLETED.
   - `VENUE_CLASH` / `TEAM_CLASH`: the venue or a team has another non-completed fixture in an
@@ -91,10 +93,15 @@ New fixtures start `UPCOMING` with scores `—`.
   plus `published`, `sportId`, `eventId`, `teamAId`, `teamBId`, `durationMinutes` and `isSample`.
 - `getMatches` now hides fixtures with `published: false`. Fixtures written before #97 have no
   `published` field and stay visible.
+- A draft can't be predicted: `savePrediction` answers `not-found`, as for a missing match. It
+  can't go live either: `publishMatchUpdate` refuses it with `failed-precondition`, reason `DRAFT`.
 
-**Deploy note:** the prediction check runs a collection-group query on `matches` by `matchId`.
-Production needs a single-field collection-group index exemption for `matchId`; the emulator
-doesn't. Scorers are per sport (#114), so fixtures have no `scorerUids`.
+**Deploy note:** the prediction check runs a collection-group query on `matches` by `matchId`,
+which needs a single-field collection-group index in production (the emulator doesn't).
+`firestore.indexes.json` declares it, so deploy it with the functions:
+`firebase deploy --only firestore:indexes,functions`. The index takes a few minutes to build;
+until it's ready, team or question edits fail. Scorers are per sport (#114), so fixtures have no
+`scorerUids`.
 
 ## Live-update push throttling
 

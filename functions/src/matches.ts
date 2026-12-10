@@ -397,6 +397,12 @@ export async function publishMatchUpdateHandler(
 
     const match = readMatch(snapshot.id, snapshot.data() as Record<string, unknown>);
     requireAssignedSport(auth, snapshot.get("sportId"));
+    // A draft fixture (#97) isn't announced, so it can't go live or reach `liveMatchFeed`.
+    if (snapshot.get("published") === false) {
+      throw new HttpsError("failed-precondition", "Publish this fixture before it can go live.", {
+        reason: "DRAFT",
+      });
+    }
     if (
       update.status === "LIVE" &&
       match.status === "UPCOMING" &&

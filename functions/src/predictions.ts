@@ -194,7 +194,9 @@ export async function savePredictionHandler(
       transaction.get(matchRef),
       transaction.get(predictionRef),
     ]);
-    if (!matchSnapshot.exists) {
+    // A draft fixture (#97, `published: false`) is hidden from fans, so it can't be predicted
+    // either: a prediction would freeze its teams and questions before it's announced.
+    if (!matchSnapshot.exists || matchSnapshot.get("published") === false) {
       throw new HttpsError("not-found", "This match doesn't exist.");
     }
     const match = readMatchForPrediction(input.matchId, matchSnapshot.data() ?? {});

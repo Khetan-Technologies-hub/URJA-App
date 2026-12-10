@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, beforeEach, test } from "node:test";
 import { deleteApp, initializeApp, type App } from "firebase-admin/app";
 import { getAuth, type Auth } from "firebase-admin/auth";
-import { getFirestore, type Firestore } from "firebase-admin/firestore";
+import { getFirestore, Timestamp, type Firestore } from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/v2/https";
 import { bootstrapOwner, setAdminRoleHandler } from "../src/admin.js";
 import {
@@ -13,7 +13,8 @@ import {
   upsertVenueHandler,
 } from "../src/catalog.js";
 import { dayLabel, getAdminMatchesHandler, importFixturesHandler, startTimeLabel, upsertFixtureHandler } from "../src/fixtures.js";
-import { listMatchesHandler } from "../src/matches.js";
+import { listMatchesHandler, publishMatchUpdateHandler } from "../src/matches.js";
+import { savePredictionHandler } from "../src/predictions.js";
 import { toAdminRequest, type AdminRequest } from "../src/roles.js";
 
 const projectId = "demo-urja-functions";
@@ -96,9 +97,9 @@ before(async () => {
 });
 
 beforeEach(async () => {
-  for (const name of ["matches", "sports", "events", "venues", "colleges", "teams", "festConfig", "adminUsers", "adminAuditLog", "predictions"]) {
-    const existing = await firestore.collection(name).get();
-    await Promise.all(existing.docs.map((document) => firestore.recursiveDelete(document.ref)));
+  for (const name of ["matches", "sports", "events", "venues", "colleges", "teams", "festConfig", "adminUsers", "adminAuditLog", "predictions", "liveMatchFeed"]) {
+    // The whole collection, so subcollections under parents that were never written go too.
+    await firestore.recursiveDelete(firestore.collection(name));
   }
   assert.ok((await fetch(`http://${authHost}/emulator/v1/projects/${projectId}/accounts`, { method: "DELETE" })).ok);
   tokens.clear();
@@ -226,4 +227,49 @@ test("an import dry run writes nothing, and a commit is all or nothing", async (
   await assert.rejects(importFixturesHandler(await requestAs(ORGANISER, { ...P, dryRun: true, rows: [] }), firestore), rejectsWith("invalid-argument", "rows"));
   const duplicate = await importFixturesHandler(await requestAs(ORGANISER, { ...P, dryRun: true, rows: [fixture("m_z"), fixture("m_z")] }), firestore);
   assert.equal(duplicate.rows[1].error?.field, "rows[1].id");
+});
+
+test("a draft can't be predicted or go live until it's published", async () => {
+  await upsertFixtureHandler(await requestAs(ORGANISER, fixture("m_semi1")), firestore);
+  const pick = { data: { matchId: "m_semi1", pickedWinner: "TIET Patiala" }, auth: { uid: "fan" } };
+  await assert.rejects(savePredictionHandler(pick, firestore), rejectsWith("not-found"));
+  assert.equal((await firestore.collection("predictions").doc("fan").collection("matches").get()).size, 0);
+
+  const organizer = { data: { matchId: "m_semi1", status: "LIVE", notify: false }, auth: { uid: "org", isOrganizer: true, role: "organiser" } };
+  await assert.rejects(publishMatchUpdateHandler(organizer, firestore), rejectsWith("failed-precondition", "DRAFT"));
+  assert.equal((await firestore.collection("matches").doc("m_semi1").get()).get("status"), "UPCOMING");
+  assert.equal((await firestore.collection("liveMatchFeed").doc("m_semi1").get()).exists, false);
+
+  await upsertFixtureHandler(await requestAs(ORGANISER, { id: "m_semi1", ...P, published: true }), firestore);
+  assert.equal((await savePredictionHandler(pick, firestore)).created, true);
+});
+
+test("an older fixture without catalogue IDs asks for them, and stays visible once linked", async () => {
+  // Shaped like `seed:matches` and fixtures written before #97: no catalogue IDs, no `published`.
+  await firestore.collection("matches").doc("sample_old").set({
+    sport: "Cricket", stage: "Quarter-Final 1 (Sample)", dayNumber: 1, dayLabel: "Day 1 · 18 Feb",
+    startTimeLabel: "07:30 PM IST", countdownLabel: "Upcoming", clockOrDetail: "", lockedAtLabel: null,
+    kickoffAt: Timestamp.fromMillis(Date.parse("2027-02-18T19:30:00+05:30")), status: "UPCOMING",
+    isStreamed: false, streamChannel: "", streamViewers: 0, scoreA: "—", scoreB: "—",
+    venueId: "v_cricket", venueName: "Main Cricket Stadium", teamA: "Sample College A", teamAShort: "SCA",
+    teamB: "Sample College B", teamBShort: "SCB", bonusQuestions: [], isSample: true,
+  });
+  await assert.rejects(
+    upsertFixtureHandler(await requestAs(ORGANISER, { id: "sample_old", ...P, stage: "Final" }), firestore),
+    rejectsWith("invalid-argument", "eventId"),
+  );
+  const dry = await importFixturesHandler(await requestAs(ORGANISER, { ...P, dryRun: true, rows: [{ id: "sample_old", stage: "Final" }] }), firestore);
+  assert.equal(dry.rows[0].error?.field, "eventId");
+  assert.equal((await firestore.collection("matches").doc("sample_old").get()).get("stage"), "Quarter-Final 1 (Sample)");
+
+  const linked = await upsertFixtureHandler(
+    await requestAs(ORGANISER, { id: "sample_old", ...P, eventId: "ev_cricket", teamAId: "team_tiet", teamBId: "team_pec", venueId: "v_ground", stage: "Final" }),
+    firestore,
+  );
+  assert.equal(linked.changed, true);
+  const stored = (await firestore.collection("matches").doc("sample_old").get()).data();
+  assert.equal(stored?.published, true);
+  assert.equal(stored?.teamA, "TIET Patiala");
+  const athlete = { data: {}, auth: { uid: "fan", isOrganizer: false } };
+  assert.deepEqual((await listMatchesHandler(athlete, firestore)).matches.map((match) => match.id), ["sample_old"]);
 });

@@ -27,20 +27,25 @@ Organisers can now create, edit and bulk-import fixtures through callables, and 
   - `prepareFixture` (shared validation, derivation, clash, prediction and fest-day checks, with a cached catalogue reader);
   - `upsertFixtureHandler`, `importFixturesHandler`, `getAdminMatchesHandler`;
   - `dayLabel` and `startTimeLabel`.
-- `functions/src/matches.ts`: `readMatch` exported; `getMatches` filters out `published: false`.
-- `functions/src/catalog.ts`: field parsers exported for reuse (the same exports as URJA-App#142).
+- `functions/src/matches.ts`: `readMatch` exported; `getMatches` filters out `published: false`; `publishMatchUpdate` refuses a draft (`DRAFT`).
+- `functions/src/predictions.ts`: `savePrediction` treats a draft as missing (`not-found`).
 - `functions/src/index.ts`: exports `upsertFixture`, `importFixtures` and `getAdminMatches`.
-- `functions/test/fixtures.test.ts` (new, 5 tests):
+- `firestore.indexes.json` (new) and `firebase.json`: the collection-group index on `matchId` that the prediction check needs, deployed with `firestore:indexes`.
+- `functions/test/fixtures.test.ts` (new, 7 tests):
   - IST labels;
   - create → derived fields → draft hidden from `getMatches`, visible to `getAdminMatches` → published → visible → no-op edit, audited;
   - venue and team clashes and invalid fields refused with no writes, then a valid later slot;
   - fest-day checks, `HAS_PREDICTIONS`, `NOT_UPCOMING`;
-  - import: dry run writes nothing; a clash between rows fails the whole commit; a valid commit writes all rows, audited; re-import is "unchanged"; empty and duplicate-ID rows.
+  - import: dry run writes nothing; a clash between rows fails the whole commit; a valid commit writes all rows, audited; re-import is "unchanged"; empty and duplicate-ID rows;
+  - a draft can't be predicted or go live, and can once published;
+  - a fixture without catalogue IDs (like `seed:matches`) asks for them in `upsertFixture` and in an import dry run, changes nothing, then stays published once linked.
 - `functions/README.md`: "Fixtures (#97)".
+
+The catalogue parsers this uses were already exported on `main` by URJA-App#142, so `catalog.ts` is unchanged.
 
 ## How to test
 
-`npm --prefix functions test`: 62/62 against the emulators. I used a copy of `firebase.json` on other ports, as 9099 was taken.
+`npm --prefix functions test`: 103/103 against the emulators (main has grown since the first run of 62).
 
 ## Acceptance criteria
 
@@ -55,10 +60,11 @@ Organisers can now create, edit and bulk-import fixtures through callables, and 
 2. **No `scorerUids`.** The Manager's #114 decision moved scorers to per-sport; `sportId` is stored instead.
 3. **Match length:** a new optional `durationMinutes` (default 120) and a derived `scheduledEndAt` define the window for clash checks. The spec didn't say how long a match lasts.
 4. **Clashes ignore completed fixtures**, and check the venue plus both teams against every other non-completed fixture.
-5. **Prediction lock:** a collection-group query on `predictions/*/matches` by `matchId`. Production needs a collection-group index exemption on `matchId` (noted in the README); the emulator doesn't need it.
-6. **Fest days:** checked only when `festConfig/current` exists (#106, open). Otherwise the day label uses the kickoff's IST date.
+5. **Prediction lock:** a collection-group query on `predictions/*/matches` by `matchId`. Production needs a collection-group index on `matchId`; it's in `firestore.indexes.json` and deploys with `firestore:indexes`. The query also sees `checkIns/*/matches`, which only exist for LIVE matches, which can't be edited anyway.
+6. **Fest days:** checked only when `festConfig/current` exists (#106, now merged). Otherwise the day label uses the kickoff's IST date.
 7. **Import has no CSV parsing on the server.** Rows are JSON shaped like `upsertFixture`; URJA Admin (#11) parses the CSV.
-8. **`catalog.ts` exports** overlap URJA-App#142. Whichever merges second may need a small conflict fix in that file.
+8. **Drafts are closed to fans everywhere, not only in `getMatches`** (after the manager review): no predictions, and no going live, until published.
+9. **Older fixtures** (`seed:matches`, before #97) have no catalogue IDs. Their first edit must send `eventId`, `teamAId`, `teamBId` and `venueId`, and they stay published, since they were visible before.
 
 ## Open questions
 

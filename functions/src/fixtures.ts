@@ -150,13 +150,6 @@ async function prepareFixture(
   if (existing && existing.status !== "UPCOMING") {
     throw new HttpsError("failed-precondition", "Only an upcoming fixture can be edited.", { reason: "NOT_UPCOMING" });
   }
-  if (!existing) {
-    for (const [key, spec] of Object.entries(INPUT_FIELDS)) {
-      if (spec.required && input.values[key] === undefined) {
-        throw invalidField(key, `${key} is required to create a fixture.`);
-      }
-    }
-  }
   const previous: Doc = existing ?? {};
   const merged: Doc = {
     eventId: previous.eventId,
@@ -170,10 +163,23 @@ async function prepareFixture(
     bonusQuestions: previous.bonusQuestions ?? [],
     isStreamed: previous.isStreamed ?? false,
     streamChannel: previous.streamChannel ?? "",
-    published: previous.published ?? false,
+    // A fixture written before #97 has no `published` field and is visible; an edit keeps it so.
+    published: previous.published ?? existing !== null,
     isSample: previous.isSample ?? false,
     ...input.values,
   };
+  // A fixture written before #97 (or by `seed:matches`) has no catalogue IDs, so the first edit
+  // must supply them, as a create does.
+  for (const [key, spec] of Object.entries(INPUT_FIELDS)) {
+    if (spec.required && merged[key] === undefined) {
+      throw invalidField(
+        key,
+        existing
+          ? `${key} is required: this fixture was created before fixtures were linked to the catalogue.`
+          : `${key} is required to create a fixture.`,
+      );
+    }
+  }
   if (merged.teamAId === merged.teamBId) throw invalidField("teamBId", "A team can't play itself.");
   const kickoff = merged.kickoffAt instanceof Timestamp ? merged.kickoffAt.toMillis() : Number(merged.kickoffAt);
   const end = kickoff + (merged.durationMinutes as number) * MINUTE;
