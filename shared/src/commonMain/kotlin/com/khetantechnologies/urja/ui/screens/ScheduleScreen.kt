@@ -66,6 +66,7 @@ import com.khetantechnologies.urja.ui.components.PaperCard
 import com.khetantechnologies.urja.ui.components.Pill
 import com.khetantechnologies.urja.ui.components.SectionGap
 import com.khetantechnologies.urja.ui.content.FestShowcase
+import com.khetantechnologies.urja.ui.content.LocalEraForDay
 import com.khetantechnologies.urja.ui.content.ticketStubs
 import com.khetantechnologies.urja.ui.theme.LocalPaperType
 import com.khetantechnologies.urja.ui.theme.Paper
@@ -168,7 +169,12 @@ fun ScheduleScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onMatchOpe
                     Spacer(Modifier.height(6.dp))
                     MetaRow(
                         Icons.Outlined.LocationOn,
-                        "${venue.campusZone} • ${venue.demoDistanceMeters} m away",
+                        // The address often starts with the zone; don't print the zone twice (phone test).
+                        if (venue.campusZone.isNotBlank() && venue.addressText.contains(venue.campusZone, ignoreCase = true)) {
+                            venue.addressText
+                        } else {
+                            listOf(venue.campusZone, venue.addressText).filter { it.isNotBlank() }.joinToString(" • ")
+                        },
                         color = Paper.mutedInk,
                     )
                     Spacer(Modifier.height(Space.sm))
@@ -260,7 +266,7 @@ private fun DayTile(dayLabel: String, dateLabel: String, selected: Boolean, modi
 private fun TimelineRow(match: FestMatch, last: Boolean, onGetTicket: () -> Unit, onMatchOpen: () -> Unit = {}, tickets: List<FestShowcase.TicketStub> = emptyList()) {
     val type = LocalPaperType.current
     val availed = tickets.any { it.matchId == match.id }
-    val accent = accentFor(FestShowcase.eraForDay(match.dayNumber))
+    val accent = accentFor(LocalEraForDay.current(match.dayNumber))
     if (LocalDensity.current.isLargeText) {
         // At large text the time sits above the card, so the card gets the full width.
         Column(Modifier.fillMaxWidth()) {
@@ -312,7 +318,7 @@ private fun TimelineCard(
         PaperCard(modifier, padding = Space.sm, onClick = onMatchOpen) {
             SpreadRow {
                 Pill(match.sport.uppercase(), accent.fill, accent.onFill)
-                EraBadge(FestShowcase.eraForDay(match.dayNumber))
+                EraBadge(LocalEraForDay.current(match.dayNumber))
             }
             Spacer(Modifier.height(8.dp))
             Text("${match.teamA} vs\n${match.teamB}", style = type.h2, color = Paper.ink)

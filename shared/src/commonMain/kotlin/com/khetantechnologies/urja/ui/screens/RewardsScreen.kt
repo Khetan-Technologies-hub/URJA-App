@@ -56,6 +56,7 @@ import com.khetantechnologies.urja.ui.components.SecondaryButton
 import com.khetantechnologies.urja.ui.components.SectionGap
 import com.khetantechnologies.urja.ui.components.SectionTitle
 import com.khetantechnologies.urja.ui.components.SlotMeter
+import com.khetantechnologies.urja.ui.components.offlineNoteText
 import com.khetantechnologies.urja.ui.content.FestShowcase
 import com.khetantechnologies.urja.ui.content.showsSampleShowcase
 import com.khetantechnologies.urja.ui.theme.LocalPaperType
@@ -81,8 +82,13 @@ fun RewardsScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onPredictOp
     val coins = store.pointsBalance
     val checkInMatch = store.checkInMatch
     val nextPredictableMatchId = store.nextPredictableMatch?.id
-    val remaining = (FestShowcase.NEXT_RANK_POINTS - coins).coerceAtLeast(0)
-    val progress = coins.toFloat() / FestShowcase.NEXT_RANK_POINTS
+    val nextRank = store.nextRank
+    val nextRankPoints = nextRank?.minPoints ?: coins.coerceAtLeast(1)
+    val remaining = (nextRankPoints - coins).coerceAtLeast(0)
+    // Until a Firebase athlete's ledger arrives there is no balance: no rank, gap or progress
+    // is worked out from an empty ledger.
+    val ready = store.pointsReady
+    val progress = if (ready) (coins.toFloat() / nextRankPoints).coerceIn(0f, 1f) else 0f
     val grid = store.goodies.take(4)
     val wide = store.goodies.drop(4)
 
@@ -105,27 +111,51 @@ fun RewardsScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onPredictOp
                 )
                 Spacer(Modifier.width(Space.sm))
                 Column {
-                    Text(FestShowcase.RANK_TIER_LABEL, style = type.eyebrow, color = Paper.page)
+                    Text(if (ready) store.rankTierLabel else "YOUR POINTS", style = type.eyebrow, color = Paper.page)
                     Spacer(Modifier.height(2.dp))
-                    Text(formatPoints(coins), style = type.monoBig, color = Paper.page)
+                    Text(if (ready) formatPoints(coins) else "…", style = type.monoBig, color = Paper.page)
                 }
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text("URJA COINS", style = type.eyebrow, color = Paper.muted)
                     Spacer(Modifier.height(2.dp))
-                    Text("$remaining TO ALPHA", style = type.monoCode, color = Paper.page)
+                    if (ready) {
+                        Text(
+                            nextRank?.let { "$remaining TO ${it.name.uppercase()}" } ?: "TOP RANK",
+                            style = type.monoCode,
+                            color = Paper.page,
+                        )
+                    }
                 }
             }
             Spacer(Modifier.height(Space.md))
             SlotMeter(fraction = progress)
-            Spacer(Modifier.height(6.dp))
-            SpreadRow {
-                Text(FestShowcase.RANK_NAME, style = type.meta, color = Paper.page)
+            // The saved balance while offline: say how old it is, so it never looks current.
+            if (store.pointsOffline) {
+                Spacer(Modifier.height(6.dp))
+                Text(offlineNoteText(store.pointsSavedAtMillis), style = type.meta, color = Paper.muted)
+            }
+            // Nothing saved and the server unreachable: say so instead of "…" forever.
+            if (store.pointsLoadFailed) {
+                Spacer(Modifier.height(6.dp))
                 Text(
-                    "${FestShowcase.NEXT_RANK_NAME} · ${formatPoints(FestShowcase.NEXT_RANK_POINTS)} 🪙",
+                    "Couldn't load your points. Check your connection and try again.",
                     style = type.meta,
                     color = Paper.muted,
                 )
+                Spacer(Modifier.height(Space.xs))
+                SecondaryButton(text = "Retry", onClick = store::retryServerPoints, dark = true)
+            }
+            if (ready) {
+                Spacer(Modifier.height(6.dp))
+                SpreadRow {
+                    Text(store.rankName, style = type.meta, color = Paper.page)
+                    Text(
+                        nextRank?.let { "${it.name} · ${formatPoints(it.minPoints)} 🪙" } ?: "Top rank",
+                        style = type.meta,
+                        color = Paper.muted,
+                    )
+                }
             }
             Spacer(Modifier.height(Space.md))
             val checkInButton: @Composable (Modifier) -> Unit = { m ->
@@ -194,7 +224,7 @@ fun RewardsScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onPredictOp
             horizontalArrangement = Arrangement.spacedBy(Space.xs),
             contentPadding = PaddingValues(end = PageMargin),
         ) {
-            items(FestShowcase.waysToEarn) { rule ->
+            items(store.waysToEarn.map { FestShowcase.EarnRule(it.first, it.second) }) { rule ->
                 Box(Modifier.width(168.dp)) {
                     PaperCard(padding = Space.sm) {
                         Text(rule.points, style = type.monoValue, color = Paper.goldInk)

@@ -109,6 +109,9 @@ import com.khetantechnologies.urja.model.MatchStatus
 
 import com.khetantechnologies.urja.model.UrjaEra
 
+import com.khetantechnologies.urja.model.EraHero
+import com.khetantechnologies.urja.model.FestConfig
+import com.khetantechnologies.urja.model.PrimaryCta
 import com.khetantechnologies.urja.state.UrjaAppStore
 
 import com.khetantechnologies.urja.util.currentTimeMillis
@@ -199,6 +202,7 @@ fun HomeScreen(
 
         onEraOpen: (UrjaEra) -> Unit = { store.selectEra(it) },
     onMatchOpen: (String) -> Unit = {},
+    onPredictOpen: (String) -> Unit = {},
 ) {
 
     val type = LocalPaperType.current
@@ -209,7 +213,9 @@ fun HomeScreen(
 
     val predictionMatch = store.nextPredictableMatch
 
-    val hero = eraHero(activeEra)
+    val hero = store.eraHero(activeEra)
+    val festConfig = store.festConfig
+    val keyMoments = store.eraContent[activeEra]?.keyMoments.orEmpty()
 
     val accent = accentFor(activeEra)
 
@@ -234,11 +240,11 @@ fun HomeScreen(
 
         // Fest hero — sets the once-a-year sports-fest mood at the top of the hub.
 
-        FestHeroBanner(accent = accent)
+        FestHeroBanner(accent = accent, config = festConfig)
 
         Spacer(Modifier.height(Space.sm))
 
-        FestCountdown(accent = accent)
+        if (festConfig != null) FestCountdown(accent = accent, config = festConfig)
 
         Spacer(Modifier.height(Space.sm))
 
@@ -260,7 +266,7 @@ fun HomeScreen(
 
             Spacer(Modifier.weight(1f))
 
-            Text(FestShowcase.edition, style = type.eyebrow, color = Paper.goldInk)
+            festConfig?.let { Text(it.editionLabel.uppercase(), style = type.eyebrow, color = Paper.goldInk) }
 
         }
 
@@ -268,17 +274,24 @@ fun HomeScreen(
 
 
 
-        MatchdayCard(
+        // Firebase users see the organisers' hero, or none until it's published (#107).
 
-            hero = hero,
 
-            onPrimary = {
 
-                if (hero.live) onTab(FestTab.LIVE) else onModal(FestModal.TICKET_STUB)
-
-            },
-
-        )
+        if (hero != null) {
+            MatchdayCard(
+                hero = hero,
+                onPrimary = {
+                    when {
+                        hero.live || hero.primary == PrimaryCta.WATCH_LIVE -> onTab(FestTab.LIVE)
+                        // The hero's match, or the next open one; Live when none is open.
+                        hero.primary == PrimaryCta.PREDICT ->
+                            store.predictMatchIdFor(hero)?.let(onPredictOpen) ?: onTab(FestTab.LIVE)
+                        else -> onModal(FestModal.TICKET_STUB)
+                    }
+                },
+            )
+        }
 
 
 
@@ -304,7 +317,7 @@ fun HomeScreen(
 
                     active = era == activeEra,
 
-                    matchCount = eraMatchCount(store.matches, era, FestShowcase::eraForDay),
+                    matchCount = eraMatchCount(store.matches, era, store::eraForDay),
 
                     onClick = { store.selectEra(era); onEraOpen(era) },
 
@@ -409,6 +422,7 @@ fun HomeScreen(
 
         Spacer(Modifier.height(SectionGap))
 
+        if (keyMoments.isNotEmpty()) {
         SectionTitle("Key Moments", index = "02")
 
         Spacer(Modifier.height(Space.xs))
@@ -421,7 +435,7 @@ fun HomeScreen(
 
         ) {
 
-            items(FestShowcase.keyMoments) { moment ->
+            items(keyMoments) { moment ->
 
                 Column(
 
@@ -449,7 +463,7 @@ fun HomeScreen(
 
                         Icon(
 
-                            moment.icon,
+                            FestShowcase.keyMomentIcon(moment.iconKey),
 
                             contentDescription = null,
 
@@ -484,6 +498,7 @@ fun HomeScreen(
             }
 
         }
+        }
 
 
 
@@ -514,91 +529,11 @@ fun HomeScreen(
 
 
 
-/** Era-scoped hero so the hub visibly shifts when you enter a chapter. */
-
-private fun eraHero(era: UrjaEra): FestShowcase.HeroCard = when (era) {
-
-    UrjaEra.AADI -> FestShowcase.HeroCard(
-
-        era = UrjaEra.AADI,
-
-        title = "Opening Ceremony:\nThe Torch of Aadi",
-
-        venue = "Main Athletics Track",
-
-        kickoff = "Feb 18, 06:00 PM",
-
-        primary = "Claim Free Ticket",
-
-        trailing = "+150 🪙 Check-In",
-
-        live = false,
-
-    )
-
-    UrjaEra.VIRASAT -> FestShowcase.HeroCard(
-
-        era = UrjaEra.VIRASAT,
-
-        title = "Kabaddi Nationals:\nLegacy on the Mat",
-
-        venue = "Main Cricket Oval",
-
-        kickoff = "Feb 19, 05:00 PM",
-
-        primary = "Claim Free Ticket",
-
-        trailing = "+200 🪙 Check-In",
-
-        live = false,
-
-    )
-
-    UrjaEra.UDAAN -> FestShowcase.HeroCard(
-
-        era = UrjaEra.UDAAN,
-
-        title = "Live Tonight:\nUDAAN Kickoff",
-
-        venue = "Indoor Complex",
-
-        kickoff = "Feb 20, 07:00 PM",
-
-        primary = "Watch Live",
-
-        trailing = "+100 🪙 Check-In",
-
-        live = true,
-
-    )
-
-    UrjaEra.VIJAY -> FestShowcase.HeroCard(
-
-        era = UrjaEra.VIJAY,
-
-        title = "Finals:\nVijay Showdown",
-
-        venue = "Main Stadium",
-
-        kickoff = "Feb 22, 06:30 PM",
-
-        primary = "Predict & Win",
-
-        trailing = "+300 🪙 Check-In",
-
-        live = false,
-
-    )
-
-}
-
-
-
 /** Bold fest banner: sets the once-a-year sports-fest mood. */
 
 @Composable
 
-private fun FestHeroBanner(accent: com.khetantechnologies.urja.ui.theme.EraAccent) {
+private fun FestHeroBanner(accent: com.khetantechnologies.urja.ui.theme.EraAccent, config: FestConfig?) {
 
     val type = LocalPaperType.current
 
@@ -630,7 +565,15 @@ private fun FestHeroBanner(accent: com.khetantechnologies.urja.ui.theme.EraAccen
 
             Spacer(Modifier.height(Space.xs))
 
-            Text("FEB 18 – 22  •  11TH EDITION  •  TIET PATIALA", style = type.monoCode, color = Paper.muted)
+            if (config != null) {
+                Text(
+                    listOf(config.datesLabel, config.editionLabel, config.hostInstitution)
+                        .filter { it.isNotBlank() }
+                        .joinToString("  •  ") { it.uppercase() },
+                    style = type.monoCode,
+                    color = Paper.muted,
+                )
+            }
 
             Spacer(Modifier.height(Space.sm))
 
@@ -648,26 +591,14 @@ private fun FestHeroBanner(accent: com.khetantechnologies.urja.ui.theme.EraAccen
 
 @Composable
 
-private fun FestCountdown(accent: com.khetantechnologies.urja.ui.theme.EraAccent) {
+private fun FestCountdown(accent: com.khetantechnologies.urja.ui.theme.EraAccent, config: FestConfig) {
 
     val type = LocalPaperType.current
 
-    // Fest window: Feb 18 (18:00 IST) -> Feb 22 (23:59 IST), 2027. Rolls to the next
-
-    // edition once the current one wraps, so the countdown is always meaningful.
-
-    val baseStart = 1802953800000L
-
-    val baseEnd = 1803320999000L
-
-    val yearMs = 365L * 24 * 60 * 60 * 1000 + 6 * 60 * 60 * 1000 // ~365.25 days
-
+    // The fest window comes from the published `festConfig/current` (#107).
     var now by remember { mutableStateOf(currentTimeMillis()) }
-
-    val festStart = if (now > baseEnd) baseStart + yearMs else baseStart
-
-    val festEnd = if (now > baseEnd) baseEnd + yearMs else baseEnd
-
+    val festStart = config.festStartAtMillis
+    val festEnd = config.festEndAtMillis
     LaunchedEffect(Unit) {
 
         while (true) {
@@ -756,7 +687,7 @@ private fun FestCountdown(accent: com.khetantechnologies.urja.ui.theme.EraAccent
                 )
                 }
             }
-            Text("FEB 18–22", style = type.eyebrow, color = Paper.goldInk)
+            Text(config.datesLabel, style = type.eyebrow, color = Paper.goldInk)
 
         }
 
@@ -872,7 +803,7 @@ private fun LiveTicker(matches: List<com.khetantechnologies.urja.model.FestMatch
 
 @Composable
 
-private fun MatchdayCard(hero: FestShowcase.HeroCard, onPrimary: () -> Unit) {
+private fun MatchdayCard(hero: EraHero, onPrimary: () -> Unit) {
 
     val type = LocalPaperType.current
 
@@ -947,7 +878,7 @@ private fun MatchdayCard(hero: FestShowcase.HeroCard, onPrimary: () -> Unit) {
             Spacer(Modifier.height(Space.sm))
 
             SpreadRow {
-                PrimaryButton(hero.primary, onPrimary, dark = true)
+                if (hero.primary != PrimaryCta.NONE) PrimaryButton(hero.primary.label, onPrimary, dark = true)
                 Text(hero.trailing, style = type.monoCode, color = Paper.page)
 
             }
