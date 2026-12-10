@@ -89,7 +89,8 @@ open class DemoUrjaRepository :
     CatalogRepository,
     MatchRepository,
     EngagementCatalogRepository,
-    FestContentRepository {
+    FestContentRepository,
+    PointsRepository {
 
     private val registeredUsers = mutableMapOf(
         "demo@urja2027.edu" to (

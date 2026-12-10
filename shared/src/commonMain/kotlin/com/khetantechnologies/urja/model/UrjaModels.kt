@@ -132,6 +132,9 @@ enum class PointSource(val label: String) {
     ATTENDANCE("Venue Check-In"),
     BONUS("Bonus"),
     REDEMPTION("Redemption"),
+    /** Server ledger sources (#101/#102). */
+    REFUND("Refund"),
+    ADJUSTMENT("Adjustment"),
 }
 
 @Serializable

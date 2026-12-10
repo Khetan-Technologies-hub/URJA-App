@@ -175,6 +175,23 @@ class FirebaseUrjaRepository : DemoUrjaRepository(), UserStateRepository, Profil
         throw PredictionRefusedException(predictionRefusalMessage("UNKNOWN", null), e)
     }
 
+    // --- Points (#102): the server ledger, leaderboards and config (URJA-App#101). ---
+
+    override val servesServerPoints: Boolean get() = true
+
+    override suspend fun awardWelcomeBonus() {
+        Firebase.functions.httpsCallable("awardWelcomeBonus", timeout = MATCHES_TIMEOUT).invoke()
+    }
+
+    override suspend fun getMyPointLedger(): PointLedgerDto =
+        Firebase.functions.httpsCallable("getMyPointLedger", timeout = MATCHES_TIMEOUT).invoke().data(PointLedgerDto.serializer())
+
+    override suspend fun getLeaderboards(): LeaderboardsDto =
+        Firebase.functions.httpsCallable("getLeaderboards", timeout = MATCHES_TIMEOUT).invoke().data(LeaderboardsDto.serializer())
+
+    override suspend fun getPointsConfig(): PointsConfigDto =
+        Firebase.functions.httpsCallable("getPointsConfig", timeout = MATCHES_TIMEOUT).invoke().data(PointsConfigDto.serializer())
+
     /** `getMyPredictions` (#100). Throws on any failure; the store keeps what it had. */
     override suspend fun getMyPredictions(): List<UserPrediction> =
         Firebase.functions

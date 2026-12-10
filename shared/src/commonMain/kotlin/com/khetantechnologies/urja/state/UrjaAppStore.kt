@@ -5,6 +5,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.khetantechnologies.urja.data.AuthRepository
+import com.khetantechnologies.urja.data.CachedPoints
+import com.khetantechnologies.urja.util.currentTimeMillis
 import com.khetantechnologies.urja.data.CatalogRepository
 import com.khetantechnologies.urja.data.FestContentRepository
 import com.khetantechnologies.urja.util.currentTimeMillis
@@ -12,6 +14,17 @@ import com.khetantechnologies.urja.model.EraContent
 import com.khetantechnologies.urja.model.EraHero
 import com.khetantechnologies.urja.model.FestConfig
 import com.khetantechnologies.urja.model.toHero
+import com.khetantechnologies.urja.data.NoPointsCache
+import com.khetantechnologies.urja.data.PointsCache
+import com.khetantechnologies.urja.data.platformPointsCache
+import com.khetantechnologies.urja.data.LeaderboardsDto
+import com.khetantechnologies.urja.data.PointsConfigDto
+import com.khetantechnologies.urja.data.PointsRepository
+import com.khetantechnologies.urja.data.RankDto
+import com.khetantechnologies.urja.data.RewardTierDto
+import com.khetantechnologies.urja.data.toCollegeStandings
+import com.khetantechnologies.urja.data.toEntries
+import com.khetantechnologies.urja.data.toTransaction
 import com.khetantechnologies.urja.data.UserState
 import com.khetantechnologies.urja.data.UserStateRepository
 import com.khetantechnologies.urja.data.DefaultPredictionGrader
@@ -69,6 +82,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
 /**
@@ -95,6 +110,9 @@ class UrjaAppStore(
     private val deviceLocation: DeviceLocation = platformDeviceLocation(),
     /** Wall-clock time, replaceable in tests (#107 content refresh). */
     private val nowMillis: () -> Long = ::currentTimeMillis,
+    /** A signed-in athlete's last points on this device: instant balance and offline use. */
+    private val pointsCache: PointsCache =
+        if (authRepo is FirebaseUrjaRepository) platformPointsCache() else NoPointsCache,
 ) {
     private val storeScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -299,6 +317,70 @@ class UrjaAppStore(
 
     /** True when a server session couldn't load the athlete's saved picks; pull-to-refresh retries. */
     var predictionsLoadFailed by mutableStateOf(false)
+        private set
+
+    private val pointsRepo: PointsRepository = (authRepo as? PointsRepository) ?: DemoUrjaRepository()
+
+    /**
+     * A Firebase athlete's balance, ledger and ranks come only from the server (#102); no client
+     * path adds or removes their points. The demo athlete keeps the device ledger.
+     */
+    val usesServerPoints: Boolean
+        get() = isServerSession && pointsRepo.servesServerPoints
+
+    /** The server's leaderboards (#102); `null` until loaded or for the demo athlete. */
+    var serverBoards by mutableStateOf<LeaderboardsDto?>(null)
+        private set
+
+    /** False while a Firebase athlete's ledger hasn't arrived yet; the UI then shows "…", not 0. */
+    var pointsLoaded by mutableStateOf(false)
+        private set
+
+    /**
+     * When the points on screen were saved on this device, while they are the saved copy: at
+     * launch until the server answers, and after a load fails (offline). Null once fresh.
+     */
+    var pointsSavedAtMillis by mutableStateOf<Long?>(null)
+        private set
+
+    /** True when the server couldn't be reached and the saved points are showing. */
+    var pointsOffline by mutableStateOf(false)
+        private set
+
+    /**
+     * True when the server couldn't be reached and nothing is saved on this device, so there is
+     * no balance to show at all. The Rewards screen then says so and offers [retryServerPoints].
+     */
+    var pointsLoadFailed by mutableStateOf(false)
+        private set
+
+    /** Bumped by every [loadServerPoints]; only the newest load's answer is applied. */
+    private var pointsLoadGeneration = 0
+
+    /** Asks the server again for a Firebase athlete's points (the Retry after a failed load). */
+    fun retryServerPoints() {
+        if (!usesServerPoints) return
+        pointsLoadFailed = false
+        storeScope.launch { loadServerPoints() }
+    }
+
+    /** Shows the athlete's saved points, if any, while the server is asked. */
+    private fun showSavedPoints(uid: String) {
+        val saved = pointsCache.read(uid) ?: return
+        transactions = saved.ledger.entries.map { it.toTransaction() }
+        saved.boards?.let { serverBoards = it }
+        saved.config?.let { pointsConfig = it }
+        pointsLoaded = true
+        pointsSavedAtMillis = saved.savedAtMillis
+        pointsOffline = false
+    }
+
+    /** Whether [pointsBalance] can be shown: always for the demo athlete, once loaded otherwise. */
+    val pointsReady: Boolean
+        get() = !usesServerPoints || pointsLoaded
+
+    /** Reward tiers, ranks and point values: the server's config, or the same defaults offline. */
+    var pointsConfig by mutableStateOf(PointsConfigDto())
         private set
 
     /** A server session saves picks through [predictionRepo], never into the device's user state. */
@@ -519,7 +601,7 @@ class UrjaAppStore(
         get() = transactions.filter { it.pointsDelta > 0 }.sumOf { it.pointsDelta }
 
     val nextRewardTierTarget: Int
-        get() = when {
+        get() = if (usesServerPoints) serverTier().points else when {
             pointsBalance < 250 -> 250
             pointsBalance < 500 -> 500
             pointsBalance < 800 -> 800
@@ -528,7 +610,7 @@ class UrjaAppStore(
         }
 
     val nextRewardTierLabel: String
-        get() = when (nextRewardTierTarget) {
+        get() = if (usesServerPoints) serverTier().label else when (nextRewardTierTarget) {
             250 -> "Four Eras Pin Pack (250 pts)"
             500 -> "VIP Finals Pass (500 pts)"
             800 -> "Official URJA Jersey (800 pts)"
@@ -536,8 +618,37 @@ class UrjaAppStore(
             else -> "Grand Champion Legend (1,500 pts)"
         }
 
+    private fun serverTier(): RewardTierDto {
+        val tiers = pointsConfig.rewardTiers.sortedBy { it.points }.ifEmpty { listOf(RewardTierDto(0, "")) }
+        return tiers.firstOrNull { pointsBalance < it.points } ?: tiers.last()
+    }
+
+    /** The rank ladder from `config/points` (demo: the same defaults), by the current balance. */
+    private val ranks: List<RankDto>
+        get() = pointsConfig.ranks.sortedBy { it.minPoints }.ifEmpty { listOf(RankDto("Athlete", 0)) }
+
+    val rankName: String
+        get() = ranks.lastOrNull { pointsBalance >= it.minPoints }?.name ?: ranks.first().name
+
+    /** "PACK HUNTER • TIER 1": the rank and its place on the ladder. */
+    val rankTierLabel: String
+        get() = "${rankName.uppercase()} • TIER ${ranks.indexOfFirst { it.name == rankName } + 1}"
+
+    /** The next rank up, or null at the top. */
+    val nextRank: RankDto?
+        get() = ranks.firstOrNull { it.minPoints > pointsBalance }
+
+    /** "Ways to earn" from the configured point values; nothing the server doesn't award. */
+    val waysToEarn: List<Pair<String, String>>
+        get() = listOf(
+            "+${pointsConfig.venueCheckInPoints} 🪙" to "Offline Match Check-In",
+            "+${pointsConfig.winnerPoints} 🪙" to "Correct Prediction",
+            "+${pointsConfig.perfectSweepBonus} 🪙" to "Perfect Sweep Bonus",
+        )
+
     val individualLeaderboard: List<LeaderboardEntry>
         get() {
+            if (usesServerPoints) return serverBoards?.toEntries(currentUser?.college).orEmpty()
             val user = currentUser
             val me = LeaderboardEntry(
                 id = user?.id ?: "guest_me",
@@ -551,10 +662,11 @@ class UrjaAppStore(
         }
 
     val currentUserRank: Int
-        get() = individualLeaderboard.indexOfFirst { it.isCurrentUser }.let { if (it < 0) 1 else it + 1 }
+        get() = if (usesServerPoints) serverBoards?.me?.rank ?: 0 else individualLeaderboard.indexOfFirst { it.isCurrentUser }.let { if (it < 0) 1 else it + 1 }
 
     val collegeStandings: List<CollegeStanding>
         get() {
+            if (usesServerPoints) return serverBoards?.toCollegeStandings(currentUser?.college).orEmpty()
             val myCollege = currentUser?.college ?: "TIET Patiala"
             return individualLeaderboard
                 .groupBy { it.college }
@@ -707,6 +819,7 @@ class UrjaAppStore(
     }
 
     fun tapCampusHype() {
+        if (usesServerPoints) return
         campusHypeCount += 1
         celebrationTick += 1
     }
@@ -727,42 +840,18 @@ class UrjaAppStore(
     }
 
     fun cheerLiveTeamA() {
+        // Device-only counters: never shown as real numbers to a Firebase athlete (#102).
+        if (usesServerPoints) return
         crowdCheerTeamA += 1
         campusHypeCount += 1
     }
 
     fun cheerLiveTeamB() {
+        if (usesServerPoints) return
         crowdCheerTeamB += 1
         campusHypeCount += 1
     }
 
-    /**
-     * Awards a one-time interactive fest challenge bonus (Archery Bullseye, Virasat Quiz, Daily Energy Drop)
-     * while strictly preserving the E4.4 points ledger invariant.
-     */
-    fun claimInteractiveBonus(
-        bonusId: String,
-        title: String,
-        detail: String,
-        points: Int,
-    ): Boolean {
-        if (bonusId in claimedBonusIds || points <= 0) return false
-        claimedBonusIds = claimedBonusIds + bonusId
-        seqCounter++
-        val tx = PointTransaction(
-            id = "tx_play_$seqCounter",
-            title = title,
-            source = PointSource.BONUS,
-            pointsDelta = points,
-            timestampLabel = "Just now",
-            detail = detail,
-        )
-        transactions = listOf(tx) + transactions
-        feedbackMessage = "$title — +$points pts added to your balance!"
-        celebrationTick += 1
-        persistUserState()
-        return true
-    }
 
     // 1-Tap Quick-Jump Shortcuts (Effortless Fest Navigation)
     fun jumpToEvents() {
@@ -894,6 +983,8 @@ class UrjaAppStore(
      */
     suspend fun refreshMatchesNow(userInitiated: Boolean = false) {
         if (!isServerSession || currentUser == null) return
+        // Points follow the same pull-to-refresh, so a new grading shows (#102).
+        if (usesServerPoints) storeScope.launch { loadServerPoints() }
         when (matchesLoad) {
             MatchesLoad.Loading, MatchesLoad.Idle -> return
             is MatchesLoad.Error -> return loadMatches()
@@ -1036,6 +1127,20 @@ class UrjaAppStore(
                 storeScope.launch { loadFestContent() }
             }
         }
+        if (usesServerPoints) {
+            transactions = emptyList()
+            pointsLoaded = false
+            serverBoards = null
+            pointsSavedAtMillis = null
+            pointsOffline = false
+            pointsLoadFailed = false
+            // The saved balance shows at once; the server is asked below.
+            showSavedPoints(profile.id)
+            storeScope.launch {
+                runCatching { pointsRepo.awardWelcomeBonus() }
+                loadServerPoints()
+            }
+        }
         // A score screen that was already counted (sign-in after a failed sign-out) listens again.
         ensureLiveFeed()
         // Pull persisted state from the backend so it syncs across devices.
@@ -1045,16 +1150,18 @@ class UrjaAppStore(
                 if (st != null) {
                     registrations = st.registrations
                     if (!usesServerPredictions) predictions = st.predictions.toMap()
-                    transactions = st.transactions
+                    if (!usesServerPoints) transactions = st.transactions
                     redeemedVouchers = st.redeemedVouchers
                     starredMatchIds = st.starredMatchIds.toSet()
                     claimedBonusIds = st.claimedBonusIds.toSet()
-                } else if (authRepo is FirebaseUrjaRepository) {
+                } else if (authRepo is FirebaseUrjaRepository || isServerSession) {
                     // A real athlete with no saved state starts clean and never
                     // inherits the demo athlete's seeded history.
                     registrations = emptyList()
                     predictions = emptyMap()
-                    transactions = emptyList()
+                    // The server ledger may already be loaded: clearing it here zeroed the
+                    // balance on the phone test (#102).
+                    if (!usesServerPoints) transactions = emptyList()
                     redeemedVouchers = emptyList()
                     starredMatchIds = emptySet()
                     claimedBonusIds = emptySet()
@@ -1120,6 +1227,12 @@ class UrjaAppStore(
             contentGeneration++
             clearContent()
         }
+        serverBoards = null
+        pointsLoaded = false
+        pointsSavedAtMillis = null
+        pointsOffline = false
+        pointsLoadFailed = false
+        pointsConfig = PointsConfigDto()
         resetLiveFeed()
         if (isServerSession) {
             matches = emptyList()
@@ -1199,6 +1312,46 @@ class UrjaAppStore(
         section({ catalogRepo.getUdaanMilestones() }) { udaanMilestones = it }
         section({ catalogRepo.getVijayFutureChampions() }) { futureChampions = it }
         if (allLoaded && generation == contentGeneration) contentLoadedAtMillis = nowMillis()
+    }
+
+    /**
+     * Loads the caller's ledger, the leaderboards and the points config from the server (#102).
+     * Each part that fails keeps what was shown; nothing falls back to device or seeded data.
+     */
+    suspend fun loadServerPoints() {
+        if (!usesServerPoints) return
+        val uid = currentUser?.id ?: return
+        // Only the newest load applies: an older, slower answer never overwrites a newer one.
+        val load = ++pointsLoadGeneration
+        // The three reads are independent: load them together, not one after another.
+        val (ledger, boards, config) = coroutineScope {
+            val ledger = async { runCatching { pointsRepo.getMyPointLedger() }.getOrNull() }
+            val boards = async { runCatching { pointsRepo.getLeaderboards() }.getOrNull() }
+            val config = async { runCatching { pointsRepo.getPointsConfig() }.getOrNull() }
+            Triple(ledger.await(), boards.await(), config.await())
+        }
+        if (currentUser?.id != uid || !usesServerPoints || load != pointsLoadGeneration) return
+        if (ledger == null) {
+            // Offline (or the server failed): saved points stay, labelled; nothing is invented.
+            if (pointsSavedAtMillis != null) pointsOffline = true
+            // With nothing saved there is no balance to show: say so and offer a retry.
+            if (!pointsLoaded) pointsLoadFailed = true
+        } else {
+            transactions = ledger.entries.map { entry -> entry.toTransaction() }
+            pointsLoaded = true
+            pointsLoadFailed = false
+            pointsSavedAtMillis = null
+            pointsOffline = false
+        }
+        boards?.let { serverBoards = it }
+        config?.let { pointsConfig = it }
+        // Keep a copy of what the server confirmed, for the next launch and offline use.
+        if (ledger != null) {
+            val cached = pointsCache.read(uid)
+            pointsCache.write(
+                CachedPoints(uid, currentTimeMillis(), ledger, boards ?: cached?.boards, config ?: cached?.config),
+            )
+        }
     }
 
     /**
@@ -1413,7 +1566,8 @@ class UrjaAppStore(
         val alreadyRegistered = registrations.any { it.eventId == eventId }
         registrations = registrations.filterNot { it.eventId == eventId } + registration
 
-        if (!alreadyRegistered) {
+        // A Firebase athlete's points are only ever credited by the server (#102).
+        if (!alreadyRegistered && !usesServerPoints) {
             seqCounter++
             val tx = PointTransaction(
                 id = "tx_reg_$seqCounter",
@@ -1584,7 +1738,9 @@ class UrjaAppStore(
             .onSuccess { snapshot ->
                 applyCheckIn(matchId, snapshot, clearError = true)
                 if (snapshot.phase == CheckInPhase.VERIFIED && action == CheckInAction.CLAIM) {
-                    feedbackMessage = "Check-in verified! +${PointsConfig.VENUE_CHECKIN_POINTS} pts added."
+                    // The amount the server credited, not a constant the app assumes.
+                    val awarded = snapshot.pointsAwarded ?: pointsConfig.venueCheckInPoints
+                    feedbackMessage = "Check-in verified! +$awarded pts added."
                     celebrationTick += 1
                 }
             }
@@ -1631,17 +1787,26 @@ class UrjaAppStore(
                 id = id,
                 title = match?.let { "${CheckInStrings.LEDGER_TITLE} · ${it.venueName}" } ?: CheckInStrings.LEDGER_TITLE,
                 source = PointSource.ATTENDANCE,
-                pointsDelta = snapshot.pointsAwarded ?: PointsConfig.VENUE_CHECKIN_POINTS,
+                pointsDelta = snapshot.pointsAwarded ?: pointsConfig.venueCheckInPoints,
                 timestampLabel = "Verified",
                 detail = match?.let { "${it.teamAShort} vs ${it.teamBShort} • GPS verified" } ?: "GPS verified",
             ),
         ) + transactions
         persistUserState()
+        // A Firebase athlete's entry above only bridges the wait: the server wrote the same
+        // `checkin_{matchId}` entry, so reload the ledger, boards and rank from it (#102).
+        if (usesServerPoints) storeScope.launch { loadServerPoints() }
     }
 
     // --- Goodies & Redemption (E4.6) ---
 
     fun redeemGoodie(goodieId: String): Result<RedeemedVoucher> {
+        if (usesServerPoints) {
+            // Redemptions must be server transactions; until then the store is closed for real points.
+            val msg = "Redeeming opens at the fest desk soon. Your points are safe."
+            feedbackMessage = msg
+            return Result.failure(IllegalStateException(msg))
+        }
         val item = goodies.firstOrNull { it.id == goodieId }
             ?: return Result.failure(IllegalArgumentException("Goodie not found."))
         if (item.stock <= 0) {
@@ -1703,7 +1868,8 @@ class UrjaAppStore(
         predictions = if (usesServerPredictions) emptyMap() else predictions,
         // Check-ins live on the server (#86); the device keeps none.
         checkIns = emptyMap(),
-        transactions = transactions,
+        // The server ledger (#102) is never copied into the device's user state.
+        transactions = if (usesServerPoints) emptyList() else transactions,
         redeemedVouchers = redeemedVouchers,
         starredMatchIds = starredMatchIds.toList(),
         claimedBonusIds = claimedBonusIds.toList(),
