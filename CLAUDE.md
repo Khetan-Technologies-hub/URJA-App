@@ -111,3 +111,18 @@ See `docs/BACKLOG.md` for the full epic and ticket structure (E0.1–E5.7).
 - **Live feed (#94):** while Home, Live, Schedule or Match Detail is visible, signed-in athletes listen to `liveMatchFeed` and scores, status and clock text update in place; a finished match re-fetches its official result. Fixtures re-fetch on app resume and by pull-to-refresh. When the feed can't reach the server, those screens say "Offline · last updated hh:mm". The demo account has no feed.
 - **Server predictions (#100):** signed-in athletes save picks with the `savePrediction` callable and load them with `getMyPredictions`. A pick shows as saved only after the server confirms; a refusal (locked at kickoff, started match, invalid pick) shows the server's reason. The demo athlete still saves on the device.
 - **Venue check-in (#86):** signed-in athletes check in on a LIVE match with one GPS fix to start and another to claim +150 after the minimum stay; the server (#85) decides every state and credits the points. Test it against the emulators with `seed:matches` + `seed:checkins`. The demo pass can't check in.
+- **Server points (#102):** a signed-in athlete's balance and ledger come from `getMyPointLedger`, leaderboards and rank from `getLeaderboards`, and tiers, ranks and "ways to earn" from `getPointsConfig`.
+  - They refresh on sign-in and pull-to-refresh, and `awardWelcomeBonus` runs on sign-in.
+  - No client path adds or removes their points: the registration bonus, device check-in and redemption are off, and the challenge bonus is removed.
+  - They also reload after a verified check-in. The last server copy is saved per account for an instant balance and offline use; a failed first load with nothing saved shows Retry on Rewards.
+  - Leaderboards and rank are in the store, but no screen shows them yet.
+  - The demo athlete keeps the demo ledger and board.
+- **Server catalogue (#105):**
+  - Signed-in athletes read published `events`, `venues`, `colleges` and `sports` from Firestore once signed in. They never see the demo catalogue; a failed load shows nothing and pull-to-refresh retries it. A document that can't be read is skipped; the rest still show.
+  - The profile form picks a college from the list, or Other with a typed name, and `users/{uid}.collegeId` is saved (`"other"` for Other). Older profiles with only a typed college still load, and are asked to pick one.
+  - Leaderboards group a listed college by `collegeId`, and Other by its typed name, so unlisted colleges never share one row.
+  - Venues show their address, an "Open in Maps" link and today's matches (IST). The demo athlete keeps the sample catalogue.
+- **Fest content (#107):**
+  - Signed-in athletes read the published `festConfig/current`, which drives the countdown, edition, dates and day → era.
+  - They also read `eraContent` (era hero cards and key moments), heritage sports, legends (with images via Coil, listed on the era screen their `era` names; none = VIRASAT; each section loads and fails on its own), past editions, milestones and champions. These load once signed in; pull-to-refresh reloads them, and an app resume does only when they're over 15 minutes old.
+  - Until something is published they see nothing (empty sections are hidden), never sample content. The demo athlete gets `DemoFestContent`, labelled SAMPLE.

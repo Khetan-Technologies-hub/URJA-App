@@ -1,3 +1,4 @@
+import { applyCredit, readCreditContext } from "./points.js";
 import { Timestamp, type DocumentReference, type Firestore } from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/v2/https";
 import { isValidSportId } from "./matches.js";
@@ -397,6 +398,8 @@ export async function claimVenueCheckInHandler(
     }
 
     const todays = await transaction.get(verifiedToday);
+    // Read the account with the ledger entry, so the credit updates both (#101).
+    const credit = await readCreditContext(transaction, firestore, uid, `checkin_${matchId}`);
     if (todays.size >= MAX_CHECKINS_PER_DAY) {
       reject("resource-exhausted", "DAILY_LIMIT", "You've reached today's check-in limit.");
     }
@@ -409,7 +412,7 @@ export async function claimVenueCheckInHandler(
       claimDistanceMeters: distance,
       pointsAwarded: VENUE_CHECKIN_POINTS,
     });
-    transaction.set(ledgerRef, {
+    applyCredit(transaction, credit, {
       source: "ATTENDANCE",
       pointsDelta: VENUE_CHECKIN_POINTS,
       title: sport ? `Venue check-in · ${sport}` : "Venue check-in",

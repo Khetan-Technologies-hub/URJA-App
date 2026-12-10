@@ -132,7 +132,8 @@ val SectionGap = Space.lg
 @Composable
 fun UrjaHeader(
     era: UrjaEra,
-    coins: Int,
+    /** The balance, or null while the server ledger is loading (shown as "…", never a false 0). */
+    coins: Int?,
     unread: Boolean,
     onCoins: () -> Unit,
     onBell: () -> Unit,
@@ -209,7 +210,7 @@ fun UrjaHeader(
 }
 
 @Composable
-private fun CoinsPill(coins: Int, onClick: () -> Unit) {
+private fun CoinsPill(coins: Int?, onClick: () -> Unit) {
     val type = LocalPaperType.current
     Row(
         modifier = Modifier
@@ -223,10 +224,10 @@ private fun CoinsPill(coins: Int, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            formatPoints(coins),
+            coins?.let(::formatPoints) ?: "…",
             style = type.monoValue.copy(fontSize = 13.sp),
             color = Paper.goldInk,
-            modifier = Modifier.semantics { contentDescription = coinsLabel(coins) },
+            modifier = Modifier.semantics { contentDescription = coins?.let(::coinsLabel) ?: "Loading points" },
         )
         Spacer(Modifier.width(4.dp))
         Icon(Icons.Outlined.MonetizationOn, contentDescription = null, modifier = Modifier.size(15.dp), tint = Paper.goldInk)
