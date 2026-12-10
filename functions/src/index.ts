@@ -202,8 +202,12 @@ export const getMyRank = onCall(async (request) => getMyRankHandler(signedIn(req
 export const updatePointsConfig = onCall(async (request) => updatePointsConfigHandler(toAdminRequest(request.data, request.auth), firestore));
 export const adjustPoints = onCall(async (request) => adjustPointsHandler(toAdminRequest(request.data, request.auth), firestore));
 
-/** Grades every prediction once a match goes LIVE → COMPLETED. Retries are safe (idempotent). */
-export const gradeMatchOnCompletion = onDocumentUpdated({ document: "matches/{matchId}", retry: true }, async (event) => {
+/**
+ * Grades every prediction once a match goes LIVE → COMPLETED. Retries are safe (idempotent).
+ * Predictions are graded one transaction each, so a busy match gets the 9-minute event maximum
+ * rather than the 60-second default. Needs the collection-group index on `matchId` (#143).
+ */
+export const gradeMatchOnCompletion = onDocumentUpdated({ document: "matches/{matchId}", retry: true, timeoutSeconds: 540 }, async (event) => {
   if (!isCompletion(event.data?.before.data(), event.data?.after.data())) return;
   const result = await gradeCompletedMatch(firestore, event.params.matchId);
   logger.info("Graded predictions.", result);

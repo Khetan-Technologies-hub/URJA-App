@@ -166,6 +166,11 @@ test("owners configure points and adjust balances, audited, never below zero", a
   const updated = await updatePointsConfigHandler(await ownerRequest({ platform: "desktop", winnerPoints: 120, reason: "Final rules" }), firestore);
   assert.equal(updated.config.winnerPoints, 120);
   assert.equal(updated.config.perfectSweepBonus, DEFAULT_POINTS_CONFIG.perfectSweepBonus);
+  // A second save reads the stored document back: only settings, no updatedAt/updatedBy.
+  const again = await updatePointsConfigHandler(await ownerRequest({ platform: "desktop", perfectSweepBonus: 90, reason: "Tune" }), firestore);
+  assert.deepEqual(Object.keys(again.config).sort(), Object.keys(DEFAULT_POINTS_CONFIG).sort());
+  assert.equal(again.config.winnerPoints, 120);
+  assert.equal((await firestore.collection("config").doc("points").get()).get("updatedBy"), (await ownerRequest({})).auth?.uid);
   await assert.rejects(updatePointsConfigHandler(await ownerRequest({ platform: "desktop", winnerPoints: 5000 }), firestore), rejectsWith("invalid-argument", "winnerPoints"));
   await assert.rejects(updatePointsConfigHandler(await ownerRequest({ platform: "desktop", jackpot: 1 }), firestore), rejectsWith("invalid-argument", "jackpot"));
 

@@ -1,7 +1,9 @@
 # Handoff — Ticket #101
 
 **Ticket:** #101 — [VIJAY] Grade results and keep the points ledger on the server
-**Branch:** `ticket-101-grading-points`, **stacked on `ticket-100-server-predictions`** (PR #137), because it grades #100's server predictions. Merge #137 first.
+**Branch:** `ticket-101-grading-points`, from `main` (#100, PR #137, merged on 2026-12-09).
+
+**Depends on #143 before deploy.** Grading finds predictions with a collection-group query on `matchId`, which needs the collection-group index that #143 adds in `firestore.indexes.json` (and deploys through `firebase.json`). The emulator doesn't check indexes, so the tests pass without it; in production the trigger would fail and keep retrying. Merge #143 first, deploy the indexes (`firebase deploy --only firestore:indexes`), wait for the index to finish building, then deploy the functions.
 
 ## Summary
 
@@ -26,7 +28,7 @@
 - `functions/src/grading.ts` (new): `gradePick` (pure rules), `gradeCompletedMatch` (idempotent per prediction; rebuilds leaderboards), `isCompletion`.
 - `functions/src/predictions.ts`: `getMyPredictions` returns grading fields once graded.
 - `functions/src/checkins.ts`: the claim credits through `applyCredit` (keeps the claim time as `createdAt`).
-- `functions/src/index.ts`: the six callables, the `gradeMatchOnCompletion` trigger and `rebuildLeaderboardsHourly`.
+- `functions/src/index.ts`: the six callables, the `gradeMatchOnCompletion` trigger (9-minute timeout) and `rebuildLeaderboardsHourly`.
 - `functions/test/points.test.ts` (new, 5 tests):
   - grading rules: winner-only 100, partial 250, sweep 550, wrong winner 350 with no sweep, no questions means no sweep;
   - an end-to-end completion: four athletes graded once, the repeat grades 0, account equals ledger sum, the leaderboard order and ties, colleges, the caller's rank, no uids on the board;
@@ -54,9 +56,17 @@
 4. **Display name and college** on the leaderboard come from `users/{uid}` (`name`, `collegeId`/`college`) at the time of the last credit. Names change on the board after the next credit or rebuild.
 5. **Ties share a rank**, and only athletes with at least one graded prediction appear on the board.
 6. **`awardWelcomeBonus` is a callable** the app calls after first sign-in. It's idempotent, so calling it on every sign-in is safe. The client-side welcome bonus in `userStates` is replaced in #102.
-7. **Stacked on #100.**
+7. **Needs #143's index before deploy** (see the top of this report).
+8. **`gradeMatchOnCompletion` has `timeoutSeconds: 540`.** It grades one transaction per prediction, so a popular match could outrun the 60-second default.
+
+## Changes after manager review
+
+- Recorded the #143 index dependency and the deploy order here, in the PR and in `functions/README.md`; removed the out-of-date "merge #137 first" note.
+- `gradeMatchOnCompletion` timeout raised to 540 seconds.
+- `functions/test/checkins.test.ts`: after a claim, concurrent claims and the six-claim day, `pointsAccounts.availablePoints` equals the ledger sum and `totalPoints` stays 0.
+- `readPointsConfig` returns only the settings, so `updatedAt` and `updatedBy` no longer leak into `updatePointsConfig`'s response (tested in `points.test.ts`).
 
 ## Open questions
 
 - PO (spec §11 Q5): should leaderboard points include check-ins and bonuses?
-- Should a regrade (`amendResult`) exist for wrong results? Not in this ticket.
+- Should a regrade (`amendResult`) exist for wrong results? Not in this ticket. The same callable could re-run grading if the trigger ever gives up after its retries.

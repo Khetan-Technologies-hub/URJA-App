@@ -204,6 +204,13 @@ it too.
 - It writes `isGraded`, `pointsAwarded`, `perfectSweepEarned`, `gradingBreakdown` and `gradedAt`
   on the prediction (`getMyPredictions` returns them), plus the `prediction_{matchId}` entry.
 - Retries are safe. It then rebuilds the leaderboards.
+- It runs for up to 9 minutes (`timeoutSeconds: 540`), because each prediction is its own
+  transaction.
+- It finds a match's predictions with a collection-group query on `matchId`. In production that
+  needs the collection-group index on `matchId` in `firestore.indexes.json`, which #143 adds (the
+  emulator doesn't check indexes). **Deploy order:** merge #143, run
+  `firebase deploy --only firestore:indexes`, wait until the index has finished building in the
+  console, then deploy the functions. Without the index, the trigger fails and keeps retrying.
 
 **Config.** `config/points` holds `winnerPoints`, `defaultMarginPoints`,
 `defaultTopPerformerPoints`, `perfectSweepBonus`, `venueCheckInPoints`, `welcomeBonus`,

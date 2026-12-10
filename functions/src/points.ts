@@ -55,7 +55,13 @@ const POINTS_CONFIG_REF = (firestore: Firestore) => firestore.collection("config
 export async function readPointsConfig(firestore: Firestore, transaction?: Transaction): Promise<PointsConfig> {
   const ref = POINTS_CONFIG_REF(firestore);
   const snapshot = transaction ? await transaction.get(ref) : await ref.get();
-  return { ...DEFAULT_POINTS_CONFIG, ...((snapshot.data() ?? {}) as Partial<PointsConfig>) };
+  const stored = snapshot.data() ?? {};
+  // Only the settings themselves: bookkeeping fields (updatedAt, updatedBy) stay in the document.
+  const config = { ...DEFAULT_POINTS_CONFIG };
+  for (const key of Object.keys(DEFAULT_POINTS_CONFIG) as Array<keyof PointsConfig>) {
+    if (stored[key] !== undefined) (config as Record<string, unknown>)[key] = stored[key];
+  }
+  return config;
 }
 
 function points(value: unknown, field: string, min = 0, max = 1000): number {
