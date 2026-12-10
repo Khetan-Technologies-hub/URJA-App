@@ -126,7 +126,7 @@ fun ProfileScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onEditProfi
                         itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
                         Pill(if (store.pointsReady) "${formatPoints(store.pointsBalance)} 🪙" else "… 🪙", Paper.dark, Paper.page)
-                        Pill(store.rankName, Paper.page, Paper.goldInk, borderColor = Paper.goldInk)
+                        if (store.pointsReady) Pill(store.rankName, Paper.page, Paper.goldInk, borderColor = Paper.goldInk)
                     }
                 }
                 },

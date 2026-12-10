@@ -15,6 +15,13 @@ import com.khetantechnologies.urja.data.UserStateRepository
 import com.khetantechnologies.urja.data.CachedPoints
 import com.khetantechnologies.urja.data.PointsCache
 import com.khetantechnologies.urja.data.clearCachedProfile
+import com.khetantechnologies.urja.data.CheckInPhase
+import com.khetantechnologies.urja.data.CheckInRepository
+import com.khetantechnologies.urja.data.CheckInSnapshot
+import com.khetantechnologies.urja.location.DeviceLocation
+import com.khetantechnologies.urja.location.LocationFix
+import com.khetantechnologies.urja.location.LocationPermission
+import com.khetantechnologies.urja.state.CheckInAction
 import kotlinx.coroutines.CompletableDeferred
 import com.khetantechnologies.urja.data.istLedgerLabel
 import com.khetantechnologies.urja.model.FestMatch
@@ -198,6 +205,63 @@ class ServerPointsTest {
         store.cheerLiveTeamA()
         assertEquals(cheers, store.crowdCheerTeamA)
         assertEquals(before, store.transactions)
+    }
+
+    @Test
+    fun aFailedFirstLoadSaysSoAndRetryRecovers() = runTest {
+        clearCachedProfile()
+        var online = false
+        val store = UrjaAppStore(authRepo = object : ServerRepo() {
+            override suspend fun getMyPointLedger(): PointLedgerDto =
+                if (online) super.getMyPointLedger() else throw IllegalStateException("offline")
+        })
+        store.loadInitialData()
+        assertTrue(store.restoreSession())
+        waitFor { store.pointsLoadFailed }
+        assertFalse(store.pointsReady, "no saved copy: no balance to show")
+        assertFalse(store.pointsOffline, "nothing saved, so no 'last updated' note")
+
+        online = true
+        store.retryServerPoints()
+        waitFor { store.pointsReady }
+        assertFalse(store.pointsLoadFailed)
+        assertEquals(100, store.pointsBalance)
+    }
+
+    /** The server credits a check-in under `checkin_{matchId}`, as #85/#101 do. */
+    private class CheckInServer : ServerRepo(), CheckInRepository {
+        override suspend fun checkInStatus(matchId: String) = CheckInSnapshot(CheckInPhase.PENDING, 20, 150)
+        override suspend fun startCheckIn(matchId: String, fix: LocationFix) = checkInStatus(matchId)
+        override suspend fun claimCheckIn(matchId: String, fix: LocationFix): CheckInSnapshot {
+            entries = listOf(
+                LedgerEntryDto("checkin_$matchId", "ATTENDANCE", 175, "Venue check-in · Hockey", createdAt = "2027-02-19T05:00:00.000Z"),
+            ) + entries
+            return CheckInSnapshot(CheckInPhase.VERIFIED, 20, 150, pointsAwarded = 175)
+        }
+    }
+
+    private object GrantedLocation : DeviceLocation {
+        override suspend fun permissionState() = LocationPermission.GRANTED
+        override suspend fun requestPermission() = LocationPermission.GRANTED
+        override suspend fun currentFix(timeoutMillis: Long) =
+            LocationFix(30.34, 76.39, accuracyMeters = 12.0, takenAtMillis = 1_000, isMock = false)
+        override fun openSettings() = Unit
+    }
+
+    @Test
+    fun aVerifiedCheckInReloadsTheServerLedger() = runTest {
+        clearCachedProfile()
+        val store = UrjaAppStore(authRepo = CheckInServer(), deviceLocation = GrantedLocation)
+        store.loadInitialData()
+        assertTrue(store.restoreSession())
+        waitFor { store.pointsReady && store.serverBoards != null }
+
+        store.checkInStepNow("m1", CheckInAction.CLAIM)
+        assertEquals("Check-in verified! +175 pts added.", store.feedbackMessage, "the server's amount")
+        // The server's own entry replaces the bridging one: its IST time, counted once.
+        waitFor { store.transactions.firstOrNull()?.timestampLabel == "19 Feb · 10:30 AM" }
+        assertEquals(1, store.transactions.count { it.id == "checkin_m1" })
+        assertEquals(275, store.pointsBalance)
     }
 
     @Test

@@ -84,7 +84,10 @@ fun RewardsScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onPredictOp
     val nextRank = store.nextRank
     val nextRankPoints = nextRank?.minPoints ?: coins.coerceAtLeast(1)
     val remaining = (nextRankPoints - coins).coerceAtLeast(0)
-    val progress = (coins.toFloat() / nextRankPoints).coerceIn(0f, 1f)
+    // Until a Firebase athlete's ledger arrives there is no balance: no rank, gap or progress
+    // is worked out from an empty ledger.
+    val ready = store.pointsReady
+    val progress = if (ready) (coins.toFloat() / nextRankPoints).coerceIn(0f, 1f) else 0f
     val grid = store.goodies.take(4)
     val wide = store.goodies.drop(4)
 
@@ -107,15 +110,21 @@ fun RewardsScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onPredictOp
                 )
                 Spacer(Modifier.width(Space.sm))
                 Column {
-                    Text(store.rankTierLabel, style = type.eyebrow, color = Paper.page)
+                    Text(if (ready) store.rankTierLabel else "YOUR POINTS", style = type.eyebrow, color = Paper.page)
                     Spacer(Modifier.height(2.dp))
-                    Text(if (store.pointsReady) formatPoints(coins) else "…", style = type.monoBig, color = Paper.page)
+                    Text(if (ready) formatPoints(coins) else "…", style = type.monoBig, color = Paper.page)
                 }
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text("URJA COINS", style = type.eyebrow, color = Paper.muted)
                     Spacer(Modifier.height(2.dp))
-                    Text("$remaining TO ALPHA", style = type.monoCode, color = Paper.page)
+                    if (ready) {
+                        Text(
+                            nextRank?.let { "$remaining TO ${it.name.uppercase()}" } ?: "TOP RANK",
+                            style = type.monoCode,
+                            color = Paper.page,
+                        )
+                    }
                 }
             }
             Spacer(Modifier.height(Space.md))
@@ -125,14 +134,27 @@ fun RewardsScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onPredictOp
                 Spacer(Modifier.height(6.dp))
                 Text(offlineNoteText(store.pointsSavedAtMillis), style = type.meta, color = Paper.muted)
             }
-            Spacer(Modifier.height(6.dp))
-            SpreadRow {
-                Text(store.rankName, style = type.meta, color = Paper.page)
+            // Nothing saved and the server unreachable: say so instead of "…" forever.
+            if (store.pointsLoadFailed) {
+                Spacer(Modifier.height(6.dp))
                 Text(
-                    nextRank?.let { "${it.name} · ${formatPoints(it.minPoints)} 🪙" } ?: "Top rank",
+                    "Couldn't load your points. Check your connection and try again.",
                     style = type.meta,
                     color = Paper.muted,
                 )
+                Spacer(Modifier.height(Space.xs))
+                SecondaryButton(text = "Retry", onClick = store::retryServerPoints, dark = true)
+            }
+            if (ready) {
+                Spacer(Modifier.height(6.dp))
+                SpreadRow {
+                    Text(store.rankName, style = type.meta, color = Paper.page)
+                    Text(
+                        nextRank?.let { "${it.name} · ${formatPoints(it.minPoints)} 🪙" } ?: "Top rank",
+                        style = type.meta,
+                        color = Paper.muted,
+                    )
+                }
             }
             Spacer(Modifier.height(Space.md))
             ButtonPair(

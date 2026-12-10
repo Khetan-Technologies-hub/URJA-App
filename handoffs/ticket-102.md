@@ -1,7 +1,7 @@
 # Handoff — Ticket #102
 
 **Ticket:** #102 — [VIJAY] Show server points, ledger and leaderboards in the app
-**Branch:** `ticket-102-server-points`, **stacked on `ticket-101-grading-points`** (PR #144, itself stacked on #137). Merge #137, then #144, then this.
+**Branch:** `ticket-102-server-points`, **stacked on `ticket-101-grading-points`** (PR #144). #137 is merged. Merge #144, then this. Both branches now include `main` (fixtures #97/#143); the `functions/src/index.ts` conflict is resolved in #144 by keeping both sets of callables.
 
 ## Summary
 
@@ -9,11 +9,15 @@
   - the balance and ledger come from `getMyPointLedger`, with times formatted in IST from `createdAt`;
   - leaderboards, the caller's rank and college standings come from `getLeaderboards`;
   - reward tiers, the rank ladder and "ways to earn" come from a new **`getPointsConfig`** callable (owners edit `config/points` from #101).
-  - These load on sign-in, after `awardWelcomeBonus` (idempotent), and again on every pull-to-refresh, so a grading appears after refresh.
+  - These load on sign-in, after `awardWelcomeBonus` (idempotent), on every pull-to-refresh (so a grading appears after refresh) and after a verified venue check-in. Only the newest load is applied.
+  - **The leaderboards, rank and college standings are loaded into the store but no screen shows them yet.** Nothing in `ui/` renders a leaderboard; that screen is separate work.
+- **Saved points on the device** (`PointsCache`): the last ledger, boards and config the server confirmed are kept per account (SharedPreferences on Android, NSUserDefaults on iOS). On the next launch the balance shows at once; offline it stays, with "Offline · last updated hh:mm" on Rewards. Another account never sees them.
+- **While loading** the header, Rewards and Profile show "…" and no rank or progress. **If the first load fails with nothing saved**, Rewards says "Couldn't load your points" with a Retry button.
 - **The seeded transactions and leaderboard rows are gone** for them. The ledger is never copied into `userStates`.
 - **No client path adds points** for them:
   - the registration bonus isn't credited;
-  - the device check-in flow and redemption refuse, the latter with a clear message;
+  - redemption refuses with a clear message;
+  - check-in was already server-only (#86). After the server confirms VERIFIED, the app shows its `checkin_{matchId}` entry at once with the server's amount, then reloads the ledger, which holds the same id, so it counts once;
   - the cheer and hype counters don't change;
   - `claimInteractiveBonus` is removed (nothing called it).
 - The rank ladder and "ways to earn" now come from config. The fake "+50 Fun-Zone QR" is gone for everyone.
@@ -36,17 +40,20 @@
   - `rankName`, `rankTierLabel`, `nextRank`, `waysToEarn`;
   - the credit guards; `claimInteractiveBonus` removed;
   - the sign-in, refresh and sign-out hooks.
-- `shared/.../ui/screens/RewardsScreen.kt`, `ProfileScreen.kt`: the rank ladder and "ways to earn" from the store.
+  - `pointsLoaded`, `pointsReady`, `pointsOffline`, `pointsSavedAtMillis`, `pointsLoadFailed`, `retryServerPoints`; the reload after a verified check-in.
+- `shared/.../data/PointsCache.kt` (new) with `PointsCache.android.kt` and `PointsCache.ios.kt`: the saved points.
+- `shared/.../ui/components/PaperKit.kt`: the header coin pill shows "…" while loading.
+- `shared/.../ui/screens/RewardsScreen.kt`, `ProfileScreen.kt`: the rank ladder and "ways to earn" from the store; "…", the offline note, and the failed-load message with Retry. The "TO ALPHA" label now names the next configured rank.
 - `shared/.../ui/content/FestShowcase.kt`: removed `RANK_*`, `NEXT_RANK_*` and `waysToEarn`.
 - Tests:
-  - `shared/src/commonTest/.../ServerPointsTest.kt` (new, 3 tests);
+  - `shared/src/commonTest/.../ServerPointsTest.kt` (new, 8 tests: server ledger/boards/config, an empty device state never wipes the ledger, the saved balance and offline, another account, no client credits, failed first load and retry, verified check-in reload, demo);
   - `UrjaAppLogicTest` no longer uses the removed bonus.
 - `CLAUDE.md`: "Server points (#102)".
 
 ## How to test
 
-- `./gradlew :shared:testAndroidHostTest` passes (144/144). `./gradlew :androidApp:assembleDebug` succeeds.
-- `npm --prefix functions test` passes (71/71).
+- `./gradlew :shared:testAndroidHostTest` passes (165/165, with `main` merged in). `./gradlew :androidApp:assembleDebug` succeeds.
+- `npm --prefix functions test` passes (108/108).
 
 ## Acceptance criteria
 
@@ -67,4 +74,4 @@
 ## Open questions
 
 - When should server redemption (and the registration bonus) be ticketed?
-- iOS: not built here (no Mac).
+- iOS: not built here (no Mac). CI's "iOS build and test" job builds it and runs the tests; it hasn't run on an iPhone.

@@ -114,4 +114,6 @@ See `docs/BACKLOG.md` for the full epic and ticket structure (E0.1–E5.7).
 - **Server points (#102):** a signed-in athlete's balance and ledger come from `getMyPointLedger`, leaderboards and rank from `getLeaderboards`, and tiers, ranks and "ways to earn" from `getPointsConfig`.
   - They refresh on sign-in and pull-to-refresh, and `awardWelcomeBonus` runs on sign-in.
   - No client path adds or removes their points: the registration bonus, device check-in and redemption are off, and the challenge bonus is removed.
+  - They also reload after a verified check-in. The last server copy is saved per account for an instant balance and offline use; a failed first load with nothing saved shows Retry on Rewards.
+  - Leaderboards and rank are in the store, but no screen shows them yet.
   - The demo athlete keeps the demo ledger and board.

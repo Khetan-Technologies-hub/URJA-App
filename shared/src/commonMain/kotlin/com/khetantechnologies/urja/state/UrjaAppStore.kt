@@ -339,6 +339,23 @@ class UrjaAppStore(
     var pointsOffline by mutableStateOf(false)
         private set
 
+    /**
+     * True when the server couldn't be reached and nothing is saved on this device, so there is
+     * no balance to show at all. The Rewards screen then says so and offers [retryServerPoints].
+     */
+    var pointsLoadFailed by mutableStateOf(false)
+        private set
+
+    /** Bumped by every [loadServerPoints]; only the newest load's answer is applied. */
+    private var pointsLoadGeneration = 0
+
+    /** Asks the server again for a Firebase athlete's points (the Retry after a failed load). */
+    fun retryServerPoints() {
+        if (!usesServerPoints) return
+        pointsLoadFailed = false
+        storeScope.launch { loadServerPoints() }
+    }
+
     /** Shows the athlete's saved points, if any, while the server is asked. */
     private fun showSavedPoints(uid: String) {
         val saved = pointsCache.read(uid) ?: return
@@ -1059,6 +1076,7 @@ class UrjaAppStore(
             serverBoards = null
             pointsSavedAtMillis = null
             pointsOffline = false
+            pointsLoadFailed = false
             // The saved balance shows at once; the server is asked below.
             showSavedPoints(profile.id)
             storeScope.launch {
@@ -1152,6 +1170,7 @@ class UrjaAppStore(
         pointsLoaded = false
         pointsSavedAtMillis = null
         pointsOffline = false
+        pointsLoadFailed = false
         pointsConfig = PointsConfigDto()
         resetLiveFeed()
         if (isServerSession) {
@@ -1187,6 +1206,8 @@ class UrjaAppStore(
     suspend fun loadServerPoints() {
         if (!usesServerPoints) return
         val uid = currentUser?.id ?: return
+        // Only the newest load applies: an older, slower answer never overwrites a newer one.
+        val load = ++pointsLoadGeneration
         // The three reads are independent: load them together, not one after another.
         val (ledger, boards, config) = coroutineScope {
             val ledger = async { runCatching { pointsRepo.getMyPointLedger() }.getOrNull() }
@@ -1194,13 +1215,16 @@ class UrjaAppStore(
             val config = async { runCatching { pointsRepo.getPointsConfig() }.getOrNull() }
             Triple(ledger.await(), boards.await(), config.await())
         }
-        if (currentUser?.id != uid || !usesServerPoints) return
+        if (currentUser?.id != uid || !usesServerPoints || load != pointsLoadGeneration) return
         if (ledger == null) {
             // Offline (or the server failed): saved points stay, labelled; nothing is invented.
             if (pointsSavedAtMillis != null) pointsOffline = true
+            // With nothing saved there is no balance to show: say so and offer a retry.
+            if (!pointsLoaded) pointsLoadFailed = true
         } else {
             transactions = ledger.entries.map { entry -> entry.toTransaction() }
             pointsLoaded = true
+            pointsLoadFailed = false
             pointsSavedAtMillis = null
             pointsOffline = false
         }
@@ -1599,7 +1623,9 @@ class UrjaAppStore(
             .onSuccess { snapshot ->
                 applyCheckIn(matchId, snapshot, clearError = true)
                 if (snapshot.phase == CheckInPhase.VERIFIED && action == CheckInAction.CLAIM) {
-                    feedbackMessage = "Check-in verified! +${PointsConfig.VENUE_CHECKIN_POINTS} pts added."
+                    // The amount the server credited, not a constant the app assumes.
+                    val awarded = snapshot.pointsAwarded ?: pointsConfig.venueCheckInPoints
+                    feedbackMessage = "Check-in verified! +$awarded pts added."
                     celebrationTick += 1
                 }
             }
@@ -1646,12 +1672,15 @@ class UrjaAppStore(
                 id = id,
                 title = match?.let { "${CheckInStrings.LEDGER_TITLE} · ${it.venueName}" } ?: CheckInStrings.LEDGER_TITLE,
                 source = PointSource.ATTENDANCE,
-                pointsDelta = snapshot.pointsAwarded ?: PointsConfig.VENUE_CHECKIN_POINTS,
+                pointsDelta = snapshot.pointsAwarded ?: pointsConfig.venueCheckInPoints,
                 timestampLabel = "Verified",
                 detail = match?.let { "${it.teamAShort} vs ${it.teamBShort} • GPS verified" } ?: "GPS verified",
             ),
         ) + transactions
         persistUserState()
+        // A Firebase athlete's entry above only bridges the wait: the server wrote the same
+        // `checkin_{matchId}` entry, so reload the ledger, boards and rank from it (#102).
+        if (usesServerPoints) storeScope.launch { loadServerPoints() }
     }
 
     // --- Goodies & Redemption (E4.6) ---
