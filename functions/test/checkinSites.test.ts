@@ -92,6 +92,12 @@ test("only owners and organisers write; every staff role lists", async () => {
   assert.equal(bySport.hockey.active, true);
   assert.equal(bySport.cricket.isSample, true);
   assert.equal(bySport.cricket.active, true, "samples open check-in in the emulator");
+
+  await firestore.collection("checkInSites").doc("kabaddi").set({ lat: "30", lng: 76, radiusMeters: 100, minStayMinutes: 0 });
+  const malformed = (await listCheckInSitesHandler(as("viewer", {}), firestore)).sites.find((entry) => entry.sportId === "kabaddi");
+  assert.equal(malformed?.lat, null, "a non-number is listed as null");
+  assert.equal(malformed?.lng, 76);
+  assert.equal(malformed?.active, false);
   await assert.rejects(listCheckInSitesHandler(toAdminRequest({}, null), firestore), rejects("unauthenticated"));
 });
 

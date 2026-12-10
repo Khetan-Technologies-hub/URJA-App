@@ -166,7 +166,6 @@ function isIntegerInRange(value: unknown, min: number, max: number): value is nu
   return typeof value === "number" && Number.isInteger(value) && value >= min && value <= max;
 }
 
-/** A missing or invalid site document means the sport is not configured. */
 /**
  * Sample sites (`isSample: true`, from the seed script) open check-in only in the emulator and
  * `demo-*` projects; a production project treats them as not configured (#103).
@@ -176,6 +175,7 @@ export function sampleSitesAllowed(env: Record<string, string | undefined> = pro
   return env.FUNCTIONS_EMULATOR === "true" || env.FIRESTORE_EMULATOR_HOST !== undefined || project.startsWith("demo-");
 }
 
+/** A missing or invalid site document means the sport is not configured. */
 export function readSite(
   data: Record<string, unknown> | undefined,
   allowSample: boolean = sampleSitesAllowed(),
@@ -270,6 +270,10 @@ export const MIN_RADIUS_METERS = 25;
 export const MAX_RADIUS_METERS = 2000;
 export const MAX_MIN_STAY_MINUTES = 480;
 
+function numberOrNull(value: unknown): number | null {
+  return isFiniteNumber(value) ? value : null;
+}
+
 function siteField(field: string, message: string): never {
   throw new HttpsError("invalid-argument", message, { field });
 }
@@ -330,10 +334,11 @@ export async function listCheckInSitesHandler(request: AdminRequest<unknown>, fi
       const updatedAt = data.updatedAt instanceof Timestamp ? data.updatedAt.toDate().toISOString() : null;
       return {
         sportId: document.id,
-        lat: data.lat ?? null,
-        lng: data.lng ?? null,
-        radiusMeters: data.radiusMeters ?? null,
-        minStayMinutes: data.minStayMinutes ?? null,
+        // Numbers only: a malformed stored value is listed as null (and `active` is false).
+        lat: numberOrNull(data.lat),
+        lng: numberOrNull(data.lng),
+        radiusMeters: numberOrNull(data.radiusMeters),
+        minStayMinutes: numberOrNull(data.minStayMinutes),
         isSample: data.isSample === true,
         active: readSite(data, allowSample) !== null,
         updatedAt,

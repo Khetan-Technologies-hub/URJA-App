@@ -165,7 +165,10 @@ dashboard.
   - Writes `checkInSites/{sportId}` with `isSample: false`, `updatedAt` and `updatedBy`. Audited.
 - `listCheckInSites()`, any staff role. Returns `{ sites: [{ sportId, lat, lng, radiusMeters,
   minStayMinutes, isSample, active, updatedAt }] }`. `active` says whether the site would open
-  check-in in this project.
+  check-in in this project. A malformed stored value is listed as `null`.
+- **Edits apply at once, even mid-stay.** `claimVenueCheckIn` reads the site when the athlete
+  claims, so a moved pin or smaller radius applies to check-ins already in progress. The minimum
+  stay doesn't: it's fixed when the athlete starts. Avoid moving a site during a live match.
 - **Sample sites:** `seed-checkin-sample` marks its sites `isSample: true`. In a production project
   the check-in callables treat a sample site as not configured, so `getVenueCheckIn` says
   `NOT_OPEN`. In the emulator and `demo-*` projects samples still work.
