@@ -197,7 +197,7 @@ doesn't track location between the two steps.
 
 | Path | Fields | Written by |
 |---|---|---|
-| `checkInSites/{sportId}` | `lat` (−90…90), `lng` (−180…180), `radiusMeters` (integer 25–2000), `minStayMinutes` (integer 0–480), `updatedAt` | The organiser dashboard (future). Functions only read it. |
+| `checkInSites/{sportId}` | `lat` (−90…90), `lng` (−180…180), `radiusMeters` (integer 25–2000), `minStayMinutes` (integer 0–480), `isSample`, `updatedAt`, `updatedBy?` | `upsertCheckInSite` (#103), or `seed:checkins` in the emulator (`isSample: true`) |
 | `matches/{matchId}.sportId` | Optional string: lowercase letters, digits and `_`, 1–64 characters, e.g. `athletics_400m` | Organiser tooling (future); `seed:checkins` now |
 | `checkIns/{uid}/matches/{matchId}` | `matchId`, `sportId`, `status` (`PENDING` or `VERIFIED`), `startedAt`, `startDistanceMeters`, `minStayMinutes` (copied at start), `claimableAt`, `verifiedAt?`, `claimDistanceMeters?`, `pointsAwarded` | The check-in callables |
 | `pointLedgers/{uid}/transactions/checkin_{matchId}` | `source: "ATTENDANCE"`, `pointsDelta: 150`, `title`, `matchId`, `createdAt` | `claimVenueCheckIn` |
@@ -272,6 +272,24 @@ sample sport, each with a `note` marking it as sample, and sets `sportId` on the
 from `seed:matches` and on any of the app's demo match IDs present. Run `seed:matches` first. It
 refuses to run without the emulator. Real coordinates come from the organisers through the
 dashboard.
+
+### Check-in site settings (#103)
+
+- `upsertCheckInSite({ sportId, lat, lng, radiusMeters, minStayMinutes, platform, reason? })`,
+  owner or organiser. Returns `{ sportId, lat, lng, radiusMeters, minStayMinutes, isSample: false }`.
+  - Validates the #85 ranges: `lat` −90…90, `lng` −180…180, `radiusMeters` a whole number
+    25–2000, `minStayMinutes` a whole number 0–480.
+  - Checks that `sports/{sportId}` exists. A bad field is refused with `details.field`.
+  - Writes `checkInSites/{sportId}` with `isSample: false`, `updatedAt` and `updatedBy`. Audited.
+- `listCheckInSites()`, any staff role. Returns `{ sites: [{ sportId, lat, lng, radiusMeters,
+  minStayMinutes, isSample, active, updatedAt }] }`. `active` says whether the site would open
+  check-in in this project. A malformed stored value is listed as `null`.
+- **Edits apply at once, even mid-stay.** `claimVenueCheckIn` reads the site when the athlete
+  claims, so a moved pin or smaller radius applies to check-ins already in progress. The minimum
+  stay doesn't: it's fixed when the athlete starts. Avoid moving a site during a live match.
+- **Sample sites:** `seed-checkin-sample` marks its sites `isSample: true`. In a production project
+  the check-in callables treat a sample site as not configured, so `getVenueCheckIn` says
+  `NOT_OPEN`. In the emulator and `demo-*` projects samples still work.
 
 ## Predictions (#100)
 

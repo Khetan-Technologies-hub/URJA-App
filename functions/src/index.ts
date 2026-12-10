@@ -21,6 +21,8 @@ import {
   claimVenueCheckInHandler,
   getVenueCheckInHandler,
   startVenueCheckInHandler,
+  listCheckInSitesHandler,
+  upsertCheckInSiteHandler,
 } from "./checkins.js";
 import { listMatchesHandler, publishMatchUpdateHandler, toHandlerRequest } from "./matches.js";
 import {
@@ -239,6 +241,15 @@ export const importFixtures = onCall(async (request) =>
 
 export const getAdminMatches = onCall(async (request) =>
   getAdminMatchesHandler(toAdminRequest(request.data, request.auth), firestore),
+);
+
+// Check-in site settings (#103): organisers write them, staff read them.
+export const upsertCheckInSite = onCall(async (request) =>
+  upsertCheckInSiteHandler(toAdminRequest(request.data, request.auth), firestore),
+);
+
+export const listCheckInSites = onCall(async (request) =>
+  listCheckInSitesHandler(toAdminRequest(request.data, request.auth), firestore),
 );
 
 export const deliverMatchNotifications = onDocumentUpdated(
