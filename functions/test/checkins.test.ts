@@ -84,6 +84,17 @@ function ledger(uid = UID) {
   return firestore.collection("pointLedgers").doc(uid).collection("transactions");
 }
 
+/** The account must always equal the ledger's sum (#101): check-ins credit through applyCredit. */
+async function assertAccountMatchesLedger(expected: number, uid = UID) {
+  const entries = await ledger(uid).get();
+  const sum = entries.docs.reduce((total, doc) => total + Number(doc.get("pointsDelta")), 0);
+  const account = (await firestore.collection("pointsAccounts").doc(uid).get()).data();
+  assert.equal(sum, expected);
+  assert.equal(account?.availablePoints, expected);
+  // Check-ins are wallet points only, never leaderboard points.
+  assert.equal(account?.totalPoints, 0);
+}
+
 before(async () => {
   if (!process.env.FIRESTORE_EMULATOR_HOST) {
     throw new Error("Run these tests with the Firestore emulator.");
@@ -112,7 +123,7 @@ before(async () => {
 });
 
 beforeEach(async () => {
-  for (const name of ["matches", "checkInSites", "checkIns", "pointLedgers"]) {
+  for (const name of ["matches", "checkInSites", "checkIns", "pointLedgers", "pointsAccounts"]) {
     await firestore.recursiveDelete(firestore.collection(name));
   }
   await seedMatch("m_live");
@@ -304,6 +315,7 @@ test("a claim after the stay verifies once and writes one +150 ledger entry", as
   await rejectsWith(claim(claimAt + MINUTE), "failed-precondition", "ALREADY_VERIFIED");
   await rejectsWith(start(claimAt + MINUTE), "failed-precondition", "ALREADY_VERIFIED");
   assert.equal((await ledger().get()).size, 1);
+  await assertAccountMatchesLedger(150);
   assert.equal((await getState(claimAt + MINUTE)).state, "VERIFIED");
 });
 
@@ -312,6 +324,7 @@ test("concurrent claims award the points once", async () => {
   const results = await Promise.allSettled([claim(T0 + HOUR), claim(T0 + HOUR)]);
   assert.equal(results.filter((result) => result.status === "fulfilled").length, 1);
   assert.equal((await ledger().get()).size, 1);
+  await assertAccountMatchesLedger(150);
 });
 
 test("a claim outside the radius is rejected and leaves the check-in open", async () => {
@@ -362,6 +375,7 @@ test("the sixth verified claim on one IST day is refused and allowed the next IS
   const nextIstDay = Date.UTC(2027, 1, 20, 18, 35);
   assert.equal((await claim(nextIstDay, "m_day_6")).state, "VERIFIED");
   assert.equal((await ledger().get()).size, 6);
+  await assertAccountMatchesLedger(900);
 });
 
 test("getMatches validates sportId but never returns it", async () => {

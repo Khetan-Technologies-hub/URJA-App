@@ -13,7 +13,13 @@ service cloud.firestore {
         && request.auth.uid == userId
         && get(/databases/$(database)/documents/users/$(userId)).data.profileComplete == true
         && request.resource.data.keys().hasAll(["token", "platform", "profileComplete"])
-        && request.resource.data.keys().hasOnly(["token", "platform", "profileComplete", "updatedAt"])
+        && request.resource.data.keys().hasOnly(["token", "platform", "profileComplete", "updatedAt", "categories"])
+        // Optional opt-in list of notification categories (#108); absent means every category.
+        && (!("categories" in request.resource.data) || (
+          request.resource.data.categories is list
+          && request.resource.data.categories.size() <= 6
+          && request.resource.data.categories.hasOnly(["matchStarting", "liveUpdates", "resultsPosted", "liveStreams", "pointsAwarded", "announcements"])
+        ))
         && request.resource.data.token is string
         && request.resource.data.token.size() > 0
         && request.resource.data.token.size() <= 4096
@@ -59,6 +65,22 @@ service cloud.firestore {
     // Per-sport venue settings are read only by callables through the Admin SDK.
     match /checkInSites/{sportId} {
       allow read, write: if false;
+    }
+
+    // Announcements (#108). Signed-in users read sent, everyone-audience ones, so inbox queries
+    // must filter on status == "SENT" and audience.all == true. Drafts, schedules and targeted
+    // announcements (with their uid or college lists) stay private.
+    match /announcements/{announcementId} {
+      allow read: if request.auth != null
+        && resource.data.status == "SENT"
+        && resource.data.audience.all == true;
+      allow write: if false;
+    }
+
+    // A targeted announcement is copied into each recipient's own inbox when it's sent.
+    match /announcementInbox/{userId}/items/{announcementId} {
+      allow read: if request.auth != null && request.auth.uid == userId;
+      allow write: if false;
     }
 
     match /pointsAccounts/{userId} {
