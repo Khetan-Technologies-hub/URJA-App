@@ -168,7 +168,9 @@ fun RewardsScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onPredictOp
                     dark = true,
                 )
             }
-            // "Scan QR" opens the demo check-in sheet; a Firebase athlete checks in with GPS only.
+            // Check-in is by GPS only: there is no QR scanning, and "Scan QR" just opens the check-in
+            // sheet, which leads to the same screen as Check-In. Only the demo athlete keeps the design's
+            // pair of buttons.
             if (store.showsSampleShowcase) {
                 ButtonPair(
                     first = { m ->

@@ -94,7 +94,7 @@ import urjaapp.shared.generated.resources.stream_cricket
  * card shape for every sport, and the settled-prediction strip.
  */
 @Composable
-fun LiveScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onMatchOpen: (String) -> Unit = {}, onLiveStreamOpen: (String) -> Unit = {}) {
+fun LiveScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onMatchOpen: (String) -> Unit = {}, onLiveStreamOpen: (String) -> Unit = {}, onVenueCheckInOpen: (String) -> Unit = {}) {
     val liveMatches = store.matches.filter { it.status == MatchStatus.LIVE }
     val featured = liveMatches.firstOrNull { it.isStreamed } ?: liveMatches.firstOrNull()
     var sport by rememberSaveable { mutableStateOf("All Live") }
@@ -136,7 +136,7 @@ fun LiveScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onMatchOpen: (
                 CenteredEmpty("No $sport feed right now — check the schedule.")
             }
             shown.forEach { match ->
-                ScoreboardCard(match, store, onModal, onMatchOpen, onLiveStreamOpen)
+                ScoreboardCard(match, store, onMatchOpen, onLiveStreamOpen, onVenueCheckInOpen)
                 Spacer(Modifier.height(Space.sm))
             }
 
@@ -282,7 +282,7 @@ private fun StreamPlate(match: FestMatch, onCheer: () -> Unit, showHype: Boolean
  * the old split between CricketCard and FootballCard was a styling accident.
  */
 @Composable
-private fun ScoreboardCard(match: FestMatch, store: UrjaAppStore, onModal: (FestModal) -> Unit, onMatchOpen: (String) -> Unit = {}, onLiveStreamOpen: (String) -> Unit = {}) {
+private fun ScoreboardCard(match: FestMatch, store: UrjaAppStore, onMatchOpen: (String) -> Unit = {}, onLiveStreamOpen: (String) -> Unit = {}, onVenueCheckInOpen: (String) -> Unit = {}) {
     val type = LocalPaperType.current
     val prediction = store.predictions[match.id]
     Scoreboard(live = true, onClick = { onMatchOpen(match.id) }) {
@@ -313,7 +313,9 @@ private fun ScoreboardCard(match: FestMatch, store: UrjaAppStore, onModal: (Fest
                 SecondaryButton("Watch Stream", onClick = { onLiveStreamOpen(match.id) }, modifier = m.semantics { contentDescription = "Watch stream, ${match.teamA} vs ${match.teamB}" }, dark = true)
             },
             second = { m ->
-                PrimaryButton("Check-In", onClick = { onModal(FestModal.OFFLINE_VERIFICATION) }, modifier = m.semantics { contentDescription = "Check-In, ${match.teamA} vs ${match.teamB}" }, dark = true)
+                // This card's own match: the check-in sheet only knows the earliest live match, so with
+                // two matches live it offered the other one.
+                PrimaryButton("Check-In", onClick = { onVenueCheckInOpen(match.id) }, modifier = m.semantics { contentDescription = "Check-In, ${match.teamA} vs ${match.teamB}" }, dark = true)
             },
         )
     }
