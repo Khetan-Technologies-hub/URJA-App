@@ -89,6 +89,7 @@ open class DemoUrjaRepository :
     CatalogRepository,
     MatchRepository,
     EngagementCatalogRepository,
+    FestContentRepository,
     PointsRepository {
 
     private val registeredUsers = mutableMapOf(
@@ -344,6 +345,7 @@ open class DemoUrjaRepository :
     private val legendsList: List<LegendProfile> = listOf(
         LegendProfile(
             id = "leg_dhyanchand",
+            era = UrjaEra.AADI,
             name = "Major Dhyan Chand",
             sport = "Field Hockey",
             eraYears = "1928 – 1936",
@@ -355,6 +357,7 @@ open class DemoUrjaRepository :
         ),
         LegendProfile(
             id = "leg_balbir",
+            era = UrjaEra.AADI,
             name = "Balbir Singh Sr.",
             sport = "Field Hockey",
             eraYears = "1948 – 1956",
@@ -366,6 +369,7 @@ open class DemoUrjaRepository :
         ),
         LegendProfile(
             id = "leg_jadhav",
+            era = UrjaEra.AADI,
             name = "K. D. Jadhav",
             sport = "Kushti / Wrestling",
             eraYears = "1952 Helsinki",
@@ -377,6 +381,7 @@ open class DemoUrjaRepository :
         ),
         LegendProfile(
             id = "leg_milkha",
+            era = UrjaEra.VIRASAT,
             name = "Milkha Singh",
             sport = "Athletics · 400m",
             eraYears = "1958 – 1962",
@@ -388,6 +393,7 @@ open class DemoUrjaRepository :
         ),
         LegendProfile(
             id = "leg_ptusha",
+            era = UrjaEra.VIRASAT,
             name = "P. T. Usha",
             sport = "Track & Field",
             eraYears = "1982 – 1990",
@@ -399,6 +405,7 @@ open class DemoUrjaRepository :
         ),
         LegendProfile(
             id = "leg_anup",
+            era = UrjaEra.VIRASAT,
             name = "Anup Kumar",
             sport = "Kabaddi",
             eraYears = "2010 – 2018",
@@ -410,6 +417,7 @@ open class DemoUrjaRepository :
         ),
         LegendProfile(
             id = "leg_malleswari",
+            era = UrjaEra.VIRASAT,
             name = "Karnam Malleswari",
             sport = "Weightlifting",
             eraYears = "1994 – 2000",
@@ -421,6 +429,7 @@ open class DemoUrjaRepository :
         ),
         LegendProfile(
             id = "leg_padukone",
+            era = UrjaEra.VIRASAT,
             name = "Prakash Padukone",
             sport = "Badminton",
             eraYears = "1978 – 1983",

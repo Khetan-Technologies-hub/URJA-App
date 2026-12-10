@@ -117,3 +117,7 @@ See `docs/BACKLOG.md` for the full epic and ticket structure (E0.1–E5.7).
   - They also reload after a verified check-in. The last server copy is saved per account for an instant balance and offline use; a failed first load with nothing saved shows Retry on Rewards.
   - Leaderboards and rank are in the store, but no screen shows them yet.
   - The demo athlete keeps the demo ledger and board.
+- **Fest content (#107):**
+  - Signed-in athletes read the published `festConfig/current`, which drives the countdown, edition, dates and day → era.
+  - They also read `eraContent` (era hero cards and key moments), heritage sports, legends (with images via Coil, listed on the era screen their `era` names; none = VIRASAT; each section loads and fails on its own), past editions, milestones and champions. These load once signed in; pull-to-refresh reloads them, and an app resume does only when they're over 15 minutes old.
+  - Until something is published they see nothing (empty sections are hidden), never sample content. The demo athlete gets `DemoFestContent`, labelled SAMPLE.

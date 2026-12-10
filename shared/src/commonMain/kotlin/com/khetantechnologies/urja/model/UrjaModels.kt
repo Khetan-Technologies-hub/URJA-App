@@ -228,6 +228,10 @@ data class LegendProfile(
     val keyStats: List<String>,
     val quote: String,
     val imageDescription: String,
+    /** An https portrait from the organisers (#107); [imageDescription] is its accessibility text. */
+    val imageUrl: String? = null,
+    /** The era screen that lists this legend (#107); null lists it under VIRASAT, the legacy chapter. */
+    val era: UrjaEra? = null,
 )
 
 data class PastEdition(
