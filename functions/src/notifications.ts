@@ -2,7 +2,25 @@ import { FieldValue, Timestamp, type Firestore } from "firebase-admin/firestore"
 import type { BatchResponse, MulticastMessage } from "firebase-admin/messaging";
 import { logger } from "firebase-functions";
 
-export type NotificationCategory = "matchStarting" | "liveUpdates" | "resultsPosted";
+/**
+ * Categories a device can opt into (#108). A device doc may carry `categories`, the list of
+ * categories it wants; one without the field (older apps) gets every category.
+ */
+export const DEVICE_CATEGORIES = [
+  "matchStarting",
+  "liveUpdates",
+  "resultsPosted",
+  "liveStreams",
+  "pointsAwarded",
+  "announcements",
+] as const;
+export type NotificationCategory = (typeof DEVICE_CATEGORIES)[number];
+
+/** Whether a device wants [category]; `null` (emergencies) reaches every device. */
+export function deviceWantsCategory(categories: unknown, category: NotificationCategory | null): boolean {
+  if (category === null || !Array.isArray(categories)) return true;
+  return categories.includes(category);
+}
 export type MatchNotification = {
   category: NotificationCategory;
   title: string;
@@ -128,27 +146,44 @@ function readMatchSnapshot(value: Record<string, unknown>): MatchSnapshot | null
   };
 }
 
-export async function sendMatchNotification(
-  firestore: Firestore,
-  messaging: PushSender,
-  matchId: string,
-  eventId: string,
-  notification: MatchNotification,
-  occurredAt: Timestamp,
-): Promise<void> {
-  const deliveryRef = firestore.collection("notificationDeliveries").doc(eventId);
+/** One push to many devices, de-duplicated by [deliveryId] in `notificationDeliveries`. */
+export type PushDelivery = {
+  deliveryId: string;
+  /** `null` for an emergency, which ignores device preferences. */
+  category: NotificationCategory | null;
+  title: string;
+  body: string;
+  /** FCM data; `eventId` is always added as the delivery id. */
+  data: Record<string, string>;
+  /** Devices registered after this moment are skipped. */
+  occurredAt: Timestamp;
+  /** When set, only these users' devices. */
+  uids?: ReadonlySet<string> | null;
+  /** Extra fields on the delivery record. */
+  record?: Record<string, unknown>;
+};
+
+export type PushResult = { sent: boolean; targets: number; delivered: number; failed: number };
+
+/**
+ * Sends [push] once: the first call claims `notificationDeliveries/{deliveryId}`, later calls
+ * (retries, double sends) return `sent: false`. Sends in batches of 500, deletes tokens FCM
+ * reports as gone, and releases the claim if nothing could be delivered so a retry can try again.
+ */
+export async function deliverPush(firestore: Firestore, messaging: PushSender, push: PushDelivery): Promise<PushResult> {
+  const deliveryRef = firestore.collection("notificationDeliveries").doc(push.deliveryId);
   const claimed = await firestore.runTransaction(async (transaction) => {
     const delivery = await transaction.get(deliveryRef);
     if (delivery.exists) return false;
     transaction.create(deliveryRef, {
-      matchId,
-      category: notification.category,
+      ...push.record,
+      category: push.category,
       status: "sending",
       createdAt: FieldValue.serverTimestamp(),
     });
     return true;
   });
-  if (!claimed) return;
+  if (!claimed) return { sent: false, targets: 0, delivered: 0, failed: 0 };
 
   try {
     const devices = await firestore
@@ -156,7 +191,10 @@ export async function sendMatchNotification(
       .where("profileComplete", "==", true)
       .get();
     const targets = devices.docs.flatMap((document) => {
-      if (document.createTime.toMillis() > occurredAt.toMillis()) return [];
+      if (document.createTime.toMillis() > push.occurredAt.toMillis()) return [];
+      if (!deviceWantsCategory(document.get("categories"), push.category)) return [];
+      const uid = document.ref.parent.parent?.id;
+      if (push.uids && (!uid || !push.uids.has(uid))) return [];
       const token = document.get("token");
       return typeof token === "string" && token.length > 0
         ? [{ token, ref: document.ref }]
@@ -170,13 +208,10 @@ export async function sendMatchNotification(
       const response = await messaging.sendEachForMulticast({
         tokens: batch.map(({ token }) => token),
         notification: {
-          title: notification.title,
-          body: notification.body,
+          title: push.title,
+          body: push.body,
         },
-        data: {
-          matchId,
-          eventId,
-        },
+        data: { ...push.data, eventId: push.deliveryId },
         android: { priority: "high" },
         apns: {
           headers: { "apns-priority": "10" },
@@ -197,26 +232,46 @@ export async function sendMatchNotification(
 
     if (failed > 0) {
       logger.warn("Some device notifications were rejected by FCM.", {
-        eventId,
-        matchId,
-        category: notification.category,
+        deliveryId: push.deliveryId,
+        category: push.category,
         delivered,
         failed,
       });
     }
     if (targets.length > 0 && delivered === 0) {
-      throw new Error(`FCM did not accept any notifications for match ${matchId}.`);
+      throw new Error(`FCM did not accept any notifications for ${push.deliveryId}.`);
     }
 
     await deliveryRef.update({
       status: "sent",
       delivered,
+      failed,
       completedAt: FieldValue.serverTimestamp(),
     });
+    return { sent: true, targets: targets.length, delivered, failed };
   } catch (error) {
     await deliveryRef.delete();
     throw error;
   }
+}
+
+export async function sendMatchNotification(
+  firestore: Firestore,
+  messaging: PushSender,
+  matchId: string,
+  eventId: string,
+  notification: MatchNotification,
+  occurredAt: Timestamp,
+): Promise<void> {
+  await deliverPush(firestore, messaging, {
+    deliveryId: eventId,
+    category: notification.category,
+    title: notification.title,
+    body: notification.body,
+    data: { matchId },
+    occurredAt,
+    record: { matchId },
+  });
 }
 
 export async function sendUpcomingMatchReminders(

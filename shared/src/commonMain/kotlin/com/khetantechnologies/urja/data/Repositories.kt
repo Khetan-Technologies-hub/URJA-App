@@ -1,5 +1,6 @@
 package com.khetantechnologies.urja.data
 
+import com.khetantechnologies.urja.model.CollegeInfo
 import com.khetantechnologies.urja.model.FestMatch
 import com.khetantechnologies.urja.model.FutureChampion
 import com.khetantechnologies.urja.model.GoodieItem
@@ -60,6 +61,15 @@ interface CatalogRepository {
     suspend fun getEvents(): List<SportEvent>
     suspend fun getVenues(): List<VenueInfo>
     suspend fun getVenueById(id: String): VenueInfo?
+
+    /** Participating colleges for the profile form; empty means "type the college" (demo). */
+    suspend fun getColleges(): List<CollegeInfo> = emptyList()
+
+    /**
+     * True when events, venues and colleges come from the server (#105). They are then loaded
+     * once an athlete is signed in, and a failure never falls back to the demo catalogue.
+     */
+    val servesServerCatalogue: Boolean get() = false
 }
 
 interface MatchRepository {

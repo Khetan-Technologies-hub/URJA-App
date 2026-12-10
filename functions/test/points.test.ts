@@ -14,6 +14,8 @@ import {
   getMyPointLedgerHandler,
   getMyRankHandler,
   getPointsConfigHandler,
+  listedCollegeId,
+  rebuildLeaderboards,
   updatePointsConfigHandler,
 } from "../src/points.js";
 import { getMyPredictionsHandler, savePredictionHandler } from "../src/predictions.js";
@@ -150,6 +152,33 @@ test("completing a match grades every prediction once, keeps the ledger and acco
   assert.deepEqual(boards.me, { rank: 2, totalPoints: 150, displayName: "Partial" });
   assert.deepEqual((await getMyRankHandler(fan("wrong"), firestore)).me?.rank, 4);
   assert.equal((await getMyRankHandler(fan("nobody"), firestore)).me, null);
+});
+
+test("athletes who picked Other are grouped by their typed college, never into one row (#105)", async () => {
+  assert.deepEqual([listedCollegeId("col_tiet"), listedCollegeId("other"), listedCollegeId(" "), listedCollegeId(7)], ["col_tiet", null, null, null]);
+  const account = (collegeId: string | null, college: string, totalPoints: number) =>
+    ({ uid: college, displayName: college, collegeId, college, totalPoints, predictionsGraded: 1, predictionsWon: 1 });
+  // Accounts written before the fix still hold "other"; the rebuild must not trust it.
+  await firestore.collection("pointsAccounts").doc("a").set(account("other", "Small College", 100));
+  await firestore.collection("pointsAccounts").doc("b").set(account("other", "small college ", 50));
+  await firestore.collection("pointsAccounts").doc("c").set(account("other", "Far College", 70));
+  await firestore.collection("pointsAccounts").doc("d").set(account("col_tiet", "Thapar Institute", 30));
+  await rebuildLeaderboards(firestore);
+  const entries = (await firestore.collection("leaderboards").doc("colleges").get()).get("entries") as
+    Array<{ collegeId: string | null; college: string; totalPoints: number; members: number }>;
+  assert.deepEqual(
+    entries.map((row) => [row.collegeId, row.college, row.totalPoints, row.members]),
+    [[null, "Small College", 150, 2], [null, "Far College", 70, 1], ["col_tiet", "Thapar Institute", 30, 1]],
+  );
+});
+
+test("a new account copies a listed collegeId and drops \"other\" (#105)", async () => {
+  await firestore.collection("users").doc("unlisted").set({ name: "Unlisted", collegeId: "other", college: "Far College" });
+  await awardWelcomeBonusHandler(fan("unlisted"), firestore);
+  await awardWelcomeBonusHandler(fan("sweep"), firestore);
+  const unlisted = (await firestore.collection("pointsAccounts").doc("unlisted").get()).data();
+  assert.deepEqual([unlisted?.collegeId, unlisted?.college], [null, "Far College"]);
+  assert.equal((await firestore.collection("pointsAccounts").doc("sweep").get()).get("collegeId"), "col_tiet");
 });
 
 test("the welcome bonus is paid once and the ledger reads back newest first", async () => {

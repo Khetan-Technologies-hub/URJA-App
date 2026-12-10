@@ -21,6 +21,8 @@ import {
   claimVenueCheckInHandler,
   getVenueCheckInHandler,
   startVenueCheckInHandler,
+  listCheckInSitesHandler,
+  upsertCheckInSiteHandler,
 } from "./checkins.js";
 import { listMatchesHandler, publishMatchUpdateHandler, toHandlerRequest } from "./matches.js";
 import {
@@ -41,6 +43,13 @@ import {
   upsertUdaanMilestoneHandler,
 } from "./content.js";
 import { getMyPredictionsHandler, savePredictionHandler } from "./predictions.js";
+import {
+  cancelAnnouncementHandler,
+  previewMatchAnnouncementHandler,
+  saveAnnouncementHandler,
+  sendAnnouncementHandler,
+  sendDueAnnouncements,
+} from "./announcements.js";
 import { gradeCompletedMatch, isCompletion } from "./grading.js";
 import {
   adjustPointsHandler,
@@ -234,6 +243,15 @@ export const getAdminMatches = onCall(async (request) =>
   getAdminMatchesHandler(toAdminRequest(request.data, request.auth), firestore),
 );
 
+// Check-in site settings (#103): organisers write them, staff read them.
+export const upsertCheckInSite = onCall(async (request) =>
+  upsertCheckInSiteHandler(toAdminRequest(request.data, request.auth), firestore),
+);
+
+export const listCheckInSites = onCall(async (request) =>
+  listCheckInSitesHandler(toAdminRequest(request.data, request.auth), firestore),
+);
+
 export const deliverMatchNotifications = onDocumentUpdated(
   { document: "matches/{matchId}", retry: true },
   async (event) => {
@@ -264,6 +282,30 @@ export const deliverMatchNotifications = onDocumentUpdated(
       notification,
       occurredAt,
     );
+  },
+);
+
+// Organiser announcements (#108). Pushes are only ever sent from here, never from a client.
+export const saveAnnouncement = onCall(async (request) =>
+  saveAnnouncementHandler(toAdminRequest(request.data, request.auth), firestore),
+);
+
+export const previewMatchAnnouncement = onCall(async (request) =>
+  previewMatchAnnouncementHandler(toAdminRequest(request.data, request.auth), firestore),
+);
+
+export const sendAnnouncement = onCall(async (request) =>
+  sendAnnouncementHandler(toAdminRequest(request.data, request.auth), firestore, getMessaging()),
+);
+
+export const cancelAnnouncement = onCall(async (request) =>
+  cancelAnnouncementHandler(toAdminRequest(request.data, request.auth), firestore),
+);
+
+export const sendScheduledAnnouncements = onSchedule(
+  { schedule: "every 1 minutes", retryCount: 3 },
+  async () => {
+    await sendDueAnnouncements(firestore, getMessaging());
   },
 );
 

@@ -2,7 +2,18 @@ package com.khetantechnologies.urja.data
 
 import com.khetantechnologies.urja.auth.GoogleSignInResult
 import com.khetantechnologies.urja.auth.launchGoogleSignIn
+import com.khetantechnologies.urja.model.CollegeInfo
+import com.khetantechnologies.urja.model.SportEvent
+import com.khetantechnologies.urja.model.VenueInfo
+import com.khetantechnologies.urja.model.EraContent
+import com.khetantechnologies.urja.model.FestConfig
 import com.khetantechnologies.urja.model.FestMatch
+import com.khetantechnologies.urja.model.FutureChampion
+import com.khetantechnologies.urja.model.HeritageSport
+import com.khetantechnologies.urja.model.LegendProfile
+import com.khetantechnologies.urja.model.PastEdition
+import com.khetantechnologies.urja.model.TransformationMilestone
+import com.khetantechnologies.urja.model.UrjaEra
 import com.khetantechnologies.urja.model.PointSource
 import com.khetantechnologies.urja.model.PointTransaction
 import com.khetantechnologies.urja.model.PointsConfig
@@ -44,6 +55,90 @@ class FirebaseUrjaRepository : DemoUrjaRepository(), UserStateRepository, Profil
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     override val servesServerFixtures: Boolean get() = true
+
+    override val servesServerCatalogue: Boolean get() = true
+
+    /*
+     * The fest catalogue (#105). Only `published == true` documents are asked for, as the rules
+     * require. A failed query throws, so the store shows an error instead of the demo catalogue;
+     * a single document that can't be decoded is skipped, so it never blanks the whole list.
+     */
+    private suspend fun <T> published(collection: String, read: (DocumentSnapshot) -> T?): List<T> =
+        readEach(publishedDocs(collection), read)
+
+    override suspend fun getEvents(): List<SportEvent> {
+        val sportNames = published("sports") { it.id to it.data(SportDoc.serializer()).name }.toMap()
+        return published("events") { it.data(EventDoc.serializer()).toSportEvent(it.id, sportNames) }
+            .sortedBy { it.name }
+    }
+
+    override suspend fun getVenues(): List<VenueInfo> =
+        published("venues") { it.data(VenueDoc.serializer()).toVenueInfo(it.id) }.sortedBy { it.name }
+
+    override suspend fun getVenueById(id: String): VenueInfo? = getVenues().firstOrNull { it.id == id }
+
+    override suspend fun getColleges(): List<CollegeInfo> =
+        published("colleges") { it.data(CollegeDoc.serializer()).toCollegeInfo(it.id) }.sortedBy { it.name }
+
+    // --- Fest content (#107): published documents only, read once signed in. ---
+
+    override val servesServerContent: Boolean get() = true
+
+    private suspend fun publishedDocs(collection: String): List<DocumentSnapshot> =
+        Firebase.firestore.collection(collection).where { "published" equalTo true }.get().documents
+
+    private suspend fun publishedNames(collection: String): Map<String, String> =
+        runCatching {
+            publishedDocs(collection).associate { it.id to (it.get("name", String.serializer().nullable) ?: "") }
+        }.getOrDefault(emptyMap())
+
+    private fun DocumentSnapshot.millis(field: String): Long? =
+        runCatching { get(field, Timestamp.serializer().nullable) }.getOrNull()
+            ?.let { it.seconds * 1_000 + it.nanoseconds / 1_000_000 }
+
+    /** `festConfig/current`, or null until the organisers publish it. */
+    override suspend fun getFestConfig(): FestConfig? {
+        val doc = publishedDocs("festConfig").firstOrNull { it.id == "current" } ?: return null
+        return doc.data(FestConfigDoc.serializer()).toFestConfig(doc.millis("festStartAt"), doc.millis("festEndAt"))
+    }
+
+    override suspend fun getEraContent(): Map<UrjaEra, EraContent> =
+        publishedDocs("eraContent")
+            .mapNotNull { it.data(EraContentDoc.serializer()).toEraContent(it.id) }
+            .associateBy { it.era }
+
+    private suspend fun heritage(era: UrjaEra): List<HeritageSport> {
+        val sportNames = publishedNames("sports")
+        return publishedDocs("heritageSports")
+            .mapNotNull { it.data(HeritageSportDoc.serializer()).toHeritageSport(it.id, sportNames) }
+            .filter { it.era == era }
+            .sortedBy { it.name }
+    }
+
+    override suspend fun getAadiOriginSports(): List<HeritageSport> = heritage(UrjaEra.AADI)
+
+    override suspend fun getVirasatTraditionalSports(): List<HeritageSport> = heritage(UrjaEra.VIRASAT)
+
+    override suspend fun getSportById(id: String): HeritageSport? =
+        (getAadiOriginSports() + getVirasatTraditionalSports()).firstOrNull { it.id == id }
+
+    override suspend fun getLegends(): List<LegendProfile> =
+        publishedDocs("legends").mapNotNull { it.data(LegendDoc.serializer()).toLegend(it.id) }.sortedBy { it.name }
+
+    override suspend fun getLegendById(id: String): LegendProfile? = getLegends().firstOrNull { it.id == id }
+
+    override suspend fun getPastEditions(): List<PastEdition> {
+        val collegeNames = publishedNames("colleges")
+        return publishedDocs("pastEditions")
+            .mapNotNull { it.data(PastEditionDoc.serializer()).toPastEdition(collegeNames) }
+            .sortedByDescending { it.year }
+    }
+
+    override suspend fun getUdaanMilestones(): List<TransformationMilestone> =
+        publishedDocs("udaanMilestones").mapNotNull { it.data(MilestoneDoc.serializer()).toMilestone(it.id) }.sortedBy { it.year }
+
+    override suspend fun getVijayFutureChampions(): List<FutureChampion> =
+        publishedDocs("futureChampions").mapNotNull { it.data(ChampionDoc.serializer()).toChampion(it.id) }.sortedBy { it.name }
 
     /**
      * Calls `getMatches` and maps the response. Throws on any failure (network, auth, server
@@ -314,6 +409,7 @@ class FirebaseUrjaRepository : DemoUrjaRepository(), UserStateRepository, Profil
                 branch = (snapshot.get("branch") as? String) ?: "",
                 phone = (snapshot.get("phone") as? String) ?: "",
                 profileComplete = (snapshot.get("profileComplete") as? Boolean) ?: false,
+                collegeId = (snapshot.get("collegeId") as? String) ?: "",
             )
         }
         val profileJson = snapshot.get("profileJson") as? String
@@ -340,6 +436,7 @@ class FirebaseUrjaRepository : DemoUrjaRepository(), UserStateRepository, Profil
                     "name" to profile.name,
                     "email" to profile.email,
                     "college" to profile.college,
+                    "collegeId" to profile.collegeId,
                     "rollNumber" to profile.rollNumber,
                     "branch" to profile.branch,
                     "phone" to profile.phone,

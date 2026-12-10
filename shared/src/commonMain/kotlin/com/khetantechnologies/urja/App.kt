@@ -203,6 +203,10 @@ fun App() {
     }
 
     UrjaTheme(era = store.activeEra, reducedMotion = reducedMotion) {
+        // Day → era from the published fest config (#107), for screens without the store.
+        androidx.compose.runtime.CompositionLocalProvider(
+            com.khetantechnologies.urja.ui.content.LocalEraForDay provides store::eraForDay,
+        ) {
         ProvideUrjaLayoutInfo {
             val layout = LocalUrjaLayoutInfo.current
             val contentMaxWidth = if (layout.contentMaxWidth == Dp.Unspecified) 430.dp else layout.contentMaxWidth
@@ -306,7 +310,17 @@ fun App() {
                         }
                         is UrjaRoute.VenueDetail -> {
                             val venue = store.venues.firstOrNull { it.id == route.venueId }
-                            if (venue != null) VenueDetailPopup(venue = venue, onClose = { close(route) })
+                            if (venue != null) {
+                                VenueDetailPopup(
+                                    venue = venue,
+                                    onClose = { close(route) },
+                                    todaysMatches = com.khetantechnologies.urja.data.matchesAtVenueToday(
+                                        store.matches,
+                                        venue.id,
+                                        com.khetantechnologies.urja.util.currentTimeMillis(),
+                                    ),
+                                )
+                            }
                         }
                         else -> Unit
                     }
@@ -321,6 +335,7 @@ fun App() {
                     )
                 }
             }
+        }
         }
     }
 }
@@ -417,6 +432,7 @@ private fun TabContent(store: UrjaAppStore, tabStates: SaveableStateHolder, modi
                     onModal = openSheet,
                     onEraOpen = { store.navigate(UrjaRoute.EraDetail(it)) },
                     onMatchOpen = openMatch,
+                    onPredictOpen = { store.navigate(UrjaRoute.PredictMatch(it)) },
                 )
                 FestTab.SCHEDULE -> ScheduleScreen(
                     store,
@@ -481,17 +497,6 @@ private fun BootPlate() {
             Spacer(Modifier.height(Space.xs))
             Text("Loading the arena…", style = type.meta, color = Paper.mutedInk)
         }
-        Column(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = Space.md),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(
-                "11TH EDITION • TIET PATIALA",
-                style = type.eyebrow,
-                color = Paper.mutedInk,
-            )
-        }
+        // No edition text here: it comes from the published fest config (#107), not yet loaded.
     }
 }
