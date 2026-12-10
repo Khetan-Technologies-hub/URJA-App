@@ -122,3 +122,7 @@ See `docs/BACKLOG.md` for the full epic and ticket structure (E0.1–E5.7).
   - The profile form picks a college from the list, or Other with a typed name, and `users/{uid}.collegeId` is saved (`"other"` for Other). Older profiles with only a typed college still load, and are asked to pick one.
   - Leaderboards group a listed college by `collegeId`, and Other by its typed name, so unlisted colleges never share one row.
   - Venues show their address, an "Open in Maps" link and today's matches (IST). The demo athlete keeps the sample catalogue.
+- **Fest content (#107):**
+  - Signed-in athletes read the published `festConfig/current`, which drives the countdown, edition, dates and day → era.
+  - They also read `eraContent` (era hero cards and key moments), heritage sports, legends (with images via Coil, listed on the era screen their `era` names; none = VIRASAT; each section loads and fails on its own), past editions, milestones and champions. These load once signed in; pull-to-refresh reloads them, and an app resume does only when they're over 15 minutes old.
+  - Until something is published they see nothing (empty sections are hidden), never sample content. The demo athlete gets `DemoFestContent`, labelled SAMPLE.

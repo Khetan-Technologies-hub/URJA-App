@@ -222,7 +222,7 @@ private fun CheckInSheet(store: UrjaAppStore, onClose: () -> Unit) {
             // At large text the badge moves up beside the eyebrow, so the match name gets the full
             // width instead of splitting "Chandigarh" (audit #66).
             val large = LocalDensity.current.isLargeText
-            val era = FestShowcase.eraForDay(match.dayNumber)
+            val era = store.eraForDay(match.dayNumber)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     SpreadRow {

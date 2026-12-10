@@ -54,7 +54,7 @@
 
 ## How to test
 
-- After merging `main`: `./gradlew :shared:testAndroidHostTest` passes (174/174) and `./gradlew :androidApp:assembleDebug` succeeds. `cd functions; npm test` passes (110/110), including the two "Other" leaderboard tests.
+- After merging `main` (with #102 and #107): `./gradlew :shared:testAndroidHostTest` passes (182/182) and `./gradlew :androidApp:assembleDebug` succeeds. `cd functions; npm test` passes (110/110), including the two "Other" leaderboard tests.
 - Published-only reads are enforced by the rules, and #96's `catalog.test.ts` covers them: drafts and unfiltered queries are refused.
 - On a device (not done):
   1. Run a debug build against the emulators.

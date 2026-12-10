@@ -10,6 +10,12 @@ import com.khetantechnologies.urja.util.currentTimeMillis
 import com.khetantechnologies.urja.data.CatalogRepository
 import com.khetantechnologies.urja.model.CollegeInfo
 import com.khetantechnologies.urja.model.OTHER_COLLEGE_ID
+import com.khetantechnologies.urja.data.FestContentRepository
+import com.khetantechnologies.urja.util.currentTimeMillis
+import com.khetantechnologies.urja.model.EraContent
+import com.khetantechnologies.urja.model.EraHero
+import com.khetantechnologies.urja.model.FestConfig
+import com.khetantechnologies.urja.model.toHero
 import com.khetantechnologies.urja.data.NoPointsCache
 import com.khetantechnologies.urja.data.PointsCache
 import com.khetantechnologies.urja.data.platformPointsCache
@@ -104,6 +110,8 @@ class UrjaAppStore(
     private val checkInRepo: CheckInRepository? = (authRepo as? CheckInRepository),
     /** One GPS fix per check-in step (#86). */
     private val deviceLocation: DeviceLocation = platformDeviceLocation(),
+    /** Wall-clock time, replaceable in tests (#107 content refresh). */
+    private val nowMillis: () -> Long = ::currentTimeMillis,
     /** A signed-in athlete's last points on this device: instant balance and offline use. */
     private val pointsCache: PointsCache =
         if (authRepo is FirebaseUrjaRepository) platformPointsCache() else NoPointsCache,
@@ -501,6 +509,42 @@ class UrjaAppStore(
     // --- Async catalogue snapshot (E0.6) ---
     // Every repository read is suspend, so the store loads once and exposes plain state that
     // composables read synchronously. A real backend (Firebase, Ktor) only changes loadInitialData.
+    /** `festConfig/current` (#107): countdown, edition and day → era. Null until published. */
+    var festConfig by mutableStateOf<FestConfig?>(null)
+        private set
+
+    /** Era hero content (#107), by era. Empty for Firebase users until published. */
+    var eraContent by mutableStateOf<Map<UrjaEra, EraContent>>(emptyMap())
+        private set
+
+    private val contentRepo: FestContentRepository =
+        (catalogRepo as? FestContentRepository) ?: DemoUrjaRepository()
+    private var contentGeneration = 0
+
+    /** When the server content last loaded (0 = never), so a resume reloads it at most every 15 minutes. */
+    private var contentLoadedAtMillis = 0L
+
+    /** The era of a fest day: from the published config, else the four days walk the four eras. */
+    fun eraForDay(dayNumber: Int): UrjaEra = festConfig?.eraForDay(dayNumber) ?: defaultEraForDay(dayNumber)
+
+    /** The hero card for [era], with its hero match applied; null when there is no content. */
+    fun eraHero(era: UrjaEra): EraHero? = eraContent[era]?.toHero(matches)
+
+    /**
+     * Where an era hero's "Predict & Win" goes (#107): its own match while it can still be
+     * predicted, else the next match open for predictions; null when none is open.
+     */
+    fun predictMatchIdFor(hero: EraHero): String? =
+        hero.matchId?.let { id -> matches.firstOrNull { it.id == id } }?.takeIf { grader.canPredict(it) }?.id
+            ?: nextPredictableMatch?.id
+
+    /**
+     * The legends an era screen lists, by the organisers' `era` (#107). A legend without an era
+     * belongs to VIRASAT, the legacy chapter.
+     */
+    fun legendsFor(era: UrjaEra): List<LegendProfile> =
+        legends.filter { (it.era ?: UrjaEra.VIRASAT) == era }
+
     var aadiSports by mutableStateOf<List<HeritageSport>>(emptyList())
         private set
     var virasatSports by mutableStateOf<List<HeritageSport>>(emptyList())
@@ -535,14 +579,11 @@ class UrjaAppStore(
     /** Loads every repository into snapshot state. Safe to call more than once. */
     suspend fun loadInitialData() {
         if (isDataLoaded) return
-        aadiSports = catalogRepo.getAadiOriginSports()
-        virasatSports = catalogRepo.getVirasatTraditionalSports()
-        legends = catalogRepo.getLegends()
-        pastEditions = catalogRepo.getPastEditions()
-        udaanMilestones = catalogRepo.getUdaanMilestones()
-        futureChampions = catalogRepo.getVijayFutureChampions()
-        // A server catalogue is read once an athlete is signed in (the rules require it); until
-        // then nothing is shown, and Firebase users never see the demo catalogue (#105).
+        // Server content is read after sign-in (the rules require it); Firebase users never see
+        // the sample content meanwhile (#107).
+        if (!contentRepo.servesServerContent) applyContent(contentRepo, catalogRepo)
+        // Likewise the server catalogue: until an athlete is signed in nothing is shown, and
+        // Firebase users never see the demo catalogue (#105).
         if (!catalogRepo.servesServerCatalogue) {
             events = catalogRepo.getEvents()
             venues = catalogRepo.getVenues()
@@ -939,6 +980,13 @@ class UrjaAppStore(
         // Restarts the live feed if its listener had failed.
         ensureLiveFeed()
         storeScope.launch { refreshMatchesNow(userInitiated) }
+        // Fest content (#107): every pull-to-refresh, so a changed festConfig shows; on resume only
+        // when it is older than 15 minutes, to keep Firestore reads down during the fest.
+        if (contentRepo.servesServerContent &&
+            (userInitiated || nowMillis() - contentLoadedAtMillis >= CONTENT_RESUME_REFRESH_MS)
+        ) {
+            storeScope.launch { loadFestContent() }
+        }
         // Saved picks that failed to load earlier are fetched again (#100).
         if (predictionsLoadFailed) storeScope.launch { loadServerPredictions() }
     }
@@ -1106,6 +1154,15 @@ class UrjaAppStore(
                 storeScope.launch { loadCatalogue() }
             }
         }
+        if (contentRepo.servesServerContent) {
+            if (isDemo) {
+                contentGeneration++
+                val demo = DemoUrjaRepository()
+                storeScope.launch { applyContent(demo, demo) }
+            } else {
+                storeScope.launch { loadFestContent() }
+            }
+        }
         if (usesServerPoints) {
             transactions = emptyList()
             pointsLoaded = false
@@ -1209,6 +1266,10 @@ class UrjaAppStore(
             colleges = emptyList()
             catalogueLoad = CatalogueLoad.IDLE
         }
+        if (contentRepo.servesServerContent) {
+            contentGeneration++
+            clearContent()
+        }
         serverBoards = null
         pointsLoaded = false
         pointsSavedAtMillis = null
@@ -1240,6 +1301,60 @@ class UrjaAppStore(
                 return@launch
             }
         }
+    }
+
+    private suspend fun applyContent(content: FestContentRepository, catalogue: CatalogRepository) {
+        festConfig = content.getFestConfig()
+        eraContent = content.getEraContent()
+        aadiSports = catalogue.getAadiOriginSports()
+        virasatSports = catalogue.getVirasatTraditionalSports()
+        legends = catalogue.getLegends()
+        pastEditions = catalogue.getPastEditions()
+        udaanMilestones = catalogue.getUdaanMilestones()
+        futureChampions = catalogue.getVijayFutureChampions()
+    }
+
+    private fun clearContent() {
+        contentLoadedAtMillis = 0L
+        festConfig = null
+        eraContent = emptyMap()
+        aadiSports = emptyList()
+        virasatSports = emptyList()
+        legends = emptyList()
+        pastEditions = emptyList()
+        udaanMilestones = emptyList()
+        futureChampions = emptyList()
+    }
+
+    /**
+     * Loads the organisers' published content (#107), one section at a time: a section that fails
+     * keeps what it showed before (empty on first load), never sample content, and the others still
+     * update. A failed section makes the next app resume retry instead of waiting 15 minutes.
+     */
+    suspend fun loadFestContent() {
+        val generation = ++contentGeneration
+        var allLoaded = true
+        suspend fun <T> section(read: suspend () -> T, apply: (T) -> Unit) {
+            val value = try {
+                read()
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (ignored: Exception) {
+                allLoaded = false
+                return
+            }
+            // Signed out, or a newer load started: this answer belongs to nobody.
+            if (generation == contentGeneration) apply(value)
+        }
+        section({ contentRepo.getFestConfig() }) { festConfig = it }
+        section({ contentRepo.getEraContent() }) { eraContent = it }
+        section({ catalogRepo.getAadiOriginSports() }) { aadiSports = it }
+        section({ catalogRepo.getVirasatTraditionalSports() }) { virasatSports = it }
+        section({ catalogRepo.getLegends() }) { legends = it }
+        section({ catalogRepo.getPastEditions() }) { pastEditions = it }
+        section({ catalogRepo.getUdaanMilestones() }) { udaanMilestones = it }
+        section({ catalogRepo.getVijayFutureChampions() }) { futureChampions = it }
+        if (allLoaded && generation == contentGeneration) contentLoadedAtMillis = nowMillis()
     }
 
     /**
@@ -1874,6 +1989,17 @@ fun selectCheckInMatch(matches: List<FestMatch>): FestMatch? =
         .filter { it.status == MatchStatus.LIVE }
         .sortedBy { it.dayNumber }
         .firstOrNull()
+
+/** A resume reloads the fest content (#107) only when it is older than this. */
+const val CONTENT_RESUME_REFRESH_MS = 15 * 60 * 1000L
+
+/** The four fest days walk the four eras, when no published config says otherwise. */
+fun defaultEraForDay(dayNumber: Int): UrjaEra = when (dayNumber) {
+    1 -> UrjaEra.AADI
+    2 -> UrjaEra.VIRASAT
+    3 -> UrjaEra.UDAAN
+    else -> UrjaEra.VIJAY
+}
 
 /** The current session's match list load (#93). */
 /** Where the server catalogue (#105) is. */
