@@ -61,4 +61,35 @@ object MatchTiming {
         val suffix = if (hours24 < 12) "AM" else "PM"
         return "${hours12.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')} $suffix"
     }
+
+    /** The local calendar day of [millis] at [utcOffsetMinutes], as days since 1970-01-01. */
+    fun localEpochDay(millis: Long, utcOffsetMinutes: Int): Long =
+        (millis.floorDiv(MINUTE) + utcOffsetMinutes).floorDiv(DAY / MINUTE)
+
+    /** "14 Jan" for [millis] at [utcOffsetMinutes] from UTC. */
+    fun dateText(millis: Long, utcOffsetMinutes: Int): String {
+        // Days since 1970-01-01 to a civil date (Howard Hinnant's days_from_civil, inverted).
+        val z = localEpochDay(millis, utcOffsetMinutes) + 719_468
+        val era = z.floorDiv(146_097)
+        val dayOfEra = z - era * 146_097
+        val yearOfEra = (dayOfEra - dayOfEra / 1_460 + dayOfEra / 36_524 - dayOfEra / 146_096) / 365
+        val dayOfYear = dayOfEra - (365 * yearOfEra + yearOfEra / 4 - yearOfEra / 100)
+        val mp = (5 * dayOfYear + 2) / 153
+        val day = (dayOfYear - (153 * mp + 2) / 5 + 1).toInt()
+        val month = (if (mp < 10) mp + 3 else mp - 9).toInt()
+        return "$day ${MONTHS[month - 1]}"
+    }
+
+    /**
+     * "05:11 PM" when [millis] falls on the same local day as [nowMillis], else "14 Jan, 05:11 PM",
+     * so a time saved on an earlier fest day never reads as today's.
+     */
+    fun whenText(millis: Long, nowMillis: Long, utcOffsetMinutes: (Long) -> Int): String {
+        val offset = utcOffsetMinutes(millis)
+        val clock = clockText(millis, offset)
+        val sameDay = localEpochDay(millis, offset) == localEpochDay(nowMillis, utcOffsetMinutes(nowMillis))
+        return if (sameDay) clock else "${dateText(millis, offset)}, $clock"
+    }
+
+    private val MONTHS = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 }

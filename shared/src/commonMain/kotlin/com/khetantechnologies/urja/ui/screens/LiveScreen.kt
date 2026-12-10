@@ -127,7 +127,7 @@ fun LiveScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onMatchOpen: (
             )
 
             Spacer(Modifier.height(SectionGap))
-            LiveFeedOfflineNote(store)
+            LiveFeedOfflineNote(store, besideSavedFixturesNote = true)
             // Loading, or the error with Retry (#93). With no fixtures at all, the feed's own empty
             // text below says there's nothing live.
             if (MatchesLoadState(store, emptyText = null)) {

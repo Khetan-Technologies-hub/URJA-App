@@ -136,7 +136,7 @@ fun ScheduleScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onMatchOpe
 
         Spacer(Modifier.height(SectionGap))
         if (view == 0) {
-            LiveFeedOfflineNote(store)
+            LiveFeedOfflineNote(store, besideSavedFixturesNote = true)
             // Loading, error with Retry, or "no fixtures yet" for the session's matches (#93).
             if (MatchesLoadState(store)) {
                 // Drawn by MatchesLoadState.

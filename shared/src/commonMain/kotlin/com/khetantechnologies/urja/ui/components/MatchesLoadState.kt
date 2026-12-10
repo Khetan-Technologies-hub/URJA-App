@@ -21,7 +21,10 @@ import com.khetantechnologies.urja.state.UrjaAppStore
 import com.khetantechnologies.urja.ui.theme.LocalPaperType
 import com.khetantechnologies.urja.ui.theme.Paper
 import com.khetantechnologies.urja.ui.theme.Space
+import com.khetantechnologies.urja.util.MatchTiming
 import com.khetantechnologies.urja.util.currentTimeMillis
+import com.khetantechnologies.urja.util.localUtcOffsetMinutes
+import androidx.compose.ui.platform.testTag
 import kotlinx.coroutines.delay
 
 /** Shown when the server has no fixtures published (#93). */
@@ -74,9 +77,39 @@ fun MatchesLoadState(
                 CenteredEmpty(emptyText, modifier)
                 return true
             }
+            // Saved fixtures on screen (instant launch, or offline): say how old they are.
+            // The live feed's own offline note stands down while this one shows (one note, not two).
+            store.fixturesSavedAtMillis?.let { savedAt ->
+                val now = rememberNowMillis(periodMillis = 60_000L)
+                Text(
+                    savedFixturesNoteText(savedAt, offline = store.fixturesOffline, nowMillis = now),
+                    style = LocalPaperType.current.meta,
+                    color = Paper.mutedInk,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = Space.xs)
+                        .testTag("saved-fixtures-note")
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
             return false
         }
     }
+}
+
+/**
+ * "Offline · last updated 10:42 AM" when the server can't be reached, or "Saved fixtures from
+ * 10:42 AM · updating…" while it's being asked. A copy saved on an earlier day carries its date
+ * ("Offline · last updated 14 Jan, 10:42 AM"), so an old copy never reads as today's.
+ */
+fun savedFixturesNoteText(
+    savedAtMillis: Long,
+    offline: Boolean,
+    nowMillis: Long,
+    utcOffsetMinutes: (Long) -> Int = ::localUtcOffsetMinutes,
+): String {
+    val saved = MatchTiming.whenText(savedAtMillis, nowMillis, utcOffsetMinutes)
+    return if (offline) "Offline · last updated $saved" else "Saved fixtures from $saved · updating…"
 }
 
 /**

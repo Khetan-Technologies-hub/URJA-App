@@ -58,10 +58,19 @@ fun offlineNoteText(lastUpdateMillis: Long?, utcOffsetMinutes: (Long) -> Int = :
 /**
  * "Offline · last updated 06:42 PM" while the live feed can't reach the server (#94), so a
  * stale score never looks current. Draws nothing for the demo athlete or while connected.
+ *
+ * On a screen that also draws [MatchesLoadState], pass [besideSavedFixturesNote] true: while the
+ * saved fixtures are on screen their note already says how old they are, so this one stands down
+ * and the athlete sees one offline note, not two.
  */
 @Composable
-fun LiveFeedOfflineNote(store: UrjaAppStore, modifier: Modifier = Modifier) {
-    val offline = store.isServerSession && store.liveFeedFromCache
+fun LiveFeedOfflineNote(
+    store: UrjaAppStore,
+    modifier: Modifier = Modifier,
+    besideSavedFixturesNote: Boolean = false,
+) {
+    val savedNoteShows = besideSavedFixturesNote && store.fixturesSavedAtMillis != null
+    val offline = store.isServerSession && store.liveFeedFromCache && !savedNoteShows
     var show by remember { mutableStateOf(false) }
     LaunchedEffect(offline) {
         if (offline) {

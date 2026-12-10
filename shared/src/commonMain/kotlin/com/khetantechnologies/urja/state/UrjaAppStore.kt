@@ -5,6 +5,10 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.khetantechnologies.urja.data.AuthRepository
+import com.khetantechnologies.urja.data.CachedFixtures
+import com.khetantechnologies.urja.data.FixtureCache
+import com.khetantechnologies.urja.data.NoFixtureCache
+import com.khetantechnologies.urja.data.platformFixtureCache
 import com.khetantechnologies.urja.data.CachedPoints
 import com.khetantechnologies.urja.util.currentTimeMillis
 import com.khetantechnologies.urja.data.CatalogRepository
@@ -115,6 +119,9 @@ class UrjaAppStore(
     /** A signed-in athlete's last points on this device: instant balance and offline use. */
     private val pointsCache: PointsCache =
         if (authRepo is FirebaseUrjaRepository) platformPointsCache() else NoPointsCache,
+    /** A signed-in athlete's last fixtures on this device: instant launch and offline use. */
+    private val fixtureCache: FixtureCache =
+        if (authRepo is FirebaseUrjaRepository) platformFixtureCache() else NoFixtureCache,
 ) {
     private val storeScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -929,30 +936,82 @@ class UrjaAppStore(
     }
 
     /**
+     * When the fixtures on screen were saved on this device, while they are the saved copy: at
+     * launch until the server answers, and after a load fails (offline). Null once fresh.
+     */
+    var fixturesSavedAtMillis by mutableStateOf<Long?>(null)
+        private set
+
+    /** True when the server couldn't be reached and the saved fixtures are showing. */
+    var fixturesOffline by mutableStateOf(false)
+        private set
+
+    /** Shows the athlete's saved fixtures, if any, while the server is asked (server session). */
+    private fun showSavedFixtures(uid: String): Boolean {
+        val saved = fixtureCache.read(uid) ?: return false
+        matches = saved.matches
+        matchesLoad = MatchesLoad.Ready
+        fixturesSavedAtMillis = saved.savedAtMillis
+        fixturesOffline = false
+        return true
+    }
+
+    /** Fresh fixtures from the server: show them and keep a copy for next time and offline. */
+    private fun acceptServerFixtures(fresh: List<FestMatch>) {
+        matches = withLatestFeed(fresh)
+        matchesLoad = MatchesLoad.Ready
+        fixturesSavedAtMillis = null
+        fixturesOffline = false
+        val uid = currentUser?.id ?: return
+        if (isServerSession) fixtureCache.write(CachedFixtures(uid, nowMillis(), fresh))
+    }
+
+    /**
+     * The generation of the [loadMatches] call still waiting for the server, or null. While saved
+     * fixtures show, the list is already [MatchesLoad.Ready], so this (not [matchesLoad]) is how a
+     * quiet refresh knows a first load is running and leaves it alone.
+     */
+    private var loadingGeneration: Int? = null
+
+    /**
      * Loads the session's matches (#93). A server session calls the server and, on failure or an
      * empty list, shows that state: it never falls back to demo matches. Also the Retry action.
      */
     suspend fun loadMatches() {
         if (currentUser == null) return
         val generation = ++matchesGeneration
+        loadingGeneration = generation
         val source = if (isServerSession) matchRepo else demoMatchRepo
-        matchesLoad = MatchesLoad.Loading
+        // Saved fixtures stay on screen while the server is asked; otherwise show the spinner.
+        val showingSaved = isServerSession && fixturesSavedAtMillis != null && matches.isNotEmpty()
+        if (!showingSaved) matchesLoad = MatchesLoad.Loading
         val result = try {
             Result.success(source.getInitialMatches())
         } catch (e: CancellationException) {
+            if (loadingGeneration == generation) loadingGeneration = null
             throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
+        if (loadingGeneration == generation) loadingGeneration = null
         if (generation != matchesGeneration) return
         result
             .onSuccess {
-                matches = withLatestFeed(it)
-                matchesLoad = MatchesLoad.Ready
+                if (isServerSession) {
+                    acceptServerFixtures(it)
+                } else {
+                    matches = withLatestFeed(it)
+                    matchesLoad = MatchesLoad.Ready
+                }
             }
             .onFailure {
-                matches = emptyList()
-                matchesLoad = MatchesLoad.Error(MATCHES_LOAD_ERROR)
+                if (showingSaved) {
+                    // Offline: keep the saved fixtures, labelled with when they were saved.
+                    fixturesOffline = true
+                } else {
+                    matches = emptyList()
+                    matchesLoad = MatchesLoad.Error(MATCHES_LOAD_ERROR)
+                }
             }
     }
 
@@ -1008,6 +1067,9 @@ class UrjaAppStore(
             is MatchesLoad.Error -> return loadMatches()
             MatchesLoad.Ready -> Unit
         }
+        // Saved fixtures on screen while the first load asks the server: that answer is on its
+        // way, so a resume or pull doesn't send a second request that would discard it.
+        if (loadingGeneration == matchesGeneration) return
         if (isRefreshing) {
             refreshAgain = true
             return
@@ -1029,8 +1091,11 @@ class UrjaAppStore(
             // Signed out, or a full load started meanwhile: this answer belongs to nobody.
             if (generation != matchesGeneration) return
             result
-                .onSuccess { matches = withLatestFeed(it) }
-                .onFailure { if (userInitiated) feedbackMessage = MATCHES_REFRESH_ERROR }
+                .onSuccess { acceptServerFixtures(it) }
+                .onFailure {
+                    if (fixturesSavedAtMillis != null) fixturesOffline = true
+                    if (userInitiated) feedbackMessage = MATCHES_REFRESH_ERROR
+                }
         } while (refreshAgain && result.isSuccess)
     }
 
@@ -1119,9 +1184,13 @@ class UrjaAppStore(
         resetLiveFeed()
         isServerSession = !isDemo && matchRepo.servesServerFixtures
         if (isServerSession) {
-            // Clear anything from a previous session; the fixtures load below, once signed in.
+            // Clear anything from a previous session; then show this athlete's saved fixtures
+            // at once, if any, while the server is asked below.
             matches = emptyList()
             matchesLoad = MatchesLoad.Loading
+            fixturesSavedAtMillis = null
+            fixturesOffline = false
+            showSavedFixtures(profile.id)
         }
         // Server picks load below (#100); the seeded demo picks never show for a real athlete.
         if (usesServerPredictions) predictions = emptyMap()
@@ -1259,6 +1328,8 @@ class UrjaAppStore(
         currentUser = null
         // The next session loads its own matches; a late response for this one is dropped.
         matchesGeneration++
+        fixturesSavedAtMillis = null
+        fixturesOffline = false
         if (catalogRepo.servesServerCatalogue) {
             catalogueGeneration++
             events = emptyList()
