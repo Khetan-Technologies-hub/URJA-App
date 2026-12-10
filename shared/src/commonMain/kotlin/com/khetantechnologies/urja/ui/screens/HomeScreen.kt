@@ -122,6 +122,7 @@ import com.khetantechnologies.urja.ui.components.LivePill
 
 import com.khetantechnologies.urja.ui.components.PageMargin
 
+import com.khetantechnologies.urja.ui.components.ButtonPair
 import com.khetantechnologies.urja.ui.components.PickOption
 
 import com.khetantechnologies.urja.ui.components.Pill
@@ -137,6 +138,10 @@ import com.khetantechnologies.urja.ui.components.SectionTitle
 import com.khetantechnologies.urja.ui.components.cornerBrackets
 
 import com.khetantechnologies.urja.ui.content.FestShowcase
+
+import com.khetantechnologies.urja.ui.content.crowdSplit
+
+import com.khetantechnologies.urja.ui.content.eraMatchCount
 
 import com.khetantechnologies.urja.ui.theme.LocalEra
 
@@ -311,6 +316,8 @@ fun HomeScreen(
                     era = era,
 
                     active = era == activeEra,
+
+                    matchCount = eraMatchCount(store.matches, era, store::eraForDay),
 
                     onClick = { store.selectEra(era); onEraOpen(era) },
 
@@ -888,7 +895,7 @@ private fun MatchdayCard(hero: EraHero, onPrimary: () -> Unit) {
 
 @Composable
 
-private fun ChapterRailItem(era: UrjaEra, active: Boolean, onClick: () -> Unit) {
+private fun ChapterRailItem(era: UrjaEra, active: Boolean, matchCount: Int, onClick: () -> Unit) {
 
     val type = LocalPaperType.current
 
@@ -988,7 +995,7 @@ private fun ChapterRailItem(era: UrjaEra, active: Boolean, onClick: () -> Unit) 
 
         Spacer(Modifier.height(2.dp))
 
-        Text(eraSummary(era), style = type.meta, color = Paper.mutedInk, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(eraSummary(era, matchCount), style = type.meta, color = Paper.mutedInk, maxLines = 2, overflow = TextOverflow.Ellipsis)
 
     }
 
@@ -1092,9 +1099,9 @@ private fun PredictionCard(store: UrjaAppStore, matchId: String, home: String, a
 
     val pick = pending ?: saved?.pickedWinner
 
-    val homePick = FestShowcase.HOME_PICK_PERCENT
+    // The crowd split is sample data: only the demo athlete sees it.
 
-    val awayPick = FestShowcase.AWAY_PICK_PERCENT
+    val split = store.crowdSplit()
 
 
 
@@ -1113,54 +1120,78 @@ private fun PredictionCard(store: UrjaAppStore, matchId: String, home: String, a
 
         Spacer(Modifier.height(Space.sm))
 
-        Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+        // Stacked at large text so a long team name never splits mid-word (phone test).
 
-            PickOption(
+        ButtonPair(
 
-                label = "$home ($homePick%)",
+            first = { m ->
 
-                selected = pick == home,
+                PickOption(
 
-                modifier = Modifier.weight(1f),
+                    label = split?.let { "$home (${it.first}%)" } ?: home,
 
-            ) {
+                    selected = pick == home,
 
-                store.savePrediction(matchId, home, emptyMap())
+                    modifier = m,
+
+                ) {
+
+                    store.savePrediction(matchId, home, emptyMap())
+
+                }
+
+            },
+
+            second = { m ->
+
+                PickOption(
+
+                    label = split?.let { "$away (${it.second}%)" } ?: away,
+
+                    selected = pick == away,
+
+                    modifier = m,
+
+                ) {
+
+                    store.savePrediction(matchId, away, emptyMap())
+
+                }
+
+            },
+
+        )
+
+        if (split != null) {
+
+            Spacer(Modifier.height(Space.sm))
+
+            SplitBar(homeFraction = split.first / 100f)
+
+            Spacer(Modifier.height(6.dp))
+
+            // Each side gets half the row and wraps, so a long name can't push the other off.
+
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+
+                Text("${split.first}% $home", style = type.monoCode, color = Paper.muted, modifier = Modifier.weight(1f))
+
+                Text(
+
+                    "${split.second}% $away",
+
+                    style = type.monoCode,
+
+                    color = Paper.muted,
+
+                    textAlign = TextAlign.End,
+
+                    modifier = Modifier.weight(1f),
+
+                )
 
             }
 
-            PickOption(
-
-                label = "${away.substringBefore(" ")} ($awayPick%)",
-
-                selected = pick == away,
-
-                modifier = Modifier.weight(1f),
-
-            ) {
-
-                store.savePrediction(matchId, away, emptyMap())
-
-            }
-
-        }
-
-        Spacer(Modifier.height(Space.sm))
-
-        SplitBar(homeFraction = homePick / 100f)
-
-        Spacer(Modifier.height(6.dp))
-
-        // Each side gets half the row and wraps, so a long name can't push the other off.
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-            Text("$homePick% $home", style = type.monoCode, color = Paper.muted, modifier = Modifier.weight(1f))
-            Text(
-                "$awayPick% ${away.substringBefore(" ")}",
-                style = type.monoCode,
-                color = Paper.muted,
-                textAlign = TextAlign.End,
-                modifier = Modifier.weight(1f),
-            )
         }
 
         Spacer(Modifier.height(Space.sm))

@@ -445,6 +445,7 @@ private fun TabContent(store: UrjaAppStore, tabStates: SaveableStateHolder, modi
                     onModal = openSheet,
                     onMatchOpen = openMatch,
                     onLiveStreamOpen = { store.navigate(UrjaRoute.LiveStream(it)) },
+                    onVenueCheckInOpen = { store.navigate(UrjaRoute.VenueCheckIn(it)) },
                 )
                 FestTab.REWARDS -> RewardsScreen(
                     store,

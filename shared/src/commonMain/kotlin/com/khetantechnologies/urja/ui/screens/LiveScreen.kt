@@ -79,6 +79,8 @@ import com.khetantechnologies.urja.ui.components.SectionGap
 import com.khetantechnologies.urja.ui.components.SectionTitle
 import com.khetantechnologies.urja.ui.components.SlotMeter
 import com.khetantechnologies.urja.ui.content.FestShowcase
+import com.khetantechnologies.urja.ui.content.showsSampleShowcase
+import com.khetantechnologies.urja.ui.content.viewersLabel
 import com.khetantechnologies.urja.ui.theme.LocalPaperType
 import com.khetantechnologies.urja.ui.theme.Paper
 import com.khetantechnologies.urja.ui.theme.Radius
@@ -92,7 +94,7 @@ import urjaapp.shared.generated.resources.stream_cricket
  * card shape for every sport, and the settled-prediction strip.
  */
 @Composable
-fun LiveScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onMatchOpen: (String) -> Unit = {}, onLiveStreamOpen: (String) -> Unit = {}) {
+fun LiveScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onMatchOpen: (String) -> Unit = {}, onLiveStreamOpen: (String) -> Unit = {}, onVenueCheckInOpen: (String) -> Unit = {}) {
     val liveMatches = store.matches.filter { it.status == MatchStatus.LIVE }
     val featured = liveMatches.firstOrNull { it.isStreamed } ?: liveMatches.firstOrNull()
     var sport by rememberSaveable { mutableStateOf("All Live") }
@@ -112,7 +114,7 @@ fun LiveScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onMatchOpen: (
     MatchesPullToRefresh(store) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         if (featured != null) {
-            StreamPlate(featured, onCheer = { store.cheerLiveTeamA() })
+            StreamPlate(featured, onCheer = { store.cheerLiveTeamA() }, showHype = store.showsSampleShowcase)
         }
 
         Column(Modifier.padding(horizontal = PageMargin)) {
@@ -134,7 +136,7 @@ fun LiveScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onMatchOpen: (
                 CenteredEmpty("No $sport feed right now — check the schedule.")
             }
             shown.forEach { match ->
-                ScoreboardCard(match, store, onModal, onMatchOpen, onLiveStreamOpen)
+                ScoreboardCard(match, store, onMatchOpen, onLiveStreamOpen, onVenueCheckInOpen)
                 Spacer(Modifier.height(Space.sm))
             }
 
@@ -150,7 +152,7 @@ fun LiveScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onMatchOpen: (
 
 /** A real 16:9 plate, not a fixed 275dp box, so the picture never letterboxes. */
 @Composable
-private fun StreamPlate(match: FestMatch, onCheer: () -> Unit) {
+private fun StreamPlate(match: FestMatch, onCheer: () -> Unit, showHype: Boolean = true) {
     val type = LocalPaperType.current
     Column(Modifier.fillMaxWidth().background(Paper.dark)) {
         // Taller at large text so the pills on top and the caption below don't meet; the
@@ -193,7 +195,8 @@ private fun StreamPlate(match: FestMatch, onCheer: () -> Unit) {
                 ),
             )
             SpreadRow(Modifier.padding(Space.sm)) {
-                LivePill("LIVE • ${FestShowcase.STREAM_VIEWERS} WATCHING")
+                // The match's own viewer count, or just LIVE: never an invented number.
+                LivePill(viewersLabel(match)?.let { "LIVE • $it WATCHING" } ?: "LIVE")
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Pill("CAM 1: PITCH", Paper.dark.copy(alpha = 0.85f), Paper.page)
                     Spacer(Modifier.width(6.dp))
@@ -230,7 +233,8 @@ private fun StreamPlate(match: FestMatch, onCheer: () -> Unit) {
                 )
             }
         }
-        Row(
+        // The crowd hype meter and cheer are sample content: demo athlete only.
+        if (showHype) Row(
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = 56.dp)
@@ -278,7 +282,7 @@ private fun StreamPlate(match: FestMatch, onCheer: () -> Unit) {
  * the old split between CricketCard and FootballCard was a styling accident.
  */
 @Composable
-private fun ScoreboardCard(match: FestMatch, store: UrjaAppStore, onModal: (FestModal) -> Unit, onMatchOpen: (String) -> Unit = {}, onLiveStreamOpen: (String) -> Unit = {}) {
+private fun ScoreboardCard(match: FestMatch, store: UrjaAppStore, onMatchOpen: (String) -> Unit = {}, onLiveStreamOpen: (String) -> Unit = {}, onVenueCheckInOpen: (String) -> Unit = {}) {
     val type = LocalPaperType.current
     val prediction = store.predictions[match.id]
     Scoreboard(live = true, onClick = { onMatchOpen(match.id) }) {
@@ -309,7 +313,9 @@ private fun ScoreboardCard(match: FestMatch, store: UrjaAppStore, onModal: (Fest
                 SecondaryButton("Watch Stream", onClick = { onLiveStreamOpen(match.id) }, modifier = m.semantics { contentDescription = "Watch stream, ${match.teamA} vs ${match.teamB}" }, dark = true)
             },
             second = { m ->
-                PrimaryButton("Check-In", onClick = { onModal(FestModal.OFFLINE_VERIFICATION) }, modifier = m.semantics { contentDescription = "Check-In, ${match.teamA} vs ${match.teamB}" }, dark = true)
+                // This card's own match: the check-in sheet only knows the earliest live match, so with
+                // two matches live it offered the other one.
+                PrimaryButton("Check-In", onClick = { onVenueCheckInOpen(match.id) }, modifier = m.semantics { contentDescription = "Check-In, ${match.teamA} vs ${match.teamB}" }, dark = true)
             },
         )
     }

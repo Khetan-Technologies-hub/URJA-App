@@ -35,6 +35,7 @@ import com.khetantechnologies.urja.model.FestMatch
 import com.khetantechnologies.urja.state.UrjaAppStore
 import com.khetantechnologies.urja.ui.components.BackButton
 import com.khetantechnologies.urja.ui.components.PageMargin
+import com.khetantechnologies.urja.ui.components.ButtonPair
 import com.khetantechnologies.urja.ui.components.PickOption
 import com.khetantechnologies.urja.ui.components.Scoreboard
 import com.khetantechnologies.urja.ui.components.SectionGap
@@ -43,6 +44,7 @@ import com.khetantechnologies.urja.ui.theme.Paper
 import com.khetantechnologies.urja.ui.theme.Radius
 import com.khetantechnologies.urja.ui.theme.Space
 import com.khetantechnologies.urja.ui.content.FestShowcase
+import com.khetantechnologies.urja.ui.content.crowdSplit
 
 @Composable
 fun PredictMatchScreen(
@@ -82,8 +84,8 @@ fun PredictMatchScreen(
         // Confirmed pick, or the one on its way to the server; a refusal falls back (#100).
         val pending = store.pendingPredictions[match.id]
         val pick = pending ?: saved?.pickedWinner
-        val homePick = FestShowcase.HOME_PICK_PERCENT
-        val awayPick = FestShowcase.AWAY_PICK_PERCENT
+        // The crowd split is sample data: only the demo athlete sees it.
+        val split = store.crowdSplit()
 
         Scoreboard {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -92,22 +94,27 @@ fun PredictMatchScreen(
             Spacer(Modifier.height(Space.sm))
             Text("Predict Winner", style = type.h2, color = Paper.page)
             Spacer(Modifier.height(Space.sm))
-            Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-                PickOption(
-                    label = "${match.teamA} ($homePick%)",
-                    selected = pick == match.teamA,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    store.savePrediction(match.id, match.teamA, emptyMap())
-                }
-                PickOption(
-                    label = "${match.teamB.substringBefore(" ")} ($awayPick%)",
-                    selected = pick == match.teamB,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    store.savePrediction(match.id, match.teamB, emptyMap())
-                }
-            }
+            // Stacked at large text so a long team name never splits mid-word (phone test).
+            ButtonPair(
+                first = { m ->
+                    PickOption(
+                        label = split?.let { "${match.teamA} (${it.first}%)" } ?: match.teamA,
+                        selected = pick == match.teamA,
+                        modifier = m,
+                    ) {
+                        store.savePrediction(match.id, match.teamA, emptyMap())
+                    }
+                },
+                second = { m ->
+                    PickOption(
+                        label = split?.let { "${match.teamB} (${it.second}%)" } ?: match.teamB,
+                        selected = pick == match.teamB,
+                        modifier = m,
+                    ) {
+                        store.savePrediction(match.id, match.teamB, emptyMap())
+                    }
+                },
+            )
             Spacer(Modifier.height(Space.sm))
             Text(
                 predictionStatusText(

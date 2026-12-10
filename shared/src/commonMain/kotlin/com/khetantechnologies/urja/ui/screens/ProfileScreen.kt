@@ -55,6 +55,8 @@ import com.khetantechnologies.urja.ui.components.SecondaryButton
 import com.khetantechnologies.urja.ui.components.SectionGap
 import com.khetantechnologies.urja.ui.components.SectionTitle
 import com.khetantechnologies.urja.ui.content.FestShowcase
+import com.khetantechnologies.urja.ui.content.passportStamps
+import com.khetantechnologies.urja.ui.content.ticketStubs
 import com.khetantechnologies.urja.ui.theme.LocalPaperType
 import com.khetantechnologies.urja.ui.theme.LocalUrjaLayoutInfo
 import com.khetantechnologies.urja.ui.theme.Paper
@@ -76,7 +78,10 @@ fun ProfileScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onEditProfi
     val college = user?.college ?: "TIET Patiala"
     val roll = user?.rollNumber ?: "—"
     val branch = user?.branch.orEmpty()
-    val stamped = FestShowcase.stamps.count { it.verified }
+    // Sample stamps and tickets are for the demo athlete only.
+    val stamps = store.passportStamps()
+    val tickets = store.ticketStubs()
+    val stamped = stamps.count { it.verified }
 
     Column(
         Modifier
@@ -165,7 +170,7 @@ fun ProfileScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onEditProfi
         SectionTitle("4-Era Digital Passport", index = "01", hint = "$stamped OF 4")
         Spacer(Modifier.height(Space.sm))
         val stampColumns = LocalUrjaLayoutInfo.current.catalogColumns.coerceAtLeast(2)
-        FestShowcase.stamps.chunked(stampColumns).forEach { row ->
+        stamps.chunked(stampColumns).forEach { row ->
             // Tiles in a row share one height: 140dp, or the tallest tile's content at large text.
             Row(
                 horizontalArrangement = Arrangement.spacedBy(Space.xs),
@@ -178,13 +183,21 @@ fun ProfileScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onEditProfi
         }
 
         Spacer(Modifier.height(SectionGap - Space.xs))
-        SectionTitle("My Tickets Wallet", index = "02", hint = "VIEW FULL STUB", onHint = { onModal(FestModal.TICKET_STUB) })
+        SectionTitle(
+            "My Tickets Wallet",
+            index = "02",
+            hint = if (tickets.isEmpty()) null else "VIEW FULL STUB",
+            onHint = if (tickets.isEmpty()) null else ({ onModal(FestModal.TICKET_STUB) }),
+        )
         Spacer(Modifier.height(Space.sm))
+        if (tickets.isEmpty()) {
+            Text("No tickets yet. Free match tickets will appear here.", style = type.meta, color = Paper.mutedInk)
+        }
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(Space.sm),
             contentPadding = PaddingValues(end = PageMargin),
         ) {
-            items(FestShowcase.ticketStubs) { stub ->
+            items(tickets) { stub ->
                 Box(Modifier.width(284.dp)) {
                     TicketStubCard(stub) { onModal(FestModal.TICKET_STUB) }
                 }
@@ -212,7 +225,8 @@ fun ProfileScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onEditProfi
                         )
                         Spacer(Modifier.height(2.dp))
                         Text(
-                            "${tx.timestampLabel} • ${tx.detail}",
+                            // No dangling "•" when an entry has no detail (phone test).
+                            listOf(tx.timestampLabel, tx.detail).filter { it.isNotBlank() }.joinToString(" • "),
                             style = type.meta,
                             color = Paper.mutedInk,
                         )
