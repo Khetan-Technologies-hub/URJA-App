@@ -75,7 +75,7 @@ before(async () => {
 
 beforeEach(async () => {
   sent.length = 0;
-  for (const name of ["announcements", "notificationDeliveries", "users", "matches", "venues", "adminAuditLog"]) {
+  for (const name of ["announcements", "announcementInbox", "notificationDeliveries", "users", "matches", "venues", "adminAuditLog"]) {
     const documents = await firestore.collection(name).listDocuments();
     await Promise.all(documents.map((document) => firestore.recursiveDelete(document)));
   }
@@ -131,16 +131,22 @@ test("audiences narrow the devices; inbox-only announcements push nothing", asyn
   const college = await save({ audience: { collegeIds: ["col_tiet"] } });
   await sendAnnouncementHandler(organiser({ platform: "desktop", id: college.id }), firestore, sender, () => Timestamp.now());
   assert.deepEqual(sentTokens(), ["t_tiet"]);
+  // A targeted announcement goes to its recipients' private inboxes, not the shared collection.
+  const tietInbox = await firestore.doc(`announcementInbox/u_tiet/items/${college.id}`).get();
+  assert.deepEqual([tietInbox.get("title"), tietInbox.get("kind")], ["Gates open", "GENERAL"]);
+  assert.equal((await firestore.doc(`announcementInbox/u_pec/items/${college.id}`).get()).exists, false);
 
   sent.length = 0;
   const people = await save({ audience: { uids: ["u_pec"] } });
   await sendAnnouncementHandler(organiser({ platform: "desktop", id: people.id }), firestore, sender, () => Timestamp.now());
   assert.deepEqual(sentTokens(), ["t_pec"]);
+  assert.ok((await firestore.doc(`announcementInbox/u_pec/items/${people.id}`).get()).exists);
 
   sent.length = 0;
   const inbox = await save({ push: false });
   const result = await sendAnnouncementHandler(organiser({ platform: "desktop", id: inbox.id }), firestore, sender, () => Timestamp.now());
   assert.deepEqual([result.status, result.delivered, sent.length], ["SENT", 0, 0]);
+  assert.equal((await firestore.collection("announcementInbox").listDocuments()).length, 2, "everyone-audience announcements need no inbox copies");
   await assert.rejects(save({ audience: { eventIds: ["ev1"] } }), rejects("invalid-argument", "audience"));
 });
 
@@ -194,11 +200,17 @@ test("Firestore rules: sent announcements readable; device categories validated"
   const host = process.env.FIRESTORE_EMULATOR_HOST;
   const base = `http://${host}/v1/projects/${projectId}/databases/(default)/documents`;
   const auth = { Authorization: `Bearer ${idToken}`, "Content-Type": "application/json" };
-  await firestore.collection("announcements").doc("a_sent").set({ status: "SENT", title: "Hi" });
-  await firestore.collection("announcements").doc("a_draft").set({ status: "DRAFT", title: "Hi" });
+  await firestore.collection("announcements").doc("a_sent").set({ status: "SENT", title: "Hi", audience: { all: true } });
+  await firestore.collection("announcements").doc("a_draft").set({ status: "DRAFT", title: "Hi", audience: { all: true } });
+  await firestore.collection("announcements").doc("a_targeted").set({ status: "SENT", title: "Hi", audience: { uids: [tokenUid, "someone"] } });
   assert.equal((await fetch(`${base}/announcements/a_sent`, { headers: auth })).status, 200);
   assert.equal((await fetch(`${base}/announcements/a_sent`)).status, 403, "signed out");
   assert.equal((await fetch(`${base}/announcements/a_draft`, { headers: auth })).status, 403);
+  assert.equal((await fetch(`${base}/announcements/a_targeted`, { headers: auth })).status, 403, "a targeted one, and its uid list, stay private");
+  await firestore.doc(`announcementInbox/${tokenUid}/items/a_targeted`).set({ title: "Hi" });
+  await firestore.doc("announcementInbox/someone/items/a_targeted").set({ title: "Hi" });
+  assert.equal((await fetch(`${base}/announcementInbox/${tokenUid}/items/a_targeted`, { headers: auth })).status, 200, "own inbox");
+  assert.equal((await fetch(`${base}/announcementInbox/someone/items/a_targeted`, { headers: auth })).status, 403, "someone else's inbox");
   const write = await fetch(`${base}/announcements/a_new`, { method: "PATCH", headers: auth, body: JSON.stringify({ fields: { status: { stringValue: "SENT" } } }) });
   assert.equal(write.status, 403);
 
@@ -213,4 +225,46 @@ test("Firestore rules: sent announcements readable; device categories validated"
   assert.equal((await register({ ...deviceFields, categories: list("matchStarting", "announcements") })).status, 200);
   assert.equal((await register({ ...deviceFields, categories: list("everything") })).status, 403);
   assert.equal((await register({ ...deviceFields, categories: { stringValue: "matchStarting" } })).status, 403);
+});
+
+test("a send that failed after pushing is finished by the next send or the scheduler, never pushed twice", async () => {
+  await device("u1", "t1");
+  const pushed = async (id: string, status: string, updatedAt?: Timestamp) => {
+    await firestore.doc(`notificationDeliveries/announcement_${id}`).set({ status: "sent", delivered: 3, failed: 1, completedAt: T0 });
+    await firestore.doc(`announcements/${id}`).update({ status, ...(updatedAt ? { updatedAt } : {}) });
+  };
+
+  // The push went out but marking SENT failed; the announcement went back to DRAFT. A re-send marks it SENT.
+  const retried = await save({});
+  await pushed(retried.id, "DRAFT");
+  const result = await sendAnnouncementHandler(organiser({ platform: "desktop", id: retried.id }), firestore, sender, () => Timestamp.now());
+  assert.deepEqual([result.status, result.alreadySent, result.delivered, result.failed, sent.length], ["SENT", true, 3, 1, 0]);
+  const stored = (await firestore.doc(`announcements/${retried.id}`).get()).data();
+  assert.deepEqual([stored?.status, stored?.sentCount, stored?.failedCount, stored?.sentAt?.toMillis()], ["SENT", 3, 1, T0.toMillis()]);
+
+  // While a push is still in progress, a second send refuses and leaves it SENDING, uneditable.
+  const busy = await save({});
+  await firestore.doc(`notificationDeliveries/announcement_${busy.id}`).set({ status: "sending" });
+  await firestore.doc(`announcements/${busy.id}`).update({ status: "SENDING" });
+  await assert.rejects(sendAnnouncementHandler(organiser({ platform: "desktop", id: busy.id }), firestore, sender), rejects("failed-precondition", "SENDING"));
+  assert.equal((await firestore.doc(`announcements/${busy.id}`).get()).get("status"), "SENDING");
+  await assert.rejects(save({ id: busy.id, title: "Changed" }), rejects("failed-precondition", "SENDING"));
+
+  // The scheduler finishes a send that died: SENT if it pushed, back to SCHEDULED or DRAFT if not.
+  const old = Timestamp.fromMillis(Date.now() - 60 * 60 * 1000);
+  const died = await save({ audience: { uids: ["u1"] } });
+  await pushed(died.id, "SENDING", old);
+  const unpushed = await save({ sendAt: Date.now() + 3_600_000 });
+  await firestore.doc(`announcements/${unpushed.id}`).update({ status: "SENDING", updatedAt: old });
+  const recent = await save({});
+  await pushed(recent.id, "SENDING", Timestamp.now());
+  await firestore.doc(`announcements/${busy.id}`).update({ updatedAt: old });
+  const { recovered } = await sendDueAnnouncements(firestore, sender, Timestamp.now());
+  assert.equal(recovered, 2);
+  assert.equal((await firestore.doc(`announcements/${died.id}`).get()).get("status"), "SENT");
+  assert.ok((await firestore.doc(`announcementInbox/u1/items/${died.id}`).get()).exists, "a targeted one reaches the inbox");
+  assert.equal((await firestore.doc(`announcements/${unpushed.id}`).get()).get("status"), "SCHEDULED");
+  assert.equal((await firestore.doc(`announcements/${recent.id}`).get()).get("status"), "SENDING", "a send still in progress is left alone");
+  assert.equal((await firestore.doc(`announcements/${busy.id}`).get()).get("status"), "SENDING", "an interrupted push waits for a person");
+  assert.equal(sent.length, 0);
 });

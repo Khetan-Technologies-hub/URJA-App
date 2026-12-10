@@ -14,7 +14,7 @@
   - `sendScheduledAnnouncements` runs every minute.
   - Delivery reuses the match-push sender, now `deliverPush`: batching, invalid-token cleanup and idempotency on `notificationDeliveries/announcement_{id}`.
   - All callables are owner or organiser only, audited, with uid and role from Auth.
-- **Inbox read rule:** signed-in users read `announcements` only when `status == "SENT"`.
+- **Inbox read rule:** signed-in users read a sent `{ all: true }` announcement. A targeted one is copied into each recipient's private `announcementInbox/{uid}/items/{id}` when it's sent, and its audience list is never readable.
 
 ## Files changed
 
@@ -24,6 +24,7 @@
 - `functions/src/announcements.ts` (new): `KIND_CATEGORY`, the four handlers, `istLabel`, audience resolution, `sendDueAnnouncements`.
 - `functions/src/index.ts`: `saveAnnouncement`, `previewMatchAnnouncement`, `sendAnnouncement`, `cancelAnnouncement`, `sendScheduledAnnouncements`.
 - `firestore.rules`: the optional device `categories`, and the `announcements` read rule.
+- `firestore.indexes.json`: the composite index `announcements` (`status`, `sendAt`) for the scheduler.
 - `functions/test/announcements.test.ts` (new, 8 tests):
   - category filtering, with a fake FCM that records tokens;
   - idempotent re-send;
@@ -31,12 +32,13 @@
   - scheduling: due once, cancel;
   - roles and validation;
   - IST match copy and the venue check;
-  - rules for announcements reads and device categories.
+  - rules for announcements reads, the private inbox and device categories;
+  - finishing a send that failed after pushing, without pushing twice.
 - `functions/README.md`: "Notification categories and announcements (#108)".
 
 ## How to test
 
-`npm --prefix functions test`: 64/64 against the emulators. I used a copy of `firebase.json` on other ports.
+`npm --prefix functions test`: 118/118 against the emulators, after merging main.
 
 ## Acceptance criteria
 
@@ -60,3 +62,16 @@
 
 - Should the Users app ticket for syncing `categories` be raised now? It's needed for preferences to take effect.
 - Does an announcement need a second person to approve it before sending?
+
+## Review fixes (manager review on PR #147)
+
+1. **Index:** added the `announcements` (`status`, `sendAt`) composite index. Without it the scheduler query fails in production; the emulator doesn't check indexes.
+2. **Stuck sends:**
+   - If the push went out but marking `SENT` failed, the announcement now stays `SENDING` instead of going back to `DRAFT`. A re-send marks it `SENT` from the delivery record (which now stores `failed` too) without pushing again.
+   - A second send while one is still pushing is refused with `SENDING`.
+   - The scheduler finishes sends that died more than 10 minutes ago. A push interrupted mid-way is logged and left for a person.
+3. **Privacy:** targeted announcements are no longer readable from `announcements`. Recipients get a private inbox copy instead (decision: per-user inbox rather than a rule over the audience list, so client queries stay simple and uid lists never leave the server).
+4. **Edits while sending:** `saveAnnouncement` refuses a `SENDING` announcement; the type includes `SENDING`; the audit entry records `SENDING`, not `SENT`, before delivery.
+5. Merged main (an import conflict in `functions/src/index.ts`).
+
+Not changed: a later FCM batch failing still releases the claim, so a retry can re-push the earlier batches (existing `deliverPush` behaviour), and `collegeIds: ["other"]` is still accepted.

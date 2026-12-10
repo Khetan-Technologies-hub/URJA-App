@@ -139,8 +139,14 @@ up to 6 of `matchStarting`, `liveUpdates`, `resultsPosted`, `liveStreams`, `poin
 - `status` (`DRAFT`, `SCHEDULED`, `SENDING`, `SENT`, `CANCELLED`);
 - `sentCount`, `failedCount`, `sentAt`, `createdBy`, `approvedBy`.
 
-Signed-in users can read an announcement only when `status == "SENT"` (the inbox); nobody writes
-it from a client.
+**Who reads what.** Nobody writes announcements from a client.
+- A sent `{ all: true }` announcement is readable by any signed-in user. Inbox queries must filter
+  on `status == "SENT"` and `audience.all == true`.
+- A targeted announcement (`uids` or `collegeIds`) is never readable from `announcements`, so its
+  audience list stays private. When it's sent, each recipient gets a copy at
+  `announcementInbox/{uid}/items/{announcementId}` (`announcementId`, `title`, `body`, `kind`,
+  `matchId`, `route`, `sentAt`), readable only by that user.
+- The app's inbox is both lists merged.
 
 | Kind | Device category |
 |---|---|
@@ -167,10 +173,18 @@ Callables, all owner or organiser, `platform` required where audited:
     idempotency key `notificationDeliveries/announcement_{id}`. Calling it again for a sent
     announcement pushes nothing (`alreadySent: true`).
   - If FCM accepts nothing, the announcement goes back to `DRAFT`.
+  - If the push went out but the send failed before marking `SENT`, the announcement stays
+    `SENDING` (it can't be edited). Calling `sendAnnouncement` again marks it `SENT` from the
+    delivery record without pushing again. While another send is still pushing, it's refused with
+    reason `SENDING`.
   - Data: `{ announcementId, matchId?, route?, eventId }`. Audited.
 - `cancelAnnouncement({ id, platform, reason? })`: `DRAFT` or `SCHEDULED` only. Audited.
 
 `sendScheduledAnnouncements` runs every minute and sends each due `SCHEDULED` announcement once.
+It needs the composite index on `announcements` (`status`, `sendAt`) in `firestore.indexes.json`;
+deploy indexes with the functions. It also finishes sends that died more than 10 minutes ago: `SENT`
+if the delivery record says the push went out, otherwise back to `SCHEDULED` (or `DRAFT` without
+`sendAt`). A push interrupted mid-way stays `SENDING` and is logged for a person to check.
 
 ## Venue check-in (#85)
 

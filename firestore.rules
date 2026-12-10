@@ -67,9 +67,19 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
-    // Sent announcements are the in-app inbox (#108); drafts and schedules stay private.
+    // Announcements (#108). Signed-in users read sent, everyone-audience ones, so inbox queries
+    // must filter on status == "SENT" and audience.all == true. Drafts, schedules and targeted
+    // announcements (with their uid or college lists) stay private.
     match /announcements/{announcementId} {
-      allow read: if request.auth != null && resource.data.status == "SENT";
+      allow read: if request.auth != null
+        && resource.data.status == "SENT"
+        && resource.data.audience.all == true;
+      allow write: if false;
+    }
+
+    // A targeted announcement is copied into each recipient's own inbox when it's sent.
+    match /announcementInbox/{userId}/items/{announcementId} {
+      allow read: if request.auth != null && request.auth.uid == userId;
       allow write: if false;
     }
 

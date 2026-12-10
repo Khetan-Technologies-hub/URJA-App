@@ -1,4 +1,5 @@
-import { FieldValue, Timestamp, type Firestore } from "firebase-admin/firestore";
+import { FieldValue, Timestamp, type DocumentSnapshot, type Firestore } from "firebase-admin/firestore";
+import { logger } from "firebase-functions";
 import { HttpsError } from "firebase-functions/v2/https";
 import { parsePlatform, parseReason, writeAuditEntry } from "./audit.js";
 import { deliverPush, type NotificationCategory, type PushSender } from "./notifications.js";
@@ -12,7 +13,7 @@ import { requireRole, type AdminRequest } from "./roles.js";
  */
 export const ANNOUNCEMENT_KINDS = ["MATCH", "GENERAL", "SCHEDULE_CHANGE", "STREAM_LIVE", "VENUE", "EMERGENCY"] as const;
 export type AnnouncementKind = (typeof ANNOUNCEMENT_KINDS)[number];
-export type AnnouncementStatus = "DRAFT" | "SCHEDULED" | "SENT" | "CANCELLED";
+export type AnnouncementStatus = "DRAFT" | "SCHEDULED" | "SENDING" | "SENT" | "CANCELLED";
 
 /** The device category each kind needs; an emergency reaches every device. */
 export const KIND_CATEGORY: Record<AnnouncementKind, NotificationCategory | null> = {
@@ -114,8 +115,9 @@ export async function saveAnnouncementHandler(request: AdminRequest<unknown>, fi
   return firestore.runTransaction(async (transaction) => {
     const existing = await transaction.get(ref);
     const status = existing.get("status") as AnnouncementStatus | undefined;
-    if (status === "SENT" || status === "CANCELLED") {
-      throw new HttpsError("failed-precondition", `This announcement is ${status.toLowerCase()} and can't change.`, { reason: status });
+    if (status === "SENT" || status === "CANCELLED" || status === "SENDING") {
+      const state = status === "SENDING" ? "being sent" : status.toLowerCase();
+      throw new HttpsError("failed-precondition", `This announcement is ${state} and can't change.`, { reason: status });
     }
     if (matchId && !(await transaction.get(firestore.collection("matches").doc(matchId))).exists) {
       invalid("matchId", `matchId "${matchId}" does not match any match.`);
@@ -195,12 +197,79 @@ async function audienceUids(firestore: Firestore, audience: Audience): Promise<S
   return uids;
 }
 
-/** Pushes (unless `push` is false) and marks the announcement SENT with its counts. */
+function deliveryRefOf(firestore: Firestore, id: string) {
+  return firestore.collection("notificationDeliveries").doc(`announcement_${id}`);
+}
+
+type Counts = { delivered: number; failed: number };
+
+/** Copies a targeted announcement into each recipient's private inbox, `announcementInbox/{uid}/items/{id}`. */
+async function writeInbox(firestore: Firestore, id: string, announcement: Record<string, unknown>, uids: ReadonlySet<string>, sentAt: Timestamp) {
+  const item = {
+    announcementId: id,
+    title: announcement.title,
+    body: announcement.body,
+    kind: announcement.kind,
+    matchId: announcement.matchId ?? null,
+    route: announcement.route ?? null,
+    sentAt,
+  };
+  const all = [...uids];
+  for (let offset = 0; offset < all.length; offset += 400) {
+    const batch = firestore.batch();
+    for (const uid of all.slice(offset, offset + 400)) {
+      batch.set(firestore.collection("announcementInbox").doc(uid).collection("items").doc(id), item);
+    }
+    await batch.commit();
+  }
+}
+
+/**
+ * Marks the announcement SENT with its counts. A targeted one (uids or colleges) is first copied
+ * into each recipient's inbox: only `{ all: true }` announcements are readable from
+ * `announcements`, so a targeted one and its audience never reach anyone else. Idempotent.
+ */
+async function finish(
+  firestore: Firestore,
+  id: string,
+  announcement: Record<string, unknown>,
+  uids: ReadonlySet<string> | null,
+  counts: Counts,
+  sentAt: Timestamp,
+  approvedBy: string | null,
+) {
+  if (uids) await writeInbox(firestore, id, announcement, uids, sentAt);
+  await firestore.collection("announcements").doc(id).update({
+    status: "SENT",
+    sentAt,
+    sentCount: counts.delivered,
+    failedCount: counts.failed,
+    ...(approvedBy ? { approvedBy } : {}),
+    updatedAt: FieldValue.serverTimestamp(),
+  });
+}
+
+/** The counts and completion time from a finished delivery record. */
+function recordCounts(record: DocumentSnapshot, fallback: Timestamp): { counts: Counts; sentAt: Timestamp } {
+  const completedAt = record.get("completedAt");
+  return {
+    counts: { delivered: Number(record.get("delivered") ?? 0), failed: Number(record.get("failed") ?? 0) },
+    sentAt: completedAt instanceof Timestamp ? completedAt : fallback,
+  };
+}
+
+/**
+ * Pushes (unless `push` is false) and marks the announcement SENT with its counts. When the push
+ * already went out (an earlier call pushed, then failed before marking SENT), it marks SENT from
+ * the delivery record and pushes nothing. While another call is still pushing it, it refuses with
+ * `SENDING`.
+ */
 async function deliver(firestore: Firestore, messaging: PushSender, id: string, approvedBy: string | null, now: Timestamp) {
   const ref = firestore.collection("announcements").doc(id);
   const announcement = (await ref.get()).data();
   if (!announcement) throw new HttpsError("not-found", "Announcement not found.");
   const kind = announcement.kind as AnnouncementKind;
+  const uids = await audienceUids(firestore, announcement.audience as Audience);
   const result = announcement.push === false
     ? { sent: true, delivered: 0, failed: 0 }
     : await deliverPush(firestore, messaging, {
@@ -214,21 +283,30 @@ async function deliver(firestore: Firestore, messaging: PushSender, id: string, 
         ...(announcement.route ? { route: announcement.route } : {}),
       },
       occurredAt: now,
-      uids: await audienceUids(firestore, announcement.audience as Audience),
+      uids,
       record: { announcementId: id },
     });
   if (!result.sent) {
-    return { delivered: Number(announcement.sentCount ?? 0), failed: Number(announcement.failedCount ?? 0), alreadySent: true };
+    const record = await deliveryRefOf(firestore, id).get();
+    if (record.get("status") !== "sent") {
+      throw new HttpsError("failed-precondition", "This announcement is being sent right now.", { reason: "SENDING" });
+    }
+    const { counts, sentAt } = recordCounts(record, now);
+    await finish(firestore, id, announcement, uids, counts, sentAt, approvedBy);
+    return { ...counts, alreadySent: true };
   }
-  await ref.update({
-    status: "SENT",
-    sentAt: now,
-    sentCount: result.delivered,
-    failedCount: result.failed,
-    ...(approvedBy ? { approvedBy } : {}),
-    updatedAt: FieldValue.serverTimestamp(),
-  });
+  await finish(firestore, id, announcement, uids, result, now, approvedBy);
   return { delivered: result.delivered, failed: result.failed, alreadySent: false };
+}
+
+/**
+ * After a failed send: back to [fallback] so it can be retried, but only if nothing was pushed.
+ * Once a delivery record exists the announcement stays SENDING, so its copy can't be edited, and
+ * the next send (or the scheduler's recovery) marks it SENT without pushing again.
+ */
+async function releaseAfterFailure(firestore: Firestore, id: string, fallback: "DRAFT" | "SCHEDULED") {
+  if ((await deliveryRefOf(firestore, id).get()).exists) return;
+  await firestore.collection("announcements").doc(id).update({ status: fallback, updatedAt: FieldValue.serverTimestamp() });
 }
 
 /**
@@ -266,7 +344,7 @@ export async function sendAnnouncementHandler(
     });
     writeAuditEntry(transaction, firestore, {
       actor: caller, platform, action: "sendAnnouncement", target: ref.path,
-      before: { status }, after: { status: schedule ? "SCHEDULED" : "SENT", sendAt: sendAt?.toDate().toISOString() ?? null }, reason,
+      before: { status }, after: { status: schedule ? "SCHEDULED" : "SENDING", sendAt: sendAt?.toDate().toISOString() ?? null }, reason,
     });
     return schedule ? ("SCHEDULED" as const) : ("SEND" as const);
   });
@@ -285,8 +363,8 @@ export async function sendAnnouncementHandler(
     const result = await deliver(firestore, messaging, id, caller.uid, at);
     return { id, status: "SENT" as AnnouncementStatus, ...result };
   } catch (error) {
-    // Nothing was delivered: back to DRAFT so the organiser can retry.
-    await ref.update({ status: "DRAFT", updatedAt: FieldValue.serverTimestamp() });
+    const inProgress = error instanceof HttpsError && (error.details as { reason?: string } | undefined)?.reason === "SENDING";
+    if (!inProgress) await releaseAfterFailure(firestore, id, "DRAFT");
     throw error instanceof HttpsError ? error : new HttpsError("unavailable", "The announcement couldn't be sent. Try again.");
   }
 }
@@ -331,8 +409,41 @@ export async function sendDueAnnouncements(firestore: Firestore, messaging: Push
       await deliver(firestore, messaging, document.id, null, now);
       sent += 1;
     } catch {
-      await document.ref.update({ status: "SCHEDULED", updatedAt: FieldValue.serverTimestamp() });
+      await releaseAfterFailure(firestore, document.id, "SCHEDULED");
     }
   }
-  return { sent };
+  return { sent, recovered: await recoverStuckSends(firestore, now) };
+}
+
+/** A send that hasn't finished in this long has died (callables time out long before). */
+export const STUCK_SENDING_MS = 10 * 60 * 1000;
+
+/**
+ * Finishes announcements left SENDING by a send that died: SENT when the delivery record says
+ * the push went out, back to SCHEDULED (or DRAFT, without `sendAt`) when nothing was pushed. One
+ * whose push was interrupted mid-way stays SENDING for a person to check; it is logged.
+ */
+async function recoverStuckSends(firestore: Firestore, now: Timestamp): Promise<number> {
+  const sending = await firestore.collection("announcements").where("status", "==", "SENDING").get();
+  let recovered = 0;
+  for (const document of sending.docs) {
+    const updatedAt = document.get("updatedAt");
+    if (!(updatedAt instanceof Timestamp) || now.toMillis() - updatedAt.toMillis() < STUCK_SENDING_MS) continue;
+    const record = await deliveryRefOf(firestore, document.id).get();
+    if (record.get("status") === "sent") {
+      const announcement = document.data();
+      const { counts, sentAt } = recordCounts(record, now);
+      await finish(firestore, document.id, announcement, await audienceUids(firestore, announcement.audience as Audience), counts, sentAt, null);
+      recovered += 1;
+    } else if (!record.exists) {
+      await document.ref.update({
+        status: document.get("sendAt") instanceof Timestamp ? "SCHEDULED" : "DRAFT",
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+      recovered += 1;
+    } else {
+      logger.warn("Announcement push was interrupted mid-way; check it before resending.", { announcementId: document.id });
+    }
+  }
+  return recovered;
 }

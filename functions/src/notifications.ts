@@ -245,6 +245,7 @@ export async function deliverPush(firestore: Firestore, messaging: PushSender, p
     await deliveryRef.update({
       status: "sent",
       delivered,
+      failed,
       completedAt: FieldValue.serverTimestamp(),
     });
     return { sent: true, targets: targets.length, delivered, failed };
