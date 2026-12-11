@@ -1,4 +1,11 @@
-import { FieldPath, FieldValue, Timestamp, type Firestore } from "firebase-admin/firestore";
+import {
+  FieldPath,
+  FieldValue,
+  Timestamp,
+  type DocumentSnapshot,
+  type Firestore,
+  type Transaction,
+} from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/v2/https";
 
 type MatchStatus = "UPCOMING" | "LIVE" | "COMPLETED";
@@ -62,7 +69,7 @@ type HandlerRequest<T> = {
   auth: {
     uid: string;
     isOrganizer: boolean;
-    /** The `role` claim (#95). A `scorer` may update only matches of their `sportIds` (#114). */
+    /** The `role` claim (#95). Only `owner` is trusted from it; the rest is checked against stored data (#156). */
     role?: string | null;
     sportIds?: string[];
   } | null;
@@ -356,22 +363,37 @@ function validateFinalResult(
 }
 
 /**
- * Scorers are assigned per sport (#114): a `scorer` may update a match only when its `sportId` is
- * in their `sportIds` claim. Owners and organisers are unchanged. Checked before any write, so a
- * refused update changes nothing.
+ * Who may update a match (#156): the owner; anyone listed in the match's `organiserUids` (Match
+ * organisers, and coordinators or owners who were picked too); or a coordinator whose stored
+ * `sportIds` contain the match's `sportId`. Read inside the transaction from the match and the
+ * caller's `adminUsers` record, so a removal takes effect at once. Checked before any write.
  */
-function requireAssignedSport(auth: NonNullable<HandlerRequest<unknown>["auth"]>, sportId: unknown): void {
-  if (auth.role !== "scorer") return;
+async function requireMatchAccess(
+  transaction: Transaction,
+  firestore: Firestore,
+  auth: NonNullable<HandlerRequest<unknown>["auth"]>,
+  snapshot: DocumentSnapshot,
+): Promise<void> {
+  if (auth.role === "owner") return;
+  if (stringList(snapshot.get("organiserUids")).includes(auth.uid)) return;
+  const sportId = snapshot.get("sportId");
   if (!isValidSportId(sportId)) {
-    throw new HttpsError("permission-denied", "This match has no sport set, so scorers can't update it.", {
+    throw new HttpsError("permission-denied", "This match has no sport set, so only its organisers can update it.", {
       reason: "NO_SPORT",
     });
   }
-  if (!(auth.sportIds ?? []).includes(sportId)) {
-    throw new HttpsError("permission-denied", "You aren't assigned to score this sport.", {
-      reason: "SPORT_NOT_ASSIGNED",
+  const record = (await transaction.get(firestore.collection("adminUsers").doc(auth.uid))).data();
+  const coordinates =
+    record?.active === true && record.role === "coordinator" && stringList(record.sportIds).includes(sportId);
+  if (!coordinates) {
+    throw new HttpsError("permission-denied", "You aren't an organiser of this match.", {
+      reason: "NOT_MATCH_ORGANISER",
     });
   }
+}
+
+function stringList(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
 }
 
 export async function publishMatchUpdateHandler(
@@ -382,10 +404,6 @@ export async function publishMatchUpdateHandler(
   if (!auth) {
     throw new HttpsError("unauthenticated", "Sign in to publish match updates.");
   }
-  if (!auth.isOrganizer) {
-    throw new HttpsError("permission-denied", "Only an organizer can publish match updates.");
-  }
-
   const update = parseUpdate(request.data);
   const matchRef = firestore.collection("matches").doc(update.matchId);
   const feedRef = firestore.collection("liveMatchFeed").doc(update.matchId);
@@ -396,7 +414,7 @@ export async function publishMatchUpdateHandler(
     }
 
     const match = readMatch(snapshot.id, snapshot.data() as Record<string, unknown>);
-    requireAssignedSport(auth, snapshot.get("sportId"));
+    await requireMatchAccess(transaction, firestore, auth, snapshot);
     // A draft fixture (#97) isn't announced, so it can't go live or reach `liveMatchFeed`.
     if (snapshot.get("published") === false) {
       throw new HttpsError("failed-precondition", "Publish this fixture before it can go live.", {

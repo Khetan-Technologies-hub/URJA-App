@@ -10,10 +10,11 @@ import { HttpsError } from "firebase-functions/v2/https";
 import { parsePlatform, parseReason, writeAuditEntry, type AuditActor, type AuditPlatform } from "./audit.js";
 import { bool, instant, invalidField, list, object, oneOf, text, toJson, wholeNumber, type Doc } from "./catalog.js";
 import { readMatch } from "./matches.js";
+import { coordinatedSports, requireCoordinated, stringsOf } from "./assignments.js";
 import { requireRole, type AdminRequest } from "./roles.js";
 
 /**
- * Organisers create and edit fixtures (#97, spec §5.9, §6.2). Everything the Users app reads is
+ * The owner, and coordinators for their own sports (#156), create and edit fixtures (#97, spec §5.9, §6.2). Everything the Users app reads is
  * derived on the server from the catalogue (#96): sport, team names, venue name and the IST day
  * and time labels, so every stored fixture passes `readMatch` and `getMatches` never breaks.
  */
@@ -23,7 +24,7 @@ const MINUTE = 60_000;
 const IST_OFFSET = 330 * MINUTE;
 const DEFAULT_DURATION_MINUTES = 120;
 const MAX_IMPORT_ROWS = 200;
-const FIXTURE_ROLES = ["owner", "organiser"] as const;
+const FIXTURE_ROLES = ["owner", "coordinator"] as const;
 
 const BONUS_QUESTION = object({
   id: { parse: text(1, 40, /^[a-z0-9_]+$/, "must be lowercase letters, digits or _"), required: true },
@@ -142,6 +143,8 @@ async function prepareFixture(
   firestore: Firestore,
   transaction: Transaction,
   reader: Reader,
+  /** The caller's coordinated sports; `null` for the owner (every sport). */
+  sports: string[] | null,
   otherRows: Prepared[] = [],
 ): Promise<Prepared> {
   const ref = firestore.collection("matches").doc(input.id);
@@ -186,6 +189,8 @@ async function prepareFixture(
 
   const event = await reader.linked("events", merged.eventId as string, "eventId");
   const sportId = event.sportId as string;
+  // A coordinator may only schedule their sports, and may not move another sport's fixture.
+  requireCoordinated(sports, sportId, ...(existing ? [existing.sportId] : []));
   const sport = await reader.doc("sports", sportId);
   const venue = await reader.linked("venues", merged.venueId as string, "venueId");
   const teamA = await reader.linked("teams", merged.teamAId as string, "teamAId");
@@ -306,7 +311,8 @@ function write(transaction: Transaction, firestore: Firestore, prepared: Prepare
 }
 
 /**
- * `upsertFixture({ id, platform, reason?, ...fields })`, owner or organiser. Creates or edits an
+ * `upsertFixture({ id, platform, reason?, ...fields })`, owner, or a coordinator for their sports
+ * (`SPORT_NOT_COORDINATED` otherwise, for the new and the current sport). Creates or edits an
  * UPCOMING fixture. Returns `{ id, created, changed }`. Every refusal writes nothing.
  */
 export async function upsertFixtureHandler(
@@ -319,7 +325,8 @@ export async function upsertFixtureHandler(
   const reason = parseReason(data.reason);
   const input = parseRow(request.data);
   return firestore.runTransaction(async (transaction) => {
-    const prepared = await prepareFixture(input, firestore, transaction, new Reader(transaction, firestore));
+    const sports = await coordinatedSports(firestore, caller, transaction);
+    const prepared = await prepareFixture(input, firestore, transaction, new Reader(transaction, firestore), sports);
     write(transaction, firestore, prepared, caller, platform, "upsertFixture", reason);
     return { id: input.id, created: prepared.action === "create", changed: prepared.action !== "unchanged" };
   });
@@ -332,7 +339,7 @@ export type ImportRowResult = {
 };
 
 /**
- * `importFixtures({ rows, dryRun, platform, reason? })`, owner or organiser. Validates every row
+ * `importFixtures({ rows, dryRun, platform, reason? })`, owner, or a coordinator for their sports. Validates every row
  * (including clashes between rows) and returns `{ dryRun, valid, rows }`. With `dryRun: false` it
  * writes all rows in one transaction, or nothing if any row is invalid.
  */
@@ -352,6 +359,7 @@ export async function importFixturesHandler(
   const rows = data.rows as unknown[];
   return firestore.runTransaction(async (transaction) => {
     const reader = new Reader(transaction, firestore);
+    const sports = await coordinatedSports(firestore, caller, transaction);
     const prepared: Prepared[] = [];
     const results: ImportRowResult[] = [];
     const ids = new Set<string>();
@@ -360,7 +368,7 @@ export async function importFixturesHandler(
         const input = parseRow(row, `rows[${index}].`);
         if (ids.has(input.id)) throw invalidField(`rows[${index}].id`, `id ${input.id} appears twice in the import.`);
         ids.add(input.id);
-        const ready = await prepareFixture(input, firestore, transaction, reader, prepared);
+        const ready = await prepareFixture(input, firestore, transaction, reader, sports, prepared);
         prepared.push(ready);
         results.push({ id: input.id, action: ready.action });
       } catch (error) {
@@ -380,7 +388,9 @@ export async function importFixturesHandler(
 }
 
 /**
- * `getAdminMatches()`, any admin role. Every fixture, drafts included, as `getMatches` returns
+ * `getAdminMatches()`, any admin role. A coordinator gets their sports' matches and the ones they
+ * organise; a Match organiser (`scorer`) only the ones they organise (#156); everyone else gets
+ * every fixture. Drafts included, as `getMatches` returns
  * them plus `published`, `sportId`, `eventId`, `teamAId`, `teamBId`, `venueId`, `durationMinutes`
  * and, once completed, the official result. Ordered by match ID.
  */
@@ -388,10 +398,18 @@ export async function getAdminMatchesHandler(
   request: AdminRequest<unknown>,
   firestore: Firestore,
 ): Promise<{ matches: Doc[] }> {
-  requireRole(request, "owner", "organiser", "scorer", "desk", "viewer");
+  const caller = requireRole(request, "owner", "organiser", "coordinator", "scorer", "desk", "viewer");
+  const limited = caller.role === "coordinator" || caller.role === "scorer";
+  const sports = limited ? ((await coordinatedSports(firestore, caller)) ?? []) : [];
   const snapshot = await firestore.collection("matches").orderBy(FieldPath.documentId()).get();
+  const visible = limited
+    ? snapshot.docs.filter(
+        (document) =>
+          stringsOf(document.get("organiserUids")).includes(caller.uid) || sports.includes(document.get("sportId")),
+      )
+    : snapshot.docs;
   return {
-    matches: snapshot.docs.map((document) => {
+    matches: visible.map((document) => {
       const data = document.data() as Doc;
       return {
         ...readMatch(document.id, data),

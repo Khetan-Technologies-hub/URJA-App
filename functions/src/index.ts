@@ -63,13 +63,14 @@ import {
 } from "./points.js";
 import { getAdminMatchesHandler, importFixturesHandler, upsertFixtureHandler } from "./fixtures.js";
 import { toAdminRequest } from "./roles.js";
+import { applyPendingAssignments } from "./assignments.js";
 import {
-  applyPendingScorer,
-  assignSportScorerHandler,
+  assignSportCoordinatorHandler,
   getMyAdminProfileHandler,
   getScoringDefinitionsHandler,
-  listScorersHandler,
-} from "./scorers.js";
+  listCoordinatorsHandler,
+} from "./coordinators.js";
+import { assignMatchOrganiserHandler, listMatchOrganisersHandler } from "./matchOrganisers.js";
 
 initializeApp();
 
@@ -135,13 +136,22 @@ export const setAdminRole = onCall(async (request) =>
   setAdminRoleHandler(toAdminRequest(request.data, request.auth), firestore, getAuth()),
 );
 
-// Scorers per sport (#114). Owner assigns; owner or organiser lists; anyone reads their own profile.
-export const assignSportScorer = onCall(async (request) =>
-  assignSportScorerHandler(toAdminRequest(request.data, request.auth), firestore, getAuth()),
+// Sports coordinators and per-match organisers (#156). The owner makes coordinators per sport;
+// the owner or the sport's coordinator picks each match's organisers; anyone reads their own profile.
+export const assignSportCoordinator = onCall(async (request) =>
+  assignSportCoordinatorHandler(toAdminRequest(request.data, request.auth), firestore, getAuth()),
 );
 
-export const listScorers = onCall(async (request) =>
-  listScorersHandler(toAdminRequest(request.data, request.auth), firestore),
+export const listCoordinators = onCall(async (request) =>
+  listCoordinatorsHandler(toAdminRequest(request.data, request.auth), firestore),
+);
+
+export const assignMatchOrganiser = onCall(async (request) =>
+  assignMatchOrganiserHandler(toAdminRequest(request.data, request.auth), firestore, getAuth()),
+);
+
+export const listMatchOrganisers = onCall(async (request) =>
+  listMatchOrganisersHandler(toAdminRequest(request.data, request.auth), firestore, getAuth()),
 );
 
 export const getScoringDefinitions = onCall(async (request) =>
@@ -152,9 +162,9 @@ export const getMyAdminProfile = onCall(async (request) =>
   getMyAdminProfileHandler(toAdminRequest(request.data, request.auth), firestore, getAuth()),
 );
 
-/** Applies a pending scorer assignment when that account is first created (first sign-in). */
-export const applyPendingScorerOnSignUp = authV1.user().onCreate(async (user) => {
-  await applyPendingScorer(firestore, getAuth(), user);
+/** Applies pending coordinator sports and match invitations when an account is first created. */
+export const applyPendingAssignmentsOnSignUp = authV1.user().onCreate(async (user) => {
+  await applyPendingAssignments(firestore, getAuth(), user);
 });
 
 export const listAdminUsers = onCall(async (request) =>
@@ -165,7 +175,7 @@ export const getAuditLog = onCall(async (request) =>
   getAuditLogHandler(toAdminRequest(request.data, request.auth), firestore),
 );
 
-// Fest catalogue (#96). Owner or organiser; uid and role come from Firebase Auth only.
+// Fest catalogue (#96). Owner; coordinators for their sports' events and teams (#156).
 export const upsertSport = onCall(async (request) =>
   upsertSportHandler(toAdminRequest(request.data, request.auth), firestore),
 );
@@ -230,7 +240,7 @@ export const rebuildLeaderboardsHourly = onSchedule("every 60 minutes", async ()
   await rebuildLeaderboards(firestore);
 });
 
-// Fixtures (#97). Owner or organiser write; any admin role reads drafts.
+// Fixtures (#97). Owner, or coordinators for their sports, write (#156); admin roles read drafts.
 export const upsertFixture = onCall(async (request) =>
   upsertFixtureHandler(toAdminRequest(request.data, request.auth), firestore),
 );

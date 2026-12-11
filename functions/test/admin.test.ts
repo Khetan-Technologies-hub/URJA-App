@@ -118,10 +118,10 @@ test("only an owner can grant or revoke roles", async () => {
   await setAdminRoleHandler(await requestAs(OWNER, grant(OTHER, "viewer")), firestore, auth);
   const auditCountBefore = (await auditEntries()).length;
 
-  for (const role of ["organiser", "scorer", "desk", "viewer"]) {
+  for (const role of ["desk", "viewer"]) {
     await setAdminRoleHandler(await requestAs(OWNER, grant(MEMBER, role)), firestore, auth);
     await assert.rejects(
-      setAdminRoleHandler(await requestAs(MEMBER, grant(OTHER, "organiser")), firestore, auth),
+      setAdminRoleHandler(await requestAs(MEMBER, grant(OTHER, "desk")), firestore, auth),
       rejectsWith("permission-denied"),
     );
     await assert.rejects(
@@ -141,29 +141,26 @@ test("only an owner can grant or revoke roles", async () => {
 
   const other = await signIn(OTHER);
   assert.equal(other.claims.role, "viewer");
-  // Four grants plus one revoke by the owner; no entries from refused calls.
-  assert.equal((await auditEntries()).length, auditCountBefore + 5);
+  // Two grants plus one revoke by the owner; no entries from refused calls.
+  assert.equal((await auditEntries()).length, auditCountBefore + 3);
 });
 
 test("a role reaches the ID token claims after refresh and a revoke removes it", async () => {
   const member = await auth.getUserByEmail(MEMBER);
-  await auth.setCustomUserClaims(member.uid, { sportIds: ["hockey"] });
+  await auth.setCustomUserClaims(member.uid, { sportIds: ["hockey"], unrelated: "kept" });
 
-  await setAdminRoleHandler(await requestAs(OWNER, grant(MEMBER, "organiser")), firestore, auth);
+  await setAdminRoleHandler(await requestAs(OWNER, grant(MEMBER, "owner")), firestore, auth);
   let claims = (await signIn(MEMBER)).claims;
-  assert.equal(claims.role, "organiser");
+  assert.equal(claims.role, "owner");
   assert.equal(claims.organizer, true);
-  assert.deepEqual(claims.sportIds, ["hockey"]);
+  // A role set here replaces coordinator sports (#156); claims it doesn't own are kept.
+  assert.equal(claims.sportIds, undefined);
+  assert.equal(claims.unrelated, "kept");
 
   await setAdminRoleHandler(await requestAs(OWNER, grant(MEMBER, "desk")), firestore, auth);
   claims = (await signIn(MEMBER)).claims;
   assert.equal(claims.role, "desk");
   assert.equal(claims.organizer, undefined);
-
-  await setAdminRoleHandler(await requestAs(OWNER, grant(MEMBER, "scorer")), firestore, auth);
-  claims = (await signIn(MEMBER)).claims;
-  assert.equal(claims.role, "scorer");
-  assert.equal(claims.organizer, true);
 
   const result = await setAdminRoleHandler(
     await requestAs(OWNER, grant(MEMBER, null)),
@@ -174,7 +171,7 @@ test("a role reaches the ID token claims after refresh and a revoke removes it",
   claims = (await signIn(MEMBER)).claims;
   assert.equal(claims.role, undefined);
   assert.equal(claims.organizer, undefined);
-  assert.deepEqual(claims.sportIds, ["hockey"]);
+  assert.equal(claims.unrelated, "kept");
 
   const record = (await firestore.collection("adminUsers").doc(member.uid).get()).data();
   assert.equal(record?.active, false);
@@ -188,12 +185,12 @@ test("every grant and revoke writes one redacted audit entry", async () => {
   const bootstrapEntries = (await auditEntries()).length;
 
   await setAdminRoleHandler(
-    await requestAs(OWNER, grant(MEMBER, "organiser", { platform: "desktop", reason: "  Day 1 lead  " })),
+    await requestAs(OWNER, grant(MEMBER, "desk", { platform: "desktop", reason: "  Day 1 lead  " })),
     firestore,
     auth,
   );
   const repeat = await setAdminRoleHandler(
-    await requestAs(OWNER, grant(MEMBER, "organiser")),
+    await requestAs(OWNER, grant(MEMBER, "desk")),
     firestore,
     auth,
   );
@@ -204,7 +201,7 @@ test("every grant and revoke writes one redacted audit entry", async () => {
   assert.equal(entries.length, 2);
   assert.equal((await auditEntries()).length, bootstrapEntries + 2);
 
-  const grantEntry = entries.find((entry) => entry.after.role === "organiser");
+  const grantEntry = entries.find((entry) => entry.after.role === "desk");
   assert.ok(grantEntry);
   assert.equal(grantEntry.actorUid, owner.uid);
   assert.equal(grantEntry.actorEmail, OWNER);
@@ -213,12 +210,12 @@ test("every grant and revoke writes one redacted audit entry", async () => {
   assert.equal(grantEntry.target, `adminUsers/${member.uid}`);
   assert.equal(grantEntry.reason, "Day 1 lead");
   assert.equal(grantEntry.before, null);
-  assert.deepEqual(grantEntry.after, { email: "m***@example.test", role: "organiser", active: true });
+  assert.deepEqual(grantEntry.after, { email: "m***@example.test", role: "desk", active: true });
   assert.ok(grantEntry.at);
 
   const revokeEntry = entries.find((entry) => entry.after.role === null);
   assert.ok(revokeEntry);
-  assert.deepEqual(revokeEntry.before, { email: "m***@example.test", role: "organiser", active: true });
+  assert.deepEqual(revokeEntry.before, { email: "m***@example.test", role: "desk", active: true });
   assert.deepEqual(revokeEntry.after, { email: "m***@example.test", role: null, active: false });
   assert.equal(revokeEntry.reason, undefined);
 
@@ -257,9 +254,17 @@ test("setAdminRole validates input and refuses unknown accounts and self-demotio
     rejectsWith("invalid-argument"),
   );
   await assert.rejects(
-    setAdminRoleHandler(await requestAs(OWNER, grant(OWNER, "organiser")), firestore, auth),
+    setAdminRoleHandler(await requestAs(OWNER, grant(OWNER, "desk")), firestore, auth),
     rejectsWith("failed-precondition"),
   );
+  // #156: the organiser role is retired, and coordinators and match organisers are assigned.
+  for (const role of ["organiser", "coordinator", "scorer"]) {
+    await assert.rejects(
+      setAdminRoleHandler(await requestAs(OWNER, grant(MEMBER, role)), firestore, auth),
+      rejectsWith("invalid-argument"),
+      role,
+    );
+  }
   await assert.rejects(
     setAdminRoleHandler(await requestAs(OWNER, grant(OWNER, null)), firestore, auth),
     rejectsWith("failed-precondition"),
@@ -275,7 +280,7 @@ test("setAdminRole validates input and refuses unknown accounts and self-demotio
   assert.equal((await auditEntries()).length, 2);
 });
 
-test("publishMatchUpdate works for accounts whose role carries the organizer claim", async () => {
+test("publishMatchUpdate trusts the owner role claim and refuses other roles", async () => {
   await firestore.collection("matches").doc("match-1").set({
     sport: "Hockey",
     stage: "Final",
@@ -302,39 +307,28 @@ test("publishMatchUpdate works for accounts whose role carries the organizer cla
   async function publishAs(email: string, data: unknown) {
     const session = await signIn(email);
     return publishMatchUpdateHandler(
-      toHandlerRequest(data, { uid: session.uid, organizerClaim: session.claims.organizer }),
+      toHandlerRequest(data, { uid: session.uid, organizerClaim: session.claims.organizer, roleClaim: session.claims.role }),
       firestore,
     );
   }
 
+  // Only the owner is trusted from the role claim; everyone else needs the match (#156).
   await setAdminRoleHandler(await requestAs(OWNER, grant(MEMBER, "desk")), firestore, auth);
   await assert.rejects(
     publishAs(MEMBER, { matchId: "match-1", status: "LIVE" }),
     rejectsWith("permission-denied"),
   );
-
-  await setAdminRoleHandler(await requestAs(OWNER, grant(MEMBER, "organiser")), firestore, auth);
-  assert.deepEqual(await publishAs(MEMBER, { matchId: "match-1", status: "LIVE" }), {
+  assert.deepEqual(await publishAs(OWNER, { matchId: "match-1", status: "LIVE" }), {
     matchId: "match-1",
     status: "LIVE",
   });
-
-  await setAdminRoleHandler(await requestAs(OWNER, grant(OTHER, "scorer")), firestore, auth);
-  assert.deepEqual(
-    await publishAs(OTHER, { matchId: "match-1", status: "LIVE", scoreA: "1", scoreB: "0" }),
-    { matchId: "match-1", status: "LIVE" },
-  );
-  assert.deepEqual(
-    await publishAs(OWNER, { matchId: "match-1", status: "LIVE", scoreA: "2", scoreB: "0" }),
-    { matchId: "match-1", status: "LIVE" },
-  );
 });
 
 test("getAuditLog is owner only and pages newest first", async () => {
-  for (const role of ["viewer", "desk", "organiser"]) {
+  for (const role of ["viewer", "desk", null]) {
     await setAdminRoleHandler(await requestAs(OWNER, grant(MEMBER, role)), firestore, auth);
   }
-  // Bootstrap plus three grants.
+  // Bootstrap plus two grants and a revoke.
   const total = 4;
 
   await assert.rejects(
@@ -371,7 +365,7 @@ test("getAuditLog is owner only and pages newest first", async () => {
 });
 
 test("listAdminUsers is owner only and lists active then revoked accounts", async () => {
-  await setAdminRoleHandler(await requestAs(OWNER, grant(OTHER, "scorer")), firestore, auth);
+  await setAdminRoleHandler(await requestAs(OWNER, grant(OTHER, "viewer")), firestore, auth);
   await setAdminRoleHandler(await requestAs(OWNER, grant(MEMBER, "desk")), firestore, auth);
   await setAdminRoleHandler(await requestAs(OWNER, grant(MEMBER, null)), firestore, auth);
 
@@ -386,7 +380,7 @@ test("listAdminUsers is owner only and lists active then revoked accounts", asyn
   assert.deepEqual(
     users.map((user) => [user.email, user.role, user.active]),
     [
-      [OTHER, "scorer", true],
+      [OTHER, "viewer", true],
       [OWNER, "owner", true],
       [MEMBER, null, false],
     ],
@@ -403,7 +397,7 @@ test("listAdminUsers is owner only and lists active then revoked accounts", asyn
 test("listAdminUsers shows no revoke fields for an account granted again after a revoke", async () => {
   await setAdminRoleHandler(await requestAs(OWNER, grant(MEMBER, "desk")), firestore, auth);
   await setAdminRoleHandler(await requestAs(OWNER, grant(MEMBER, null)), firestore, auth);
-  await setAdminRoleHandler(await requestAs(OWNER, grant(MEMBER, "scorer")), firestore, auth);
+  await setAdminRoleHandler(await requestAs(OWNER, grant(MEMBER, "viewer")), firestore, auth);
 
   const member = await signIn(MEMBER);
   const record = (await firestore.collection("adminUsers").doc(member.uid).get()).data();
@@ -415,7 +409,7 @@ test("listAdminUsers shows no revoke fields for an account granted again after a
   const listed = users.find((user) => user.uid === member.uid);
   assert.deepEqual(
     [listed?.role, listed?.active, listed?.revokedBy, listed?.revokedAt],
-    ["scorer", true, null, null],
+    ["viewer", true, null, null],
   );
 });
 

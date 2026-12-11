@@ -17,13 +17,15 @@ import {
   upsertVenueHandler,
   type CatalogCollection,
 } from "../src/catalog.js";
+import { assignSportCoordinatorHandler } from "../src/coordinators.js";
 import { toAdminRequest, type AdminRequest } from "../src/roles.js";
 
 const projectId = "demo-urja-functions";
 const password = "test-password";
 const OWNER = "owner@example.test";
-const ORGANISER = "organiser@example.test";
-const SCORER = "scorer@example.test";
+/** A second owner: since #156 only owners write sports, colleges and venues. */
+const EDITOR = "editor@example.test";
+const COORDINATOR = "coordinator@example.test";
 const DESK = "desk@example.test";
 const VIEWER = "viewer@example.test";
 const NOBODY = "nobody@example.test";
@@ -143,13 +145,13 @@ const team = (extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
-/** Creates one of each entity as the organiser. */
+/** Creates one of each entity as the second owner. */
 async function seedOneOfEach() {
-  await upsertSportHandler(await requestAs(ORGANISER, sport()), firestore);
-  await upsertVenueHandler(await requestAs(ORGANISER, venue()), firestore);
-  await upsertCollegeHandler(await requestAs(ORGANISER, college()), firestore);
-  await upsertEventHandler(await requestAs(ORGANISER, event()), firestore);
-  await upsertTeamHandler(await requestAs(ORGANISER, team()), firestore);
+  await upsertSportHandler(await requestAs(EDITOR, sport()), firestore);
+  await upsertVenueHandler(await requestAs(EDITOR, venue()), firestore);
+  await upsertCollegeHandler(await requestAs(EDITOR, college()), firestore);
+  await upsertEventHandler(await requestAs(EDITOR, event()), firestore);
+  await upsertTeamHandler(await requestAs(EDITOR, team()), firestore);
 }
 
 before(async () => {
@@ -173,13 +175,12 @@ beforeEach(async () => {
   );
   assert.ok(cleared.ok);
   sessions.clear();
-  for (const email of [OWNER, ORGANISER, SCORER, DESK, VIEWER, NOBODY]) {
+  for (const email of [OWNER, EDITOR, COORDINATOR, DESK, VIEWER, NOBODY]) {
     await auth.createUser({ email, password });
   }
   await bootstrapOwner(firestore, auth, { email: OWNER, isSample: true });
   for (const [email, role] of [
-    [ORGANISER, "organiser"],
-    [SCORER, "scorer"],
+    [EDITOR, "owner"],
     [DESK, "desk"],
     [VIEWER, "viewer"],
   ]) {
@@ -199,14 +200,14 @@ after(async () => {
   await deleteApp(app);
 });
 
-test("an organiser creates each entity as an unpublished draft with server fields set", async () => {
-  const organiser = await signIn(ORGANISER);
+test("an owner creates each entity as an unpublished draft with server fields set", async () => {
+  const editor = await signIn(EDITOR);
   const results = [
-    await upsertSportHandler(await requestAs(ORGANISER, sport()), firestore),
-    await upsertVenueHandler(await requestAs(ORGANISER, venue()), firestore),
-    await upsertCollegeHandler(await requestAs(ORGANISER, college()), firestore),
-    await upsertEventHandler(await requestAs(ORGANISER, event()), firestore),
-    await upsertTeamHandler(await requestAs(ORGANISER, team()), firestore),
+    await upsertSportHandler(await requestAs(EDITOR, sport()), firestore),
+    await upsertVenueHandler(await requestAs(EDITOR, venue()), firestore),
+    await upsertCollegeHandler(await requestAs(EDITOR, college()), firestore),
+    await upsertEventHandler(await requestAs(EDITOR, event()), firestore),
+    await upsertTeamHandler(await requestAs(EDITOR, team()), firestore),
   ];
   for (const result of results) {
     assert.equal(result.created, true);
@@ -244,7 +245,7 @@ test("an organiser creates each entity as an unpublished draft with server field
     assert.equal(document?.published, false, `${collection} starts as a draft`);
     assert.equal(document?.isSample, false);
     assert.equal(document?.sortOrder, 0);
-    assert.equal(document?.updatedBy, organiser.uid);
+    assert.equal(document?.updatedBy, editor.uid);
     assert.ok(document?.createdAt instanceof Timestamp);
     assert.ok(document?.updatedAt instanceof Timestamp);
   }
@@ -255,7 +256,7 @@ test("edits merge the sent fields, unpublish works, and a repeat edit writes not
   const owner = await signIn(OWNER);
 
   await upsertEventHandler(
-    await requestAs(ORGANISER, { id: "ev_t20", platform: "android", published: true }),
+    await requestAs(EDITOR, { id: "ev_t20", platform: "android", published: true }),
     firestore,
   );
   const edited = await upsertEventHandler(
@@ -281,7 +282,7 @@ test("edits merge the sent fields, unpublish works, and a repeat edit writes not
   );
 
   await upsertEventHandler(
-    await requestAs(ORGANISER, { id: "ev_t20", platform: "android", published: false }),
+    await requestAs(EDITOR, { id: "ev_t20", platform: "android", published: false }),
     firestore,
   );
   document = await stored("events", "ev_t20");
@@ -289,7 +290,7 @@ test("edits merge the sent fields, unpublish works, and a repeat edit writes not
 
   const auditCount = (await auditEntries()).length;
   const repeat = await upsertEventHandler(
-    await requestAs(ORGANISER, { id: "ev_t20", platform: "android", published: false, maxSlots: 20 }),
+    await requestAs(EDITOR, { id: "ev_t20", platform: "android", published: false, maxSlots: 20 }),
     firestore,
   );
   assert.deepEqual(repeat, { id: "ev_t20", created: false, changed: false });
@@ -302,15 +303,15 @@ test("edits merge the sent fields, unpublish works, and a repeat edit writes not
     [upsertCollegeHandler, "col_tiet", "colleges"],
     [upsertTeamHandler, "team_t20_tiet", "teams"],
   ] as const) {
-    await handler(await requestAs(ORGANISER, { id, platform: "ios", published: true }), firestore);
+    await handler(await requestAs(EDITOR, { id, platform: "ios", published: true }), firestore);
     assert.equal((await stored(collection, id))?.published, true);
-    await handler(await requestAs(ORGANISER, { id, platform: "ios", published: false }), firestore);
+    await handler(await requestAs(EDITOR, { id, platform: "ios", published: false }), firestore);
     assert.equal((await stored(collection, id))?.published, false);
   }
 });
 
 test("every write is audited in the same transaction, with before and after", async () => {
-  await upsertSportHandler(await requestAs(ORGANISER, sport({ reason: "Day one setup" })), firestore);
+  await upsertSportHandler(await requestAs(EDITOR, sport({ reason: "Day one setup" })), firestore);
   await upsertSportHandler(
     await requestAs(OWNER, { id: "cricket", platform: "desktop", published: true }),
     firestore,
@@ -322,7 +323,7 @@ test("every write is audited in the same transaction, with before and after", as
   assert.equal(created.action, "upsertSport");
   assert.equal(created.target, "sports/cricket");
   assert.equal(created.platform, "android");
-  assert.equal(created.role, "organiser");
+  assert.equal(created.role, "owner");
   assert.equal(created.reason, "Day one setup");
   assert.equal(created.before, null);
   assert.equal(created.after.name, "Cricket");
@@ -340,7 +341,7 @@ test("every write is audited in the same transaction, with before and after", as
     [upsertTeamHandler, team(), "upsertTeam", "teams/team_t20_tiet"],
   ] as const) {
     const countBefore = (await auditEntries()).length;
-    await handler(await requestAs(ORGANISER, data), firestore);
+    await handler(await requestAs(EDITOR, data), firestore);
     const all = await auditEntries();
     assert.equal(all.length, countBefore + 1, `${action} writes one entry`);
     assert.equal(all[all.length - 1].action, action);
@@ -399,7 +400,7 @@ test("invalid input is rejected with a field-specific message, and nothing is wr
   const before = await stored("events", "ev_t20");
   for (const [handler, data, field] of cases) {
     await assert.rejects(
-      handler(await requestAs(ORGANISER, data), firestore),
+      handler(await requestAs(EDITOR, data), firestore),
       rejectsWith("invalid-argument", field),
       `expected ${field} to be refused`,
     );
@@ -419,7 +420,7 @@ test("server-owned fields can't be sent, and an existing team or event can't bre
     [upsertSportHandler, { id: "cricket", platform: "android", createdAt: "2020-01-01T00:00:00Z" }, "createdAt"],
   ] as const) {
     await assert.rejects(
-      handler(await requestAs(ORGANISER, data), firestore),
+      handler(await requestAs(EDITOR, data), firestore),
       rejectsWith("invalid-argument", field),
     );
   }
@@ -427,7 +428,7 @@ test("server-owned fields can't be sent, and an existing team or event can't bre
   // Edits are validated against the merged document.
   await assert.rejects(
     upsertEventHandler(
-      await requestAs(ORGANISER, { id: "ev_t20", platform: "android", maxTeamSize: 5 }),
+      await requestAs(EDITOR, { id: "ev_t20", platform: "android", maxTeamSize: 5 }),
       firestore,
     ),
     rejectsWith("invalid-argument", "maxTeamSize"),
@@ -435,13 +436,13 @@ test("server-owned fields can't be sent, and an existing team or event can't bre
   await firestore.collection("events").doc("ev_t20").update({ slotsTaken: 10 });
   await assert.rejects(
     upsertEventHandler(
-      await requestAs(ORGANISER, { id: "ev_t20", platform: "android", maxSlots: 9 }),
+      await requestAs(EDITOR, { id: "ev_t20", platform: "android", maxSlots: 9 }),
       firestore,
     ),
     rejectsWith("invalid-argument", "maxSlots"),
   );
   await assert.rejects(
-    upsertEventHandler(await requestAs(ORGANISER, { id: "ev_t20" }), firestore),
+    upsertEventHandler(await requestAs(EDITOR, { id: "ev_t20" }), firestore),
     rejectsWith("invalid-argument"),
     "platform is required",
   );
@@ -461,7 +462,7 @@ test("links must point at existing documents", async () => {
     [upsertTeamHandler, team({ id: "team_new", collegeId: "col_missing" }), "collegeId"],
   ] as const) {
     await assert.rejects(
-      handler(await requestAs(ORGANISER, data), firestore),
+      handler(await requestAs(EDITOR, data), firestore),
       rejectsWith("invalid-argument", field),
     );
   }
@@ -470,21 +471,21 @@ test("links must point at existing documents", async () => {
 });
 
 test("college names are unique ignoring case", async () => {
-  await upsertCollegeHandler(await requestAs(ORGANISER, college()), firestore);
+  await upsertCollegeHandler(await requestAs(EDITOR, college()), firestore);
   await assert.rejects(
     upsertCollegeHandler(
-      await requestAs(ORGANISER, college({ id: "col_other", name: "tiet patiala", shortName: "TP" })),
+      await requestAs(EDITOR, college({ id: "col_other", name: "tiet patiala", shortName: "TP" })),
       firestore,
     ),
     rejectsWith("invalid-argument", "name"),
   );
   // Re-saving the same college under its own name is fine.
   await upsertCollegeHandler(
-    await requestAs(ORGANISER, { id: "col_tiet", platform: "ios", name: "TIET PATIALA" }),
+    await requestAs(EDITOR, { id: "col_tiet", platform: "ios", name: "TIET PATIALA" }),
     firestore,
   );
   const domains = await upsertCollegeHandler(
-    await requestAs(ORGANISER, { id: "col_tiet", platform: "ios", emailDomains: ["Thapar.EDU"] }),
+    await requestAs(EDITOR, { id: "col_tiet", platform: "ios", emailDomains: ["Thapar.EDU"] }),
     firestore,
   );
   assert.equal(domains.changed, true);
@@ -494,28 +495,28 @@ test("college names are unique ignoring case", async () => {
 test("renaming a venue updates the venue name copied onto its events", async () => {
   await seedOneOfEach();
   await upsertEventHandler(
-    await requestAs(ORGANISER, event({ id: "ev_other", name: "Other Cup" })),
+    await requestAs(EDITOR, event({ id: "ev_other", name: "Other Cup" })),
     firestore,
   );
   await upsertVenueHandler(
-    await requestAs(ORGANISER, { id: "v_main", platform: "android", name: "Main Stadium" }),
+    await requestAs(EDITOR, { id: "v_main", platform: "android", name: "Main Stadium" }),
     firestore,
   );
   assert.equal((await stored("events", "ev_t20"))?.venueName, "Main Stadium");
   assert.equal((await stored("events", "ev_other"))?.venueName, "Main Stadium");
 
   await upsertVenueHandler(
-    await requestAs(ORGANISER, venue({ id: "v_annex", name: "Annex" })),
+    await requestAs(EDITOR, venue({ id: "v_annex", name: "Annex" })),
     firestore,
   );
   await upsertEventHandler(
-    await requestAs(ORGANISER, { id: "ev_other", platform: "android", venueId: "v_annex" }),
+    await requestAs(EDITOR, { id: "ev_other", platform: "android", venueId: "v_annex" }),
     firestore,
   );
   assert.equal((await stored("events", "ev_other"))?.venueName, "Annex");
 });
 
-test("only owners and organisers can change or list the catalogue", async () => {
+test("people without a catalogue role can't change or list it", async () => {
   await seedOneOfEach();
   const auditCount = (await auditEntries()).length;
   const calls: Array<[(request: AdminRequest<unknown>, firestore: Firestore) => Promise<unknown>, unknown]> = [
@@ -526,7 +527,7 @@ test("only owners and organisers can change or list the catalogue", async () => 
     [upsertVenueHandler, venue({ published: true })],
     [listCatalogHandler, {}],
   ];
-  for (const email of [SCORER, DESK, VIEWER, NOBODY]) {
+  for (const email of [COORDINATOR, DESK, VIEWER, NOBODY]) {
     for (const [handler, data] of calls) {
       await assert.rejects(
         handler(await requestAs(email, data), firestore),
@@ -553,11 +554,11 @@ test("only owners and organisers can change or list the catalogue", async () => 
 test("listCatalog returns drafts too, ordered by sortOrder then id", async () => {
   await seedOneOfEach();
   await upsertSportHandler(
-    await requestAs(ORGANISER, sport({ id: "archery", name: "Archery", sortOrder: -5, published: true })),
+    await requestAs(EDITOR, sport({ id: "archery", name: "Archery", sortOrder: -5, published: true })),
     firestore,
   );
   await upsertSportHandler(
-    await requestAs(ORGANISER, sport({ id: "badminton", name: "Badminton" })),
+    await requestAs(EDITOR, sport({ id: "badminton", name: "Badminton" })),
     firestore,
   );
 
@@ -572,12 +573,12 @@ test("listCatalog returns drafts too, ordered by sortOrder then id", async () =>
   assert.ok(!Number.isNaN(Date.parse(all.events?.[0].createdAt as string)));
 
   const venuesOnly = await listCatalogHandler(
-    await requestAs(ORGANISER, { collection: "venues" }),
+    await requestAs(EDITOR, { collection: "venues" }),
     firestore,
   );
   assert.deepEqual(Object.keys(venuesOnly), ["venues"]);
   await assert.rejects(
-    listCatalogHandler(await requestAs(ORGANISER, { collection: "matches" }), firestore),
+    listCatalogHandler(await requestAs(EDITOR, { collection: "matches" }), firestore),
     rejectsWith("invalid-argument", "collection"),
   );
 });
@@ -687,7 +688,7 @@ test("the catalogue seed refuses to run without the emulator and writes valid sa
       assert.equal(document.data().published, true);
       // Saving a seeded document unchanged through its callable is a no-op: it is complete and valid.
       const result = await handlers[collection](
-        await requestAs(ORGANISER, { id: document.id, platform: "desktop" }),
+        await requestAs(EDITOR, { id: document.id, platform: "desktop" }),
         firestore,
       );
       assert.equal(result.changed, false, `${document.ref.path} passes validation unchanged`);
@@ -696,4 +697,65 @@ test("the catalogue seed refuses to run without the emulator and writes valid sa
   assert.deepEqual(counts, { sports: 11, events: 9, colleges: 10, teams: 12, venues: 6 });
   assert.equal((await stored("events", "ev_khokho"))?.sportId, "kho_kho");
   assert.equal((await stored("events", "ev_khokho"))?.venueName, "Synthetic Athletics & Turf Oval");
+});
+
+// ---- Sports coordinators (#156) ----
+
+test("a coordinator edits events and teams only for their sports, and nothing else in the catalogue", async () => {
+  await seedOneOfEach();
+  await upsertSportHandler(await requestAs(OWNER, sport({ id: "football", name: "Football", iconKey: "football" })), firestore);
+  await upsertEventHandler(
+    await requestAs(OWNER, event({ id: "ev_league", name: "Football League", sportId: "football", minTeamSize: 7, maxTeamSize: 11 })),
+    firestore,
+  );
+  await assignSportCoordinatorHandler(
+    await requestAs(OWNER, { sportId: "cricket", email: COORDINATOR, assign: true, platform: "desktop" }),
+    firestore,
+    auth,
+  );
+  sessions.delete(COORDINATOR);
+  const auditCount = (await auditEntries()).length;
+  const notCoordinated = (error: unknown) => {
+    assert.ok(error instanceof HttpsError);
+    assert.equal(error.code, "permission-denied");
+    assert.equal((error.details as { reason?: string }).reason, "SPORT_NOT_COORDINATED");
+    return true;
+  };
+
+  // Their sport: events and teams, new and existing.
+  assert.equal((await upsertEventHandler(await requestAs(COORDINATOR, { id: "ev_t20", platform: "android", name: "T20 Cup 2027" }), firestore)).changed, true);
+  assert.equal((await upsertEventHandler(await requestAs(COORDINATOR, event({ id: "ev_odi", name: "ODI Cup" })), firestore)).created, true);
+  assert.equal((await upsertTeamHandler(await requestAs(COORDINATOR, { id: "team_t20_tiet", platform: "android", shortName: "TPT" }), firestore)).changed, true);
+  assert.equal((await upsertTeamHandler(await requestAs(COORDINATOR, team({ id: "team_odi_tiet", eventId: "ev_odi" })), firestore)).created, true);
+
+  // Another sport: creating, editing, or moving into or out of it.
+  await assert.rejects(upsertEventHandler(await requestAs(COORDINATOR, { id: "ev_league", platform: "android", name: "League" }), firestore), notCoordinated);
+  await assert.rejects(upsertEventHandler(await requestAs(COORDINATOR, event({ id: "ev_cup", name: "Cup", sportId: "football" })), firestore), notCoordinated);
+  await assert.rejects(upsertEventHandler(await requestAs(COORDINATOR, { id: "ev_t20", platform: "android", sportId: "football" }), firestore), notCoordinated);
+  await assert.rejects(upsertTeamHandler(await requestAs(COORDINATOR, team({ id: "team_league", eventId: "ev_league" })), firestore), notCoordinated);
+  await assert.rejects(upsertTeamHandler(await requestAs(COORDINATOR, { id: "team_t20_tiet", platform: "android", eventId: "ev_league" }), firestore), notCoordinated);
+
+  // Sports (scoring included), colleges and venues stay owner-only.
+  for (const [handler, data] of [
+    [upsertSportHandler, sport({ name: "Cricket T20" })],
+    [upsertCollegeHandler, college({ name: "TIET" })],
+    [upsertVenueHandler, venue({ name: "Main" })],
+  ] as const) {
+    await assert.rejects(handler(await requestAs(COORDINATOR, data), firestore), rejectsWith("permission-denied"));
+  }
+  assert.equal((await stored("events", "ev_league"))?.name, "Football League");
+  assert.equal((await stored("teams", "team_t20_tiet"))?.eventId, "ev_t20");
+  assert.equal((await auditEntries()).length, auditCount + 4);
+
+  // They can read the whole catalogue to pick sports, colleges and venues.
+  const listing = await listCatalogHandler(await requestAs(COORDINATOR, { collection: "sports" }), firestore);
+  assert.deepEqual(listing.sports?.map((entry) => entry.id), ["cricket", "football"]);
+
+  // Losing the sport ends it at once, even with the old token.
+  await assignSportCoordinatorHandler(
+    await requestAs(OWNER, { sportId: "cricket", email: COORDINATOR, assign: false, platform: "desktop" }),
+    firestore,
+    auth,
+  );
+  await assert.rejects(upsertEventHandler(await requestAs(COORDINATOR, { id: "ev_t20", platform: "android", name: "T20" }), firestore), notCoordinated);
 });

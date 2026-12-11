@@ -1,11 +1,19 @@
 import { HttpsError } from "firebase-functions/v2/https";
 
-export const ADMIN_ROLES = ["owner", "organiser", "scorer", "desk", "viewer"] as const;
+/**
+ * Admin roles (#95, reworked by #156). `coordinator` is a Sports coordinator for the sports in its
+ * `sportIds`; `scorer` is shown as "Match organiser" and acts only on the matches that list it in
+ * `organiserUids`. `organiser` is retired: `setAdminRole` no longer grants it.
+ */
+export const ADMIN_ROLES = ["owner", "organiser", "coordinator", "scorer", "desk", "viewer"] as const;
 
 export type AdminRole = (typeof ADMIN_ROLES)[number];
 
-/** Roles that also carry the legacy `organizer: true` claim used by `publishMatchUpdate`. */
-const ORGANIZER_ROLES: ReadonlySet<AdminRole> = new Set(["owner", "organiser", "scorer"]);
+/** Roles that `setAdminRole` may grant. Coordinators and match organisers come from their own callables. */
+export const GRANTABLE_ROLES: readonly AdminRole[] = ["owner", "desk", "viewer"];
+
+/** Roles that also carry the legacy `organizer: true` claim. */
+const ORGANIZER_ROLES: ReadonlySet<AdminRole> = new Set(["owner", "organiser", "coordinator", "scorer"]);
 
 export type AdminAuth = {
   uid: string;
