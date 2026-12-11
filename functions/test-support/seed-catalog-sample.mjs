@@ -1,29 +1,27 @@
 #!/usr/bin/env node
 // Seeds the app's SAMPLE fest catalogue into the local Firestore emulator (#96): the demo sports,
 // events, colleges, teams and venues from `DemoUrjaRepository`, so URJA Admin and the Users app can
-// be tried before organisers enter real data. Emulator only: it refuses to run without
-// FIRESTORE_EMULATOR_HOST, so it can never touch production.
+// be tried before organisers enter real data. Local-emulator test helper
+// only (#159): it refuses to run without FIRESTORE_EMULATOR_HOST and FIREBASE_AUTH_EMULATOR_HOST.
 //
 //   npm --prefix functions run seed:catalog
-//   (or) FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 node functions/scripts/seed-catalog-sample.mjs
+//   (or) FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 node functions/test-support/seed-catalog-sample.mjs
 //
 // Every document is `isSample: true` and `published: true`. Sport IDs match the venue check-in
 // sample seed (#85).
 // Teams come from the demo matches' team names; the demo football fixtures have no event, so they
 // have no teams. Coordinates are the demo labels, not surveyed points. Running it again overwrites
-// the same documents.
-import { STARTER_PRESETS } from "../lib/src/scoringPresets.js";
+// the same documents. Sports get the test scoring definitions from `test/fixtures/scoring.ts`.
+import { requireEmulators } from "./requireEmulators.mjs";
 import { initializeApp } from "firebase-admin/app";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
 
 const DEFAULT_EMULATOR_PROJECT = "demo-urja-functions";
 
-if (!process.env.FIRESTORE_EMULATOR_HOST) {
-  console.error(
-    "seed-catalog-sample: FIRESTORE_EMULATOR_HOST is not set. This script only seeds the emulator.",
-  );
-  process.exit(1);
-}
+requireEmulators("seed-catalog-sample");
+
+// Test scoring definitions, never shipped (build first: `npm run build`).
+const { SCORING_FIXTURES } = await import("../lib/test/fixtures/scoring.js");
 
 const projectId = process.env.GCLOUD_PROJECT ?? DEFAULT_EMULATOR_PROJECT;
 const firestore = getFirestore(initializeApp({ projectId }));
@@ -55,7 +53,7 @@ const sports = [
   predictionsEnabled: true,
   checkInEnabled: true,
   // Starter scoring buttons (#114); sports without a preset (archery, athletics) start unset.
-  scoring: STARTER_PRESETS[id] ?? null,
+  scoring: SCORING_FIXTURES[id] ?? null,
 }));
 
 const venues = [

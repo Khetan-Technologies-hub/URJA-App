@@ -76,7 +76,7 @@ Run the core logic, prediction grading, geofence check-in, points ledger, and te
 ### Local Firebase emulators (debug builds)
 Debug builds can use the local emulators (Auth, Firestore, Functions) instead of the real backend; release builds never do (`./gradlew :androidApp:verifyReleaseBackend`, run in CI, fails otherwise).
 1. Start them from the repo root: `npm --prefix functions run build`, then `firebase emulators:start --only auth,firestore,functions --project demo-urja-functions`. For a physical phone, add `"host": "0.0.0.0"` to each emulator in a local copy of `firebase.json`.
-2. Seed sample fixtures: `FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 npm --prefix functions run seed:matches`.
+2. Seed sample fixtures: `FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 npm --prefix functions run seed:matches`. The seed scripts are emulator-only test helpers in `functions/test-support/` and refuse to run without both addresses.
 3. Point the app at them:
    - **Android:** add `urja.emulatorHost=10.0.2.2` to `local.properties` (Android emulator), or your computer's LAN IP for a phone, then rebuild the debug app. Remove the line to use the real backend again.
    - **iOS:** Edit Scheme > Run > Environment Variables: `URJA_EMULATOR_HOST` = `127.0.0.1` (Simulator) or your Mac's LAN IP (iPhone). Only Debug builds read it.

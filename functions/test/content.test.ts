@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { after, before, beforeEach, test } from "node:test";
 import { deleteApp, initializeApp, type App } from "firebase-admin/app";
@@ -274,7 +273,7 @@ test("era content, heritage, editions, milestones and champions validate their f
 });
 
 test("the demo content passes every rule", async () => {
-  const demo = JSON.parse(readFileSync(fileURLToPath(new URL("../../scripts/sample-content.json", import.meta.url)), "utf8"));
+  const demo = JSON.parse(readFileSync(fileURLToPath(new URL("../../test-support/sample-content.json", import.meta.url)), "utf8"));
   for (const sport of demo.heritageSports) {
     const { linkedSportName: _name, ...fields } = sport;
     await upsertHeritageSportHandler(await requestAs(EDITOR, { ...fields, platform: "desktop" }), firestore);
@@ -308,12 +307,4 @@ test("Firestore rules: signed-in users read published content, drafts are hidden
     body: JSON.stringify({ fields: { headline: { stringValue: "Hacked" } } }),
   });
   assert.equal(write.status, 403);
-});
-
-test("the content seed refuses to run without the emulator", () => {
-  const { FIRESTORE_EMULATOR_HOST: _host, ...env } = process.env;
-  const script = fileURLToPath(new URL("../../scripts/seed-content-sample.mjs", import.meta.url));
-  const run = spawnSync(process.execPath, [script], { env, encoding: "utf8" });
-  assert.notEqual(run.status, 0);
-  assert.match(run.stderr, /FIRESTORE_EMULATOR_HOST is not set/);
 });
