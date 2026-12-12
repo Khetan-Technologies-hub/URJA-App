@@ -7,10 +7,12 @@ import com.khetantechnologies.urja.ui.components.SpreadRow
 import androidx.compose.foundation.layout.FlowRow
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.clickable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
@@ -58,6 +60,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
 import com.khetantechnologies.urja.model.FestModal
 import com.khetantechnologies.urja.model.formatPoints
@@ -413,7 +416,9 @@ private fun DeleteAccountDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
             )
         },
         text = {
-            Column {
+            // The dialog is its own window, so App's tap-to-dismiss-keyboard doesn't reach it.
+            val focusManager = LocalFocusManager.current
+            Column(Modifier.pointerInput(Unit) { detectTapGestures { focusManager.clearFocus() } }) {
                 // A live region announces the step change to screen readers.
                 Text(
                     "STEP $step OF 2", style = type.eyebrow, color = Paper.mutedInk,
@@ -443,7 +448,10 @@ private fun DeleteAccountDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
                             imeAction = androidx.compose.ui.text.input.ImeAction.Done,
                         ),
                         keyboardActions = androidx.compose.foundation.text.KeyboardActions(
-                            onDone = { if (isDeleteConfirmed(typed)) onConfirm() },
+                            onDone = {
+                                focusManager.clearFocus()
+                                if (isDeleteConfirmed(typed)) onConfirm()
+                            },
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
