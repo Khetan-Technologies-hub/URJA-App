@@ -108,7 +108,8 @@ beforeEach(async () => {
   assert.ok((await fetch(`http://${authHost}/emulator/v1/projects/${projectId}/accounts`, { method: "DELETE" })).ok);
   for (const email of [OWNER, EDITOR, CHECKER, SCORER, READER]) await auth.createUser({ email, password });
   await bootstrapOwner(firestore, auth, { email: OWNER, isSample: true });
-  for (const [email, role] of [[EDITOR, "organiser"], [CHECKER, "organiser"], [SCORER, "scorer"]]) {
+  // Organisers are retired (#156), so the editor and checker are two owners; SCORER has no role.
+  for (const [email, role] of [[EDITOR, "owner"], [CHECKER, "owner"]]) {
     await setAdminRoleHandler(await requestAs(OWNER, { email, role, platform: "desktop" }), firestore, auth);
   }
 });

@@ -65,7 +65,9 @@ the server, so a stored fixture always passes `getMatches`' checks:
 
 New fixtures start `UPCOMING` with scores `—`.
 
-- `upsertFixture({ id, platform, reason?, ...fields })`, owner or organiser. Returns
+- `upsertFixture({ id, platform, reason?, ...fields })`, owner, or a coordinator for fixtures whose
+  event's sport is theirs (and, on an edit, whose current sport is theirs); otherwise
+  `permission-denied` with `details.reason` `SPORT_NOT_COORDINATED` (#156). Returns
   `{ id, created, changed }`. Fields:
   - `eventId`, `teamAId`, `teamBId` (two different teams entered in that event), `venueId`;
   - `dayNumber` (1–30), `kickoffAt` (ISO-8601 with a zone), `stage` (1–60);
@@ -84,7 +86,8 @@ New fixtures start `UPCOMING` with scores `—`.
   - When `festConfig/current` (#106) exists, `dayNumber` must be one of its days and `kickoffAt`
     must fall on that day's date (`invalid-argument`).
   - Invalid fields are `invalid-argument` with `details.field`; unknown fields are refused.
-- `importFixtures({ rows, dryRun, platform, reason? })`, owner or organiser. Takes 1–200 rows, each
+- `importFixtures({ rows, dryRun, platform, reason? })`, owner or coordinator (each row checked as
+  in `upsertFixture`; a refused row reports `SPORT_NOT_COORDINATED`). Takes 1–200 rows, each
   shaped like an `upsertFixture` call. It validates every row, including clashes between rows, and
   returns `{ dryRun, valid, committed, rows: [{ id, action: create|update|unchanged } | { id,
   error: { message, field?, reason? } }] }`. With `dryRun: false` it writes every row in one
@@ -100,8 +103,8 @@ New fixtures start `UPCOMING` with scores `—`.
 which needs a single-field collection-group index in production (the emulator doesn't).
 `firestore.indexes.json` declares it, so deploy it with the functions:
 `firebase deploy --only firestore:indexes,functions`. The index takes a few minutes to build;
-until it's ready, team or question edits fail. Scorers are per sport (#114), so fixtures have no
-`scorerUids`.
+until it's ready, team or question edits fail. A match's organisers are in `organiserUids` and
+`pendingOrganiserEmails` (#156), written only by `assignMatchOrganiser`.
 
 ## Live-update push throttling
 
@@ -378,17 +381,23 @@ The check-in points and daily limit still use #85's constants, which have the sa
 
 ## Admin roles and audit log
 
-URJA Admin access uses a `role` custom claim: `owner`, `organiser`, `scorer`, `desk` or `viewer`.
-`owner`, `organiser` and `scorer` also carry `organizer: true`, so `publishMatchUpdate` accepts
-them unchanged. `desk` and `viewer` do not. A role change reaches the app on the next ID-token
-refresh. Other custom claims on the account are kept when a role changes.
+URJA Admin access uses a `role` custom claim: `owner`, `coordinator` (shown "Sports coordinator"),
+`scorer` (shown "Match organiser"), `desk` or `viewer` (#156). `organiser` is retired: `setAdminRole`
+no longer grants it, though callables outside #156 still accept an account that has it. `owner`,
+`coordinator` and `scorer` also carry `organizer: true`; `desk` and `viewer` do not. A role change
+reaches the app on the next ID-token refresh. Custom claims other than `role`, `organizer` and
+`sportIds` are kept when a role changes.
 
 Every admin callable checks access with `requireRole(request, ...roles)` (`src/roles.ts`). The uid,
 email and role come only from the verified ID token. A signed-out caller gets `unauthenticated`; any
 other role gets `permission-denied`.
 
-- `setAdminRole({ email, role, platform, reason? })`, owner only. `role` is one of the five roles or
-  `null` to revoke. `platform` is `android`, `ios` or `desktop`. `reason` is optional text up to 500
+- `setAdminRole({ email, role, platform, reason? })`, owner only. `role` is `owner`, `desk`, `viewer`
+  or `null` to revoke; `organiser`, `coordinator` and `scorer` are refused (`invalid-argument`,
+  `details.reason` `ROLE_NOT_GRANTABLE`) because coordinators and match organisers are assigned
+  below. A change also clears the account's coordinator sports and takes it off every match, in
+  the same transaction; an account that loses any, or loses owner, is signed out (refresh tokens
+  revoked) unless it became owner. `platform` is `android`, `ios` or `desktop`. `reason` is optional text up to 500
   characters. Returns `{ uid, role, changed }`. The account must have signed in once (`not-found`
   otherwise). An owner can't remove or lower their own role (`failed-precondition`). Setting the
   role an account already has writes nothing and returns `changed: false`, but re-applies the
@@ -412,42 +421,63 @@ as the change. `before`/`after` are redacted: emails become `a***@domain`, and `
 `phoneNumber` and `rollNumber` keep only their last two characters. Firestore rules deny all client
 access to both collections.
 
-### Scorers per sport (#114)
+### Sports coordinators and match organisers (#156)
 
-Scorers are assigned per sport, not per match. A `scorer` can update a match with
-`publishMatchUpdate` only when the match's `sportId` is in their `sportIds` claim. Otherwise the
-call is refused with `permission-denied` and `details.reason` `SPORT_NOT_ASSIGNED`, or `NO_SPORT`
-when the match has no `sportId`. Nothing is written. Owners and organisers are unchanged.
+The owner makes a **coordinator** for each sport. Coordinators schedule their sports' fixtures,
+edit their events and teams, score their matches, and pick each match's **organisers**
+(`scorer`), who score only the matches they were picked for. Per-sport scorers (#114) are gone.
 
-- `assignSportScorer({ sportId, email, assign, platform, reason? })`, owner only. Returns
-  `{ uid, email, role, sportIds, pending, changed }`.
-  - `assign: true` adds the sport (which must exist) to `adminUsers/{uid}.sportIds`. An account
-    without a role, or with `desk` or `viewer`, becomes a `scorer`; `owner` and `organiser` keep
-    their role.
-  - `assign: false` removes it. Removing a scorer's last sport removes the `scorer` role.
-  - Claims (`role`, `organizer`, `sportIds`) are set. Each change is audited (`assignSportScorer`).
-  - Gaining a sport doesn't sign anyone out: the new claims apply at the next ID-token refresh (at
-    most an hour, or at once if the app forces one). Losing a sport, or any change away from an
-    existing role, also revokes the account's refresh tokens, so the old access ends at the next
-    refresh and the scorer has to sign in again.
-  - An email that has never signed in gets a pending assignment in
-    `pendingScorers/{sha256(email)}`. It applies on that account's first sign-in (the
-    `applyPendingScorerOnSignUp` auth trigger) or its first `getMyAdminProfile` call, and is audited
-    as `applyPendingScorer`. Applying it never revokes tokens.
-  - Any change to an account that exists folds in and deletes a pending record for its email in
-    the same transaction, so a pending sport can't come back after the owner removes it.
-- `listScorers()`, owner or organiser. Returns `{ scorers }`: every account with sports, and every
+The role follows from what an account holds: one sport or more makes it `coordinator`; otherwise
+one match or more makes it `scorer`; with neither, `coordinator` and `scorer` lose the role.
+`owner` (and a legacy `organiser`) keep theirs; `desk` and `viewer` are raised by an assignment,
+and the earlier role is kept in `adminUsers/{uid}.baseRole` and given back when the last sport and
+match are gone, so a coordinator can't take away a desk worker's role by picking and dropping them.
+So a coordinator who loses their last sport but still organises a match becomes `scorer`.
+`setAdminRole` clears `baseRole` along with the sports and matches.
+
+Access checks read the stored data, not the token: owner from `adminUsers/{uid}.role`, coordinator
+sports from `adminUsers/{uid}.sportIds`, organisers from `matches/{id}.organiserUids`. This covers
+`setAdminRole`, `listAdminUsers`, the coordinator and organiser callables, `publishMatchUpdate`,
+fixture writes and catalogue writes, so a demoted owner's unexpired token stops working there at
+once. Other owner-only callables (points, audit log, announcements, check-in sites) still trust
+the `owner` claim until the token expires. A removal takes effect
+at once; it also revokes refresh tokens so the app signs in again. Gaining access never signs
+anyone out: the claims (`role`, `organizer`, and a coordinator's `sportIds`) apply at the next
+ID-token refresh.
+
+- `assignSportCoordinator({ sportId, email, assign, platform, reason? })`, owner only. Adds or
+  removes one sport (which must exist). Returns `{ uid, email, role, sportIds, matchIds, pending,
+  changed }`. Audited as `assignSportCoordinator`.
+  - An email that has never signed in gets a pending record in
+    `pendingCoordinators/{sha256(email)}`.
+- `listCoordinators()`, owner only. Returns `{ coordinators }`: every account with sports and every
   pending assignment, with `uid` (`null` when pending), `email`, `role`, `sportIds`, `assignedBy`,
   `assignedAt` and `pending`, sorted by email.
-- `getScoringDefinitions()`, owner, organiser or scorer. Returns `{ sports: [{ id, name, scoring }] }`
-  sorted by id: every sport for owners and organisers, only a scorer's own sports for a scorer.
-  `scoring` is `null` for a sport that isn't set up. URJA Admin's scorer portal (#21) builds its
-  board from it.
-- `getMyAdminProfile()`, any signed-in account. Applies a pending assignment and returns
-  `{ role, sportIds, applied }`. When `applied` is `true`, or `role`/`sportIds` differ from the ID
-  token's claims, the app forces an ID-token refresh to pick up the new claims.
+- `assignMatchOrganiser({ matchId, email, assign, platform, reason? })`, the owner or a coordinator
+  of the match's sport (others: `permission-denied`, `SPORT_NOT_COORDINATED` for a coordinator; a
+  match with no sport is the owner's alone). Adds or removes the account in
+  `matches/{id}.organiserUids`. Same result shape. Audited as `assignMatchOrganiser` with the match
+  as the target.
+  - An email that has never signed in waits in `matches/{id}.pendingOrganiserEmails`.
+- `listMatchOrganisers({ matchId })`, the owner or that sport's coordinator. Returns
+  `{ matchId, organisers: [{ uid, email, role, pending }] }`, sorted by email.
+- `publishMatchUpdate` accepts the owner, anyone listed in the match's `organiserUids`, or a
+  coordinator of the match's sport. Others get `permission-denied` with `details.reason`
+  `NOT_MATCH_ORGANISER`, or `NO_SPORT` when the match has no `sportId`. Nothing is written.
+- `getAdminMatches` gives a coordinator their sports' matches plus the ones they organise, and an
+  organiser only the ones they organise. Other roles get every match.
+- `getScoringDefinitions()`, owner, organiser, coordinator or scorer. Returns `{ sports: [{ id,
+  name, scoring }] }` sorted by id: every sport for owners and organisers; for coordinators and
+  match organisers, their sports and the sports of their matches. `scoring` is `null` for a sport
+  that isn't set up.
+- `getMyAdminProfile()`, any signed-in account. Applies pending assignments and returns
+  `{ role, sportIds, matchIds, applied }`. When `applied` is `true`, or `role`/`sportIds` differ
+  from the ID token's claims, the app forces an ID-token refresh.
 
-`pendingScorers` is closed to clients.
+Pending sports and match invitations apply on the account's first sign-in (the
+`applyPendingAssignmentsOnSignUp` auth trigger) or its first `getMyAdminProfile` call, audited as
+`applyPendingAssignments`, and never revoke tokens. Any change to an existing account folds in and
+clears its pending ones in the same transaction. `pendingCoordinators` is closed to clients.
 
 ### First owner
 
@@ -470,8 +500,12 @@ refused.
 
 ### Callables
 
-All six are **owner or organiser** only, checked with `requireRole`: a signed-out caller gets
-`unauthenticated`; scorer, desk, viewer and accounts with no role get `permission-denied`.
+Checked with `requireRole` (#156): `upsertSport` (including `scoring`), `upsertCollege` and
+`upsertVenue` are **owner** only. `upsertEvent` and `upsertTeam` are the owner's, or a
+coordinator's for their sports (a team's sport is its event's; on an edit both the current and the
+new sport must be theirs; otherwise `SPORT_NOT_COORDINATED`). `listCatalog` is open to owners,
+organisers and coordinators. A signed-out caller gets `unauthenticated`; other roles get
+`permission-denied`.
 
 - `upsertSport`, `upsertEvent`, `upsertCollege`, `upsertTeam`, `upsertVenue` take
   `{ id, platform, reason?, ...fields }` and return `{ id, created, changed }`.

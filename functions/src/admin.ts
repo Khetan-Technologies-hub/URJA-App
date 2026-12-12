@@ -8,7 +8,9 @@ import {
   type AuditActor,
   type AuditPlatform,
 } from "./audit.js";
+import { ADMIN_USERS_COLLECTION, PENDING_COORDINATORS_COLLECTION, pendingId, requireOwner, stringsOf } from "./assignments.js";
 import {
+  GRANTABLE_ROLES,
   claimsForRole,
   isAdminRole,
   requireRole,
@@ -16,7 +18,7 @@ import {
   type AdminRole,
 } from "./roles.js";
 
-export const ADMIN_USERS_COLLECTION = "adminUsers";
+export { ADMIN_USERS_COLLECTION };
 
 type SetAdminRoleInput = {
   email: string;
@@ -51,7 +53,18 @@ function parseSetAdminRole(value: unknown): SetAdminRoleInput {
   if (!("role" in data) || (data.role !== null && !isAdminRole(data.role))) {
     throw new HttpsError(
       "invalid-argument",
-      "Role must be owner, organiser, scorer, desk, viewer, or null to revoke.",
+      "Role must be owner, desk, viewer, or null to revoke.",
+    );
+  }
+  if (data.role !== null && !GRANTABLE_ROLES.includes(data.role as AdminRole)) {
+    // #156: the all-sports organiser is retired; coordinators and match organisers are assigned
+    // per sport and per match, so they always come with what they may act on.
+    throw new HttpsError(
+      "invalid-argument",
+      data.role === "organiser"
+        ? "The organiser role is retired. Make a sports coordinator or pick match organisers instead."
+        : "Assign coordinators with assignSportCoordinator and match organisers with assignMatchOrganiser.",
+      { field: "role", reason: "ROLE_NOT_GRANTABLE" },
     );
   }
   return {
@@ -92,6 +105,9 @@ type RoleChange = {
  * the custom claims. Claims live in Firebase Auth, so they cannot join the transaction: if setting
  * them fails, the call fails and can be retried. A retry finds the record already changed, writes
  * no second audit entry, and applies the claims.
+ *
+ * A role set here replaces any coordinator sports and match assignments (#156): they're cleared in
+ * the same transaction, and an account that loses them is signed out unless it became owner.
  */
 async function applyRoleChange(
   firestore: Firestore,
@@ -101,15 +117,32 @@ async function applyRoleChange(
   const { user, role } = change;
   const recordRef = firestore.collection(ADMIN_USERS_COLLECTION).doc(user.uid);
 
-  const changed = await firestore.runTransaction(async (transaction) => {
+  const pendingRef = firestore.collection(PENDING_COORDINATORS_COLLECTION).doc(pendingId(change.email));
+  const { changed, lostAssignments, lostOwner } = await firestore.runTransaction(async (transaction) => {
     const snapshot = await transaction.get(recordRef);
+    const organised = await transaction.get(
+      firestore.collection("matches").where("organiserUids", "array-contains", user.uid),
+    );
+    const pending = await transaction.get(pendingRef);
     const current = snapshot.data();
     const currentRole = current?.active === true && isAdminRole(current.role) ? current.role : null;
-    if (currentRole === role) return false;
+    if (currentRole === role) return { changed: false, lostAssignments: false, lostOwner: false };
 
+    const sportIds = stringsOf(current?.sportIds);
+    const matchIds = organised.docs.map((document) => document.id).sort();
     const before = snapshot.exists
-      ? { email: current?.email ?? null, role: current?.role ?? null, active: current?.active === true }
+      ? {
+          email: current?.email ?? null,
+          role: current?.role ?? null,
+          active: current?.active === true,
+          ...(sportIds.length > 0 ? { sportIds } : {}),
+          ...(matchIds.length > 0 ? { matchIds } : {}),
+        }
       : null;
+    for (const document of organised.docs) {
+      transaction.update(document.ref, { organiserUids: FieldValue.arrayRemove(user.uid) });
+    }
+    if (pending.exists) transaction.delete(pendingRef);
     const after = { email: change.email, role, active: role !== null };
     const now = FieldValue.serverTimestamp();
 
@@ -122,6 +155,8 @@ async function applyRoleChange(
             grantedBy: change.actor.uid,
             grantedAt: now,
             active: true,
+            sportIds: FieldValue.delete(),
+            baseRole: FieldValue.delete(),
             // A re-grant ends any earlier revoke, so its fields must not survive the merge.
             revokedBy: FieldValue.delete(),
             revokedAt: FieldValue.delete(),
@@ -131,6 +166,8 @@ async function applyRoleChange(
             email: change.email,
             role: null,
             active: false,
+            sportIds: FieldValue.delete(),
+            baseRole: FieldValue.delete(),
             revokedBy: change.actor.uid,
             revokedAt: now,
           },
@@ -145,10 +182,17 @@ async function applyRoleChange(
       after,
       reason: change.reason,
     });
-    return true;
+    return {
+      changed: true,
+      lostAssignments: sportIds.length > 0 || matchIds.length > 0,
+      lostOwner: currentRole === "owner",
+    };
   });
 
-  await auth.setCustomUserClaims(user.uid, claimsForRole(user.customClaims, role));
+  const { sportIds: _sports, ...claims } = claimsForRole(user.customClaims, role);
+  await auth.setCustomUserClaims(user.uid, changed ? claims : claimsForRole(user.customClaims, role));
+  // Losing owner, sports or matches signs the account out; access checks already read the record.
+  if ((lostAssignments || lostOwner) && role !== "owner") await auth.revokeRefreshTokens(user.uid);
   return { uid: user.uid, role, changed };
 }
 
@@ -158,7 +202,7 @@ export async function setAdminRoleHandler(
   firestore: Firestore,
   auth: Auth,
 ): Promise<SetAdminRoleResult> {
-  const caller = requireRole(request, "owner");
+  const caller = await requireOwner(request, firestore);
   const input = parseSetAdminRole(request.data);
   const user = await findUserByEmail(auth, input.email);
 
@@ -242,7 +286,7 @@ export async function listAdminUsersHandler(
   request: AdminRequest<unknown>,
   firestore: Firestore,
 ): Promise<{ users: AdminUserEntry[] }> {
-  requireRole(request, "owner");
+  await requireOwner(request, firestore);
   const snapshot = await firestore.collection(ADMIN_USERS_COLLECTION).get();
   const users = snapshot.docs.map((document): AdminUserEntry => {
     const data = document.data();

@@ -18,14 +18,14 @@ let authenticatedUid: string;
 
 type TestRequest = {
   data: unknown;
-  auth: { uid: string; isOrganizer: boolean } | null;
+  auth: { uid: string; isOrganizer: boolean; role?: string } | null;
 };
 
 function request(data: unknown, authenticatedAsOrganizer = false): TestRequest {
   return {
     data,
     auth: authenticatedAsOrganizer
-      ? { uid: "organizer-1", isOrganizer: true }
+      ? { uid: "organizer-1", isOrganizer: true, role: "owner" }
       : { uid: "athlete-1", isOrganizer: false },
   };
 }
@@ -107,6 +107,8 @@ beforeEach(async () => {
     const existing = await firestore.collection(collectionName).get();
     await Promise.all(existing.docs.map((document) => document.ref.delete()));
   }
+  // The owner test caller has a stored owner record: publishMatchUpdate reads it, not the claim (#156).
+  await firestore.collection("adminUsers").doc("organizer-1").set({ role: "owner", active: true });
 });
 
 after(async () => {
@@ -205,12 +207,15 @@ test("organizer authorization is derived from the verified auth claim", () => {
   assert.deepEqual(toHandlerRequest({}, null), { data: {}, auth: null });
 });
 
-test("only an organizer can publish a match update", async () => {
+test("someone who isn't the owner or an organiser of the match can't publish an update", async () => {
   await firestore.collection("matches").doc("match-1").set(matchFixture());
 
   await assert.rejects(
     publishMatchUpdateHandler(request({ matchId: "match-1", status: "LIVE" }), firestore),
-    (error: unknown) => error instanceof HttpsError && error.code === "permission-denied",
+    (error: unknown) =>
+      error instanceof HttpsError &&
+      error.code === "permission-denied" &&
+      (error.details as { reason?: string }).reason === "NO_SPORT",
   );
   assert.equal((await firestore.collection("matches").doc("match-1").get()).get("status"), "UPCOMING");
 

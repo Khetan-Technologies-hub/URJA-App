@@ -9,6 +9,7 @@ import {
 } from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/v2/https";
 import { parsePlatform, parseReason, writeAuditEntry } from "./audit.js";
+import { coordinatedSports, isStoredOwner, requireCoordinated } from "./assignments.js";
 import { requireRole, type AdminRequest, type AdminRole } from "./roles.js";
 
 /**
@@ -20,8 +21,17 @@ export const CATALOG_COLLECTIONS = ["sports", "events", "colleges", "teams", "ve
 
 export type CatalogCollection = (typeof CATALOG_COLLECTIONS)[number];
 
-/** Roles that may change or list the catalogue. */
+/** Roles that may change content documents written through `upsertCatalogDocument` (#106). */
 export const CATALOG_ROLES: readonly AdminRole[] = ["owner", "organiser"];
+
+/** Roles that may list the catalogue: coordinators need it to edit their events and teams (#156). */
+export const CATALOG_LIST_ROLES: readonly AdminRole[] = ["owner", "organiser", "coordinator"];
+
+/** Sports, colleges and venues are the owner's alone (#156). */
+const OWNER_ONLY: readonly AdminRole[] = ["owner"];
+
+/** Events and teams: the owner, or a coordinator for their sports (#156). */
+const SPORT_SCOPED: readonly AdminRole[] = ["owner", "coordinator"];
 
 export const SPORT_CATEGORIES = ["TRADITIONAL", "MODERN"] as const;
 export const ERAS = ["AADI", "VIRASAT", "UDAAN", "VIJAY"] as const;
@@ -225,6 +235,13 @@ export type Entity = {
   factChecked?: boolean;
   /** When set, the only ID this collection accepts, e.g. `current` for `festConfig` (#106). */
   fixedId?: string;
+  /** Who may write this collection; `CATALOG_ROLES` when unset. */
+  roles?: readonly AdminRole[];
+  /**
+   * The sport a document belongs to, for coordinators (#156): a coordinator may write it only when
+   * both the current and the new document's sport are theirs.
+   */
+  sportOf?: (doc: Doc, reader: LinkReader) => Promise<unknown>;
   /**
    * Fields of fact-checked content that aren't facts, such as `festConfig.minAppVersion`: changing
    * one keeps the current fact check, so published content stays live (#106).
@@ -251,6 +268,7 @@ export async function requireLinked(
 const SPORT: Entity = {
   collection: "sports",
   action: "upsertSport",
+  roles: OWNER_ONLY,
   serverFields: [],
   fields: {
     name: { parse: text(2, 60), required: true },
@@ -294,6 +312,8 @@ const SPORT: Entity = {
 const EVENT: Entity = {
   collection: "events",
   action: "upsertEvent",
+  roles: SPORT_SCOPED,
+  sportOf: async (doc) => doc.sportId,
   serverFields: ["slotsTaken", "venueName"],
   onCreate: { slotsTaken: 0 },
   fields: {
@@ -355,6 +375,7 @@ const EVENT: Entity = {
 };
 
 const COLLEGE: Entity = {
+  roles: OWNER_ONLY,
   collection: "colleges",
   action: "upsertCollege",
   serverFields: [],
@@ -401,6 +422,12 @@ const PLAYER = object({
 const TEAM: Entity = {
   collection: "teams",
   action: "upsertTeam",
+  roles: SPORT_SCOPED,
+  // A team's sport is its event's sport.
+  sportOf: async (doc, reader) =>
+    typeof doc.eventId === "string"
+      ? (await reader.transaction.get(reader.firestore.collection("events").doc(doc.eventId))).get("sportId")
+      : undefined,
   serverFields: [],
   fields: {
     eventId: { parse: documentId, required: true },
@@ -424,6 +451,7 @@ export function coordinatesLabel(lat: number, lng: number): string {
 }
 
 const VENUE: Entity = {
+  roles: OWNER_ONLY,
   collection: "venues",
   action: "upsertVenue",
   serverFields: ["coordinatesLabel"],
@@ -540,7 +568,7 @@ export async function upsertCatalogDocument(
   request: AdminRequest<unknown>,
   firestore: Firestore,
 ): Promise<UpsertResult> {
-  const caller = requireRole(request, ...CATALOG_ROLES);
+  const caller = requireRole(request, ...(entity.roles ?? CATALOG_ROLES));
   const fields = { ...COMMON_FIELDS, ...entity.fields };
   const editable = Object.keys(fields);
   const { id, platform, reason, values } = parseUpsert(entity, fields, request.data);
@@ -551,6 +579,10 @@ export async function upsertCatalogDocument(
   const ref: DocumentReference = firestore.collection(entity.collection).doc(id);
 
   return firestore.runTransaction(async (transaction) => {
+    // An owner's token outlives a demotion by up to an hour; the stored record decides (#156).
+    if (caller.role === "owner" && !(await isStoredOwner(firestore, caller.uid, transaction))) {
+      throw new HttpsError("permission-denied", "Your account does not have access to this action.");
+    }
     const snapshot = await transaction.get(ref);
     const existing = snapshot.exists ? (snapshot.data() as Doc) : null;
 
@@ -598,8 +630,15 @@ export async function upsertCatalogDocument(
       }
     }
     entity.validate?.(merged, existing);
-    const { derived = {}, afterWrite } =
-      (await entity.resolve?.(merged, { transaction, firestore, id, existing })) ?? {};
+    const reader = { transaction, firestore, id, existing };
+    const { derived = {}, afterWrite } = (await entity.resolve?.(merged, reader)) ?? {};
+    if (entity.sportOf) {
+      requireCoordinated(
+        await coordinatedSports(firestore, caller, transaction),
+        await entity.sportOf(merged, reader),
+        ...(existing ? [await entity.sportOf(existing, reader)] : []),
+      );
+    }
 
     const tracked = [...editable, ...serverFields];
     const before = existing === null ? null : pick(existing, tracked);
@@ -645,14 +684,14 @@ export const upsertVenueHandler = (request: AdminRequest<unknown>, firestore: Fi
 export type CatalogListing = Partial<Record<CatalogCollection, Array<{ id: string } & Doc>>>;
 
 /**
- * `listCatalog({ collection? })`, owner or organiser. Returns every document, drafts included,
+ * `listCatalog({ collection? })`, owner, organiser or coordinator. Returns every document, drafts included,
  * ordered by `sortOrder` then id. Without `collection` it returns all five.
  */
 export async function listCatalogHandler(
   request: AdminRequest<unknown>,
   firestore: Firestore,
 ): Promise<CatalogListing> {
-  requireRole(request, ...CATALOG_ROLES);
+  requireRole(request, ...CATALOG_LIST_ROLES);
   const data =
     typeof request.data === "object" && request.data !== null && !Array.isArray(request.data)
       ? (request.data as Record<string, unknown>)
