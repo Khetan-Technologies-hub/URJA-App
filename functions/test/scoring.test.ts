@@ -8,7 +8,7 @@ import { bootstrapOwner } from "../src/admin.js";
 import { upsertSportHandler } from "../src/catalog.js";
 import { toAdminRequest, type AdminRequest } from "../src/roles.js";
 import { parseScoring, renderScore } from "../src/scoring.js";
-import { STARTER_PRESETS } from "../src/scoringPresets.js";
+import { SCORING_FIXTURES } from "./fixtures/scoring.js";
 
 /** Scoring definitions on sports (#114). Who may score is tested in coordinators and matchOrganisers. */
 const projectId = "demo-urja-functions";
@@ -71,7 +71,7 @@ beforeEach(async () => {
   assert.ok((await fetch(`http://${authHost}/emulator/v1/projects/${projectId}/accounts`, { method: "DELETE" })).ok);
   await auth.createUser({ email: OWNER, password });
   await bootstrapOwner(firestore, auth, { email: OWNER, isSample: true });
-  await upsertSportHandler(await requestAs(OWNER, sport("cricket", { scoring: STARTER_PRESETS.cricket })), firestore);
+  await upsertSportHandler(await requestAs(OWNER, sport("cricket", { scoring: SCORING_FIXTURES.cricket })), firestore);
   await upsertSportHandler(await requestAs(OWNER, sport("football")), firestore);
 });
 
@@ -81,22 +81,22 @@ after(async () => {
 
 // ---- Scoring definitions ----
 
-test("every starter preset is valid and renders within 32 characters", () => {
-  for (const [id, preset] of Object.entries(STARTER_PRESETS)) {
-    assert.deepEqual(parseScoring(preset), preset, id);
+test("every scoring fixture is valid and renders within 32 characters", () => {
+  for (const [id, scoring] of Object.entries(SCORING_FIXTURES)) {
+    assert.deepEqual(parseScoring(scoring), scoring, id);
   }
-  assert.equal(renderScore(STARTER_PRESETS.cricket.scoreTemplate, { runs: 164, wickets: 4, balls: 110 }), "164/4 (18.2)");
+  assert.equal(renderScore(SCORING_FIXTURES.cricket.scoreTemplate, { runs: 164, wickets: 4, balls: 110 }), "164/4 (18.2)");
 });
 
 test("upsertSport stores a scoring definition and returns it unchanged", async () => {
   const stored = (await firestore.collection("sports").doc("cricket").get()).data();
-  assert.deepEqual(stored?.scoring, STARTER_PRESETS.cricket);
+  assert.deepEqual(stored?.scoring, SCORING_FIXTURES.cricket);
   const football = (await firestore.collection("sports").doc("football").get()).data();
   assert.equal(football?.scoring, null);
 });
 
 test("each invalid scoring definition is refused with its own reason", async () => {
-  const base = STARTER_PRESETS.cricket;
+  const base = SCORING_FIXTURES.cricket;
   const cases: Array<[string, unknown]> = [
     ["SCORING_INVALID", { ...base, extra: 1 }],
     ["COUNTER_COUNT", { ...base, counters: [] }],
@@ -117,17 +117,17 @@ test("each invalid scoring definition is refused with its own reason", async () 
       reason,
     );
   }
-  assert.deepEqual((await firestore.collection("sports").doc("cricket").get()).data()?.scoring, STARTER_PRESETS.cricket);
+  assert.deepEqual((await firestore.collection("sports").doc("cricket").get()).data()?.scoring, SCORING_FIXTURES.cricket);
 });
 
 test("scoring can't change while a match of that sport is LIVE", async () => {
   await match("m_live", "cricket", "LIVE");
   await assert.rejects(
-    upsertSportHandler(await requestAs(OWNER, { id: "cricket", platform: "desktop", scoring: STARTER_PRESETS.basketball }), firestore),
+    upsertSportHandler(await requestAs(OWNER, { id: "cricket", platform: "desktop", scoring: SCORING_FIXTURES.basketball }), firestore),
     rejectsWith("failed-precondition", "SPORT_LIVE"),
   );
   // Other fields still change, and so does another sport's scoring.
   const renamed = await upsertSportHandler(await requestAs(OWNER, { id: "cricket", platform: "desktop", name: "Cricket T20" }), firestore);
   assert.equal(renamed.changed, true);
-  await upsertSportHandler(await requestAs(OWNER, { id: "football", platform: "desktop", scoring: STARTER_PRESETS.football }), firestore);
+  await upsertSportHandler(await requestAs(OWNER, { id: "football", platform: "desktop", scoring: SCORING_FIXTURES.football }), firestore);
 });

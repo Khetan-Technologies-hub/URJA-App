@@ -11,7 +11,10 @@
       ".git",
       "firebase-debug.log",
       "firebase-debug.*.log",
-      ".runtimeconfig.json"
+      ".runtimeconfig.json",
+      "test",
+      "test-support",
+      "lib/test"
     ]
   },
   "emulators": {

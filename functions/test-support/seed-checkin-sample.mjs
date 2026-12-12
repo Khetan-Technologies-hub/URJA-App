@@ -1,26 +1,22 @@
 #!/usr/bin/env node
 // Seeds SAMPLE venue check-in settings into the local Firestore emulator (#85), so the check-in
-// callables can be tried before the organiser dashboard exists. Emulator only: it refuses to run
-// without FIRESTORE_EMULATOR_HOST, so it can never touch production.
+// callables can be tried before the organiser dashboard exists. Local-emulator test helper
+// only (#159): it refuses to run without FIRESTORE_EMULATOR_HOST and FIREBASE_AUTH_EMULATOR_HOST.
 //
 //   npm --prefix functions run seed:checkins
-//   (or) FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 node functions/scripts/seed-checkin-sample.mjs
+//   (or) FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 node functions/test-support/seed-checkin-sample.mjs
 //
 // It writes `checkInSites/{sportId}` for each sample sport, with a `note` marking the values as
 // sample, and sets `sportId` on the matching fixtures in `matches/*`: the `sample_*` fixtures from
 // `seed:matches` and the app's demo match IDs, where those documents exist. Run `seed:matches`
 // first. Running it again overwrites the same documents.
+import { requireEmulators } from "./requireEmulators.mjs";
 import { initializeApp } from "firebase-admin/app";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
 
 const DEFAULT_EMULATOR_PROJECT = "demo-urja-functions";
 
-if (!process.env.FIRESTORE_EMULATOR_HOST) {
-  console.error(
-    "seed-checkin-sample: FIRESTORE_EMULATOR_HOST is not set. This script only seeds the emulator.",
-  );
-  process.exit(1);
-}
+requireEmulators("seed-checkin-sample");
 
 const projectId = process.env.GCLOUD_PROJECT ?? DEFAULT_EMULATOR_PROJECT;
 const firestore = getFirestore(initializeApp({ projectId }));

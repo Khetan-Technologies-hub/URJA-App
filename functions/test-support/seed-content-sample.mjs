@@ -2,7 +2,8 @@
 // Seeds the app's SAMPLE fest settings and editorial content into the local Firestore emulator
 // (#106): festConfig/current, the four era hero cards, and the demo heritage sports, legends, past
 // editions, UDAAN milestones and future champions from `DemoUrjaRepository` (copied into
-// `sample-content.json`). Emulator only: it refuses to run without FIRESTORE_EMULATOR_HOST.
+// `sample-content.json`). Local-emulator test helper
+// only (#159): it refuses to run without FIRESTORE_EMULATOR_HOST and FIREBASE_AUTH_EMULATOR_HOST.
 //
 //   npm --prefix functions run seed:content
 //
@@ -10,14 +11,12 @@
 // the Users app can show it. Real content must be entered and fact-checked through URJA Admin.
 // The era cards' check-in rewards are all +150, the real rule; the old hard-coded cards promised
 // +100…+300. Running it again overwrites the same documents.
+import { requireEmulators } from "./requireEmulators.mjs";
 import { readFileSync } from "node:fs";
 import { initializeApp } from "firebase-admin/app";
 import { FieldValue, Timestamp, getFirestore } from "firebase-admin/firestore";
 
-if (!process.env.FIRESTORE_EMULATOR_HOST) {
-  console.error("seed-content-sample: FIRESTORE_EMULATOR_HOST is not set. This script only seeds the emulator.");
-  process.exit(1);
-}
+requireEmulators("seed-content-sample");
 
 const projectId = process.env.GCLOUD_PROJECT ?? "demo-urja-functions";
 const firestore = getFirestore(initializeApp({ projectId }));

@@ -1,24 +1,22 @@
 #!/usr/bin/env node
 // Seeds SAMPLE fixtures into the local Firestore emulator's `matches/*` (#93), so the app can be
-// tested against the server without real organiser data. Emulator only: it refuses to run
-// without FIRESTORE_EMULATOR_HOST.
+// tested against the server without real organiser data. Local-emulator test helper only
+// (#159): it refuses to run without FIRESTORE_EMULATOR_HOST and FIREBASE_AUTH_EMULATOR_HOST.
 //
 //   npm --prefix functions run seed:matches
-//   (or) FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 node functions/scripts/seed-matches.mjs
+//   (or) FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 node functions/test-support/seed-matches.mjs
 //
 // Kickoff times are relative to now, so the countdowns are meaningful whenever you run it:
 // one LIVE match, upcoming matches later today, tomorrow and the day after, and one completed.
 // Every fixture ID starts with `sample_` and every stage says "(Sample)".
 // Running it again replaces the sample fixtures and leaves any other match untouched.
+import { requireEmulators } from "./requireEmulators.mjs";
 import { initializeApp } from "firebase-admin/app";
 import { getFirestore, Timestamp } from "firebase-admin/firestore";
 
 const DEFAULT_EMULATOR_PROJECT = "demo-urja-functions";
 
-if (!process.env.FIRESTORE_EMULATOR_HOST) {
-  console.error("seed-matches: FIRESTORE_EMULATOR_HOST is not set. This script only seeds the emulator.");
-  process.exit(1);
-}
+requireEmulators("seed-matches");
 
 const projectId = process.env.GCLOUD_PROJECT ?? DEFAULT_EMULATOR_PROJECT;
 const firestore = getFirestore(initializeApp({ projectId }));

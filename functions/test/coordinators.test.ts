@@ -13,7 +13,7 @@ import {
   listCoordinatorsHandler,
 } from "../src/coordinators.js";
 import { toAdminRequest } from "../src/roles.js";
-import { STARTER_PRESETS } from "../src/scoringPresets.js";
+import { SCORING_FIXTURES } from "./fixtures/scoring.js";
 import { nextSecond, password, projectId, rejectsWith, sport, staffHelpers } from "./staffHelpers.js";
 
 /** Sports coordinators (#156): assignment, pending by email, token revocation and match updates. */
@@ -47,7 +47,7 @@ beforeEach(async () => {
   for (const email of [OWNER, COACH, DESK]) await auth.createUser({ email, password });
   await bootstrapOwner(firestore, auth, { email: OWNER, isSample: true });
   await setAdminRoleHandler(await h.requestAs(OWNER, { email: DESK, role: "desk", platform: "desktop" }), firestore, auth);
-  await upsertSportHandler(await h.requestAs(OWNER, sport("cricket", { scoring: STARTER_PRESETS.cricket })), firestore);
+  await upsertSportHandler(await h.requestAs(OWNER, sport("cricket", { scoring: SCORING_FIXTURES.cricket })), firestore);
   await upsertSportHandler(await h.requestAs(OWNER, sport("football")), firestore);
 });
 
@@ -251,7 +251,7 @@ test("getScoringDefinitions gives coordinators their sports", async () => {
   await assignSportCoordinatorHandler(await h.requestAs(OWNER, assign("cricket", COACH)), firestore, auth);
   const mine = await getScoringDefinitionsHandler(await h.requestAs(COACH, {}), firestore);
   assert.deepEqual(mine.sports.map((entry) => entry.id), ["cricket"]);
-  assert.deepEqual(mine.sports[0].scoring, STARTER_PRESETS.cricket);
+  assert.deepEqual(mine.sports[0].scoring, SCORING_FIXTURES.cricket);
   const all = await getScoringDefinitionsHandler(await h.requestAs(OWNER, {}), firestore);
   assert.deepEqual(all.sports.map((entry) => [entry.id, entry.scoring === null]), [["cricket", false], ["football", true]]);
   await assert.rejects(getScoringDefinitionsHandler(await h.requestAs(DESK, {}), firestore), rejectsWith("permission-denied"));

@@ -1,12 +1,12 @@
-import type { Scoring, ScoringButton, ScoringCounter } from "./scoring.js";
+import type { Scoring, ScoringButton, ScoringCounter } from "../../src/scoring.js";
 
 /**
- * Starter scoring definitions (#114), seeded onto the SAMPLE sports by `seed:catalog`. URJA Admin
- * (#19) offers the same presets to copy and edit. Every one passes `parseScoring`.
+ * TEST DATA ONLY (#159): scoring definitions for the tests and the emulator catalogue seed
+ * (`test-support/seed-catalog-sample.mjs`). Not shipped and not offered to anyone: real sports get
+ * their scoring from the owner through URJA Admin (Decision 5, #156). Every one passes `parseScoring`.
  *
- * Counters only move by whole steps, so a few sports are approximations an organiser may adjust:
- * badminton counts games won with the points of the current game shown in brackets (a "Next game"
- * button isn't possible, as counters can't be reset), and chess counts board wins and draws.
+ * Counters only move by whole steps, so a few sports are approximations: badminton counts games won
+ * with the points of the current game shown in brackets, and chess counts board wins and draws.
  */
 function counter(key: string, label: string, main = false, display: ScoringCounter["display"] = "NUMBER"): ScoringCounter {
   return { key, label, display, main };
@@ -36,7 +36,7 @@ const points = (...steps: number[]): Scoring => ({
   scoreTemplate: "{points}",
 });
 
-export const STARTER_PRESETS: Record<string, Scoring> = {
+export const SCORING_FIXTURES: Record<string, Scoring> = {
   cricket: {
     counters: [counter("runs", "Runs", true), counter("wickets", "Wickets"), counter("balls", "Balls", false, "OVERS_FROM_BALLS")],
     buttons: [

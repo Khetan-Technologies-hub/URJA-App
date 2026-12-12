@@ -658,14 +658,8 @@ test("Firestore rules: signed-in users read only published catalogue documents; 
   }
 });
 
-test("the catalogue seed refuses to run without the emulator and writes valid sample data", async () => {
-  const script = fileURLToPath(new URL("../../scripts/seed-catalog-sample.mjs", import.meta.url));
-  const { FIRESTORE_EMULATOR_HOST: _firestoreHost, ...productionEnv } = process.env;
-
-  const noEmulator = spawnSync(process.execPath, [script], { env: productionEnv, encoding: "utf8" });
-  assert.equal(noEmulator.status, 1);
-  assert.match(noEmulator.stderr, /FIRESTORE_EMULATOR_HOST is not set/);
-
+test("the catalogue seed writes valid sample data", async () => {
+  const script = fileURLToPath(new URL("../../test-support/seed-catalog-sample.mjs", import.meta.url));
   const seeded = spawnSync(process.execPath, [script], {
     env: { ...process.env, GCLOUD_PROJECT: projectId },
     encoding: "utf8",

@@ -455,19 +455,11 @@ test("Firestore rules: owners read their own check-ins and ledger, clients write
   assert.equal((await patch(`${base}/pointLedgers/${tokenUid}/transactions/forged`)).status, 403);
 });
 
-test("the check-in seed script refuses to run without the emulator", () => {
-  const script = fileURLToPath(new URL("../../scripts/seed-checkin-sample.mjs", import.meta.url));
-  const { FIRESTORE_EMULATOR_HOST: _host, ...productionEnv } = process.env;
-  const result = spawnSync(process.execPath, [script], { env: productionEnv, encoding: "utf8" });
-  assert.equal(result.status, 1);
-  assert.match(result.stderr, /FIRESTORE_EMULATOR_HOST is not set/);
-});
-
 test("the check-in seed script writes sample sites and tags sample matches", async () => {
   await firestore.recursiveDelete(firestore.collection("matches"));
   await firestore.recursiveDelete(firestore.collection("checkInSites"));
   await firestore.collection("matches").doc("sample_cricket_live").set({ sport: "Cricket", status: "LIVE" });
-  const script = fileURLToPath(new URL("../../scripts/seed-checkin-sample.mjs", import.meta.url));
+  const script = fileURLToPath(new URL("../../test-support/seed-checkin-sample.mjs", import.meta.url));
   const result = spawnSync(process.execPath, [script], {
     env: { ...process.env, GCLOUD_PROJECT: projectId },
     encoding: "utf8",

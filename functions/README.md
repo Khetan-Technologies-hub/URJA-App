@@ -22,12 +22,19 @@ integer `pointsReward`, and string-array `options`; `officialAnswer` is optional
 only after completion. A completed match also stores `officialWinner`, `officialBonusAnswers`
 (question ID to selected option), `resultPostedAt`, and `updatedAt`.
 
+## Seed helpers (local emulators only)
+
+No sample data or scoring presets ship with the functions (Decision 5, #159). The seed scripts are
+test helpers in `test-support/`, which `firebase.json` keeps out of deploys along with `test/`.
+Each refuses to run, and writes nothing, unless both `FIRESTORE_EMULATOR_HOST` and
+`FIREBASE_AUTH_EMULATOR_HOST` are set, e.g. inside
+`firebase emulators:exec --only firestore,auth` or with both exported for running emulators.
+
 ## Sample fixtures (emulator only)
 
-`npm run seed:matches` (with `FIRESTORE_EMULATOR_HOST` set) writes five sample fixtures, IDs
-`sample_*` and stages marked "(Sample)", with kickoff times relative to now: one LIVE, three
-upcoming across three days, one completed. It refuses to run without the emulator and replaces
-only `sample_*` documents.
+`npm run seed:matches` (see "Seed helpers") writes five sample fixtures, IDs `sample_*` and stages
+marked "(Sample)", with kickoff times relative to now: one LIVE, three upcoming across three days,
+one completed. It replaces only `sample_*` documents.
 
 ## Callables
 
@@ -201,7 +208,7 @@ doesn't track location between the two steps.
 | Path | Fields | Written by |
 |---|---|---|
 | `checkInSites/{sportId}` | `lat` (−90…90), `lng` (−180…180), `radiusMeters` (integer 25–2000), `minStayMinutes` (integer 0–480), `isSample`, `updatedAt`, `updatedBy?` | `upsertCheckInSite` (#103), or `seed:checkins` in the emulator (`isSample: true`) |
-| `matches/{matchId}.sportId` | Optional string: lowercase letters, digits and `_`, 1–64 characters, e.g. `athletics_400m` | Organiser tooling (future); `seed:checkins` now |
+| `matches/{matchId}.sportId` | Optional string: lowercase letters, digits and `_`, 1–64 characters, e.g. `athletics_400m` | Organiser tooling (future); `seed:checkins` in the emulator |
 | `checkIns/{uid}/matches/{matchId}` | `matchId`, `sportId`, `status` (`PENDING` or `VERIFIED`), `startedAt`, `startDistanceMeters`, `minStayMinutes` (copied at start), `claimableAt`, `verifiedAt?`, `claimDistanceMeters?`, `pointsAwarded` | The check-in callables |
 | `pointLedgers/{uid}/transactions/checkin_{matchId}` | `source: "ATTENDANCE"`, `pointsDelta: 150`, `title`, `matchId`, `createdAt` | `claimVenueCheckIn` |
 
@@ -270,11 +277,10 @@ A malformed `matchId` is rejected with `invalid-argument` and no reason code.
 
 ### Sample settings (emulator only)
 
-`npm run seed:checkins` (with `FIRESTORE_EMULATOR_HOST` set) writes sample `checkInSites` for each
-sample sport, each with a `note` marking it as sample, and sets `sportId` on the `sample_*` fixtures
-from `seed:matches` and on any of the app's demo match IDs present. Run `seed:matches` first. It
-refuses to run without the emulator. Real coordinates come from the organisers through the
-dashboard.
+`npm run seed:checkins` (see "Seed helpers") writes sample `checkInSites` for each sample sport,
+each with a `note` marking it as sample, and sets `sportId` on the `sample_*` fixtures from
+`seed:matches` and on any of the app's demo match IDs present. Run `seed:matches` first. Real
+coordinates come from the organisers through the dashboard.
 
 ### Check-in site settings (#103)
 
@@ -578,9 +584,9 @@ and a stable `details.reason`: `SCORING_INVALID`, `COUNTER_COUNT`, `DUPLICATE_CO
 While any match with that `sportId` is `LIVE`, changing `scoring` is refused with
 `failed-precondition` and `details.reason: SPORT_LIVE`. Other sport fields can still change.
 
-`src/scoringPresets.ts` has starter definitions for cricket, football, hockey, basketball, kabaddi,
-kho-kho, badminton, wrestling and chess; `seed:catalog` puts them on the sample sports (build
-first).
+There are no scoring presets: the owner enters each sport's scoring through URJA Admin. The tests'
+scoring definitions live in `test/fixtures/scoring.ts`; `seed:catalog` puts them on the sample
+sports in the emulator (build first).
 
 ### Sample catalogue (emulator only)
 
@@ -590,8 +596,7 @@ first).
 - every document is `isSample: true` and `published: true`
 - event slot counts and venue coordinates are the demo values, not real ones
 
-It refuses to run without `FIRESTORE_EMULATOR_HOST`. Running it again overwrites the same
-documents.
+It is a test helper (see "Seed helpers"). Running it again overwrites the same documents.
 
 ## Fest settings and content (#106)
 
@@ -630,8 +635,8 @@ create or merge; audited; `published`, `isSample` and `sortOrder` on every docum
 `listContent({ collection? })` (owner or organiser) returns every document, drafts included, with
 these fields.
 
-`npm run seed:content` writes the demo content (`scripts/sample-content.json`, extracted from
-`DemoUrjaRepository`) plus `festConfig/current` and the four era cards to the emulator. Everything
+`npm run seed:content` (see "Seed helpers") writes the demo content
+(`test-support/sample-content.json`, extracted from `DemoUrjaRepository`) plus `festConfig/current` and the four era cards to the emulator. Everything
 is `isSample: true`, published and marked fact-checked by the seed. The era cards all offer +150 for
 check-in, the real rule.
 
