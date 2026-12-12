@@ -84,9 +84,13 @@ test("assigning a sport never lowers an owner, raises desk, and repeating it cha
   assert.equal(desk.role, "coordinator");
   const again = await assignSportCoordinatorHandler(await h.requestAs(OWNER, assign("cricket", DESK)), firestore, auth);
   assert.equal(again.changed, false);
-  // Losing the last sport doesn't give desk back: the role was replaced.
+  // Losing the last sport gives the desk role back: an assignment never takes away a role it raised.
   const removed = await assignSportCoordinatorHandler(await h.requestAs(OWNER, assign("cricket", DESK, false)), firestore, auth);
-  assert.equal(removed.role, null);
+  assert.equal(removed.role, "desk");
+  const record = (await firestore.collection("adminUsers").doc((await auth.getUserByEmail(DESK)).uid).get()).data();
+  assert.deepEqual([record?.role, record?.active, record?.baseRole], ["desk", true, undefined]);
+  const desk2 = await h.signIn(DESK);
+  assert.deepEqual([desk2.claims.role, desk2.claims.sportIds], ["desk", undefined]);
 });
 
 test("only an owner can assign, and the sport must exist", async () => {

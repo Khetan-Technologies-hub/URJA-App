@@ -429,8 +429,11 @@ edit their events and teams, score their matches, and pick each match's **organi
 
 The role follows from what an account holds: one sport or more makes it `coordinator`; otherwise
 one match or more makes it `scorer`; with neither, `coordinator` and `scorer` lose the role.
-`owner` (and a legacy `organiser`) keep theirs; `desk` and `viewer` are raised by an assignment.
+`owner` (and a legacy `organiser`) keep theirs; `desk` and `viewer` are raised by an assignment,
+and the earlier role is kept in `adminUsers/{uid}.baseRole` and given back when the last sport and
+match are gone, so a coordinator can't take away a desk worker's role by picking and dropping them.
 So a coordinator who loses their last sport but still organises a match becomes `scorer`.
+`setAdminRole` clears `baseRole` along with the sports and matches.
 
 Access checks read the stored data, not the token: coordinator sports from
 `adminUsers/{uid}.sportIds`, organisers from `matches/{id}.organiserUids`. A removal takes effect

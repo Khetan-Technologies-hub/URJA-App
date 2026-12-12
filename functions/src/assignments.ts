@@ -15,7 +15,9 @@ import { claimsForRole, isAdminRole, type AdminAuth, type AdminRole } from "./ro
  *
  * The role follows from what an account holds: one sport or more makes it `coordinator`, one match
  * or more makes it `scorer` (shown "Match organiser"), and nothing makes it lose either. Owners and
- * legacy organisers keep their role; desk and viewer are raised by an assignment.
+ * legacy organisers keep their role. Desk and viewer are raised by an assignment, and the raised
+ * account's earlier role is kept in `adminUsers/{uid}.baseRole`, so it gets that role back when its
+ * last sport and match are gone: an assignment never takes away a role it didn't grant.
  *
  * Access checks read these documents, not the token, so a removal takes effect at once.
  */
@@ -53,13 +55,31 @@ export async function findUser(auth: Auth, email: string): Promise<UserRecord | 
   }
 }
 
-/** The role an account ends with after its sports or matches change. */
-export function nextRole(current: AdminRole | null, sportIds: string[], organisesMatches: boolean): AdminRole | null {
+/** Roles that come only from assignments. */
+const ASSIGNED: ReadonlySet<AdminRole> = new Set(["coordinator", "scorer"]);
+
+/**
+ * The role an account ends with after its sports or matches change. [base] is the role it had
+ * before an assignment raised it (desk or viewer), which it gets back when nothing is left.
+ */
+export function nextRole(
+  current: AdminRole | null,
+  base: AdminRole | null,
+  sportIds: string[],
+  organisesMatches: boolean,
+): AdminRole | null {
   if (current !== null && ABOVE_ASSIGNMENTS.has(current)) return current;
   if (sportIds.length > 0) return "coordinator";
   if (organisesMatches) return "scorer";
-  // Nothing left: coordinators and organisers lose the role; desk and viewer keep theirs.
-  return current === "coordinator" || current === "scorer" ? null : current;
+  return current !== null && ASSIGNED.has(current) ? base : current;
+}
+
+/** The stored role an assignment raised the account from, if any. */
+function baseRoleOf(data: Record<string, unknown> | undefined): AdminRole | null {
+  const base = data?.baseRole;
+  return isAdminRole(base) && !ASSIGNED.has(base as AdminRole) && !ABOVE_ASSIGNMENTS.has(base as AdminRole)
+    ? (base as AdminRole)
+    : null;
 }
 
 function activeRole(data: Record<string, unknown> | undefined): AdminRole | null {
@@ -142,6 +162,7 @@ export async function applyAccountChange(
 
     const data = snapshot.data();
     const currentRole = activeRole(data);
+    const baseRole = currentRole !== null && ASSIGNED.has(currentRole) ? baseRoleOf(data) : null;
     const currentSports = stringsOf(data?.sportIds).sort();
     const pendingSports = stringsOf(pending.data()?.sportIds);
     const currentMatches = organised.docs.map((document) => document.id);
@@ -155,7 +176,7 @@ export async function applyAccountChange(
       else matchIds.delete(change.match.ref.id);
     }
     sportIds.sort();
-    const role = nextRole(currentRole, sportIds, matchIds.size > 0);
+    const role = nextRole(currentRole, baseRole, sportIds, matchIds.size > 0);
     const appliedPending = pending.exists || invited.size > 0;
     const lostMatches = currentMatches.filter((id) => !matchIds.has(id));
     const gainedMatches = [...matchIds].filter((id) => !currentMatches.includes(id));
@@ -197,6 +218,12 @@ export async function applyAccountChange(
             ? { grantedBy: audit.actor.uid, grantedAt: now, revokedBy: FieldValue.delete(), revokedAt: FieldValue.delete() }
             : {}),
           ...(role === null && currentRole !== null ? { revokedBy: audit.actor.uid, revokedAt: now } : {}),
+          // Remember the role an assignment raised the account from; drop it once that role is back.
+          ...(role !== null && ASSIGNED.has(role)
+            ? currentRole !== null && !ASSIGNED.has(currentRole) && !ABOVE_ASSIGNMENTS.has(currentRole)
+              ? { baseRole: currentRole }
+              : {}
+            : { baseRole: FieldValue.delete() }),
         },
         { merge: true },
       );

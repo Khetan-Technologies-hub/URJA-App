@@ -156,6 +156,7 @@ async function applyRoleChange(
             grantedAt: now,
             active: true,
             sportIds: FieldValue.delete(),
+            baseRole: FieldValue.delete(),
             // A re-grant ends any earlier revoke, so its fields must not survive the merge.
             revokedBy: FieldValue.delete(),
             revokedAt: FieldValue.delete(),
@@ -166,6 +167,7 @@ async function applyRoleChange(
             role: null,
             active: false,
             sportIds: FieldValue.delete(),
+            baseRole: FieldValue.delete(),
             revokedBy: change.actor.uid,
             revokedAt: now,
           },

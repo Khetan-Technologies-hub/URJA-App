@@ -122,6 +122,16 @@ test("roles: owners and coordinators keep theirs, desk is raised, and a coordina
   assert.deepEqual([fallback.role, fallback.sportIds, fallback.matchIds], ["scorer", [], ["m_football"]]);
   const coach = await h.signIn(COACH);
   assert.deepEqual([coach.claims.role, coach.claims.sportIds], ["scorer", undefined]);
+
+  // A coordinator who picks a desk worker and then drops them can't take the desk role away.
+  await assignSportCoordinatorHandler(
+    await h.requestAs(OWNER, { sportId: "cricket", email: COACH, assign: true, platform: "desktop" }),
+    firestore,
+    auth,
+  );
+  const dropped = await assignAs(COACH, "m_cricket", DESK, false);
+  assert.deepEqual([dropped.role, dropped.matchIds], ["desk", []]);
+  assert.equal((await h.signIn(DESK)).claims.role, "desk");
 });
 
 test("a never-signed-in email waits on the match and becomes an organiser on first sign-in", async () => {

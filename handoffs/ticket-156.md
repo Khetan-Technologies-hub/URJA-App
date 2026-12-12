@@ -26,7 +26,7 @@ The server now enforces the Manager's 10 Dec role model.
 
 **Server (`functions/src`)**
 - `assignments.ts` (new): the shared assignment logic.
-  - `nextRole` works out the role: owners and legacy organisers keep theirs; one sport or more gives `coordinator`; otherwise one match or more gives `scorer`; otherwise a coordinator or scorer has no role.
+  - `nextRole` works out the role: owners and legacy organisers keep theirs; one sport or more gives `coordinator`; otherwise one match or more gives `scorer`; otherwise a coordinator or scorer goes back to the role it was raised from (`baseRole`, desk or viewer), or has no role.
   - `applyAccountChange` writes the record, the match lists, pending clean-up and the audit entry in one transaction. It then sets the claims and revokes tokens when access was lost.
   - Also: `applyPendingAssignments`, `coordinatedSports` and `requireCoordinated`.
 - `coordinators.ts` (new):
@@ -55,7 +55,7 @@ The server now enforces the Manager's 10 Dec role model.
 **Tests (`functions/test`)**
 - `coordinators.test.ts` (new, 14 tests):
   - assign and remove, with record, claims and audit;
-  - never lowers an owner, and raises desk;
+  - never lowers an owner, raises desk, and gives desk back when the last sport goes;
   - owner-only access;
   - pending by email, both through the trigger and through `getMyAdminProfile`;
   - pending records folded in on a later change;
@@ -67,7 +67,7 @@ The server now enforces the Manager's 10 Dec role model.
 - `matchOrganisers.test.ts` (new, 9 tests):
   - the role is gained and lost with matches;
   - who may pick organisers (owner, the sport's coordinator, other coordinators, organiser, desk, a match with no sport);
-  - role precedence, including the coordinator → organiser fallback;
+  - role precedence, including the coordinator → organiser fallback, and a desk worker dropped by a coordinator keeping desk;
   - pending email → first sign-in, withdrawing an invitation, and the listings;
   - the `listMatchOrganisers` matrix;
   - the `publishMatchUpdate` matrix with immediate removal;
@@ -126,7 +126,7 @@ The server now enforces the Manager's 10 Dec role model.
 The developer agreed to these at kickoff; they were the defaults offered.
 
 1. **`organiser` is only partly retired.** `setAdminRole` no longer grants it. Callables outside this ticket still accept an existing organiser: announcements, content, check-in sites, and `listCatalog`. The callables this ticket names follow the ticket's matrix, so an organiser loses fixture, event, team and sport writes and must be listed on a match to score it.
-2. **Fallback role.** A coordinator who loses their last sport but still organises matches becomes `scorer` (Match organiser). A desk or viewer raised by an assignment doesn't get that role back when the assignment ends.
+2. **Fallback role.** A coordinator who loses their last sport but still organises matches becomes `scorer` (Match organiser). A desk or viewer raised by an assignment gets that role back when its last sport and match are gone: the earlier role is kept in `adminUsers/{uid}.baseRole` (fixed after manager review, so a coordinator can't strip a desk worker's role by picking and dropping them). `setAdminRole` clears `baseRole`.
 3. **Stored data, not the token.** Access is decided from `adminUsers/{uid}.sportIds` and `matches/{id}.organiserUids`. Only `owner` is trusted from the role claim, so removals bite immediately, and a newly picked organiser can score before their token refreshes.
 4. **`setAdminRole` is the "remove all access" path.** Any role it sets clears coordinator sports and match listings, and signs the account out unless it became owner. This keeps a desk or viewer from holding stale sports.
 5. **Extra fields.**
