@@ -12,6 +12,7 @@ import {
   getScoringDefinitionsHandler,
   listCoordinatorsHandler,
 } from "../src/coordinators.js";
+import { toAdminRequest } from "../src/roles.js";
 import { STARTER_PRESETS } from "../src/scoringPresets.js";
 import { nextSecond, password, projectId, rejectsWith, sport, staffHelpers } from "./staffHelpers.js";
 
@@ -254,4 +255,31 @@ test("getScoringDefinitions gives coordinators their sports", async () => {
   const all = await getScoringDefinitionsHandler(await h.requestAs(OWNER, {}), firestore);
   assert.deepEqual(all.sports.map((entry) => [entry.id, entry.scoring === null]), [["cricket", false], ["football", true]]);
   await assert.rejects(getScoringDefinitionsHandler(await h.requestAs(DESK, {}), firestore), rejectsWith("permission-denied"));
+});
+
+test("a demoted owner's old token is refused at once, and their refresh tokens are revoked", async () => {
+  await setAdminRoleHandler(await h.requestAs(OWNER, { email: COACH, role: "owner", platform: "desktop" }), firestore, auth);
+  const stale = await h.signIn(COACH);
+  assert.equal(stale.claims.role, "owner");
+  const asStale = (data: unknown) => toAdminRequest(data, { uid: stale.uid, token: stale.claims });
+  const before = await h.revokedAt(COACH);
+  await nextSecond();
+  await setAdminRoleHandler(await h.requestAs(OWNER, { email: COACH, role: "viewer", platform: "desktop" }), firestore, auth);
+  assert.notEqual(await h.revokedAt(COACH), before, "losing owner must revoke refresh tokens");
+
+  // The ID token still says owner until it expires; the stored record decides.
+  await assert.rejects(
+    setAdminRoleHandler(asStale({ email: COACH, role: "owner", platform: "desktop" }), firestore, auth),
+    rejectsWith("permission-denied"),
+  );
+  await assert.rejects(assignSportCoordinatorHandler(asStale(assign("cricket", DESK)), firestore, auth), rejectsWith("permission-denied"));
+  await assert.rejects(listCoordinatorsHandler(asStale({}), firestore), rejectsWith("permission-denied"));
+  await assert.rejects(upsertSportHandler(asStale(sport("hockey")), firestore), rejectsWith("permission-denied"));
+  await h.match("m_cricket", "cricket");
+  await assert.rejects(
+    h.publishWith(stale, { matchId: "m_cricket", status: "LIVE" }),
+    rejectsWith("permission-denied", "NOT_MATCH_ORGANISER"),
+  );
+  assert.equal((await h.record(COACH))?.role, "viewer");
+  assert.equal((await h.auditActions("setAdminRole")).filter((entry) => entry.actorUid === stale.uid).length, 0);
 });

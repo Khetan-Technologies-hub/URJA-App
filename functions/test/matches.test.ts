@@ -107,6 +107,8 @@ beforeEach(async () => {
     const existing = await firestore.collection(collectionName).get();
     await Promise.all(existing.docs.map((document) => document.ref.delete()));
   }
+  // The owner test caller has a stored owner record: publishMatchUpdate reads it, not the claim (#156).
+  await firestore.collection("adminUsers").doc("organizer-1").set({ role: "owner", active: true });
 });
 
 after(async () => {

@@ -3,7 +3,7 @@ import { FieldValue, type DocumentReference, type Firestore, type Transaction } 
 import type { Auth, UserRecord } from "firebase-admin/auth";
 import { HttpsError } from "firebase-functions/v2/https";
 import { writeAuditEntry, type AuditActor, type AuditPlatform } from "./audit.js";
-import { claimsForRole, isAdminRole, type AdminAuth, type AdminRole } from "./roles.js";
+import { claimsForRole, isAdminRole, requireRole, type AdminAuth, type AdminRequest, type AdminRole } from "./roles.js";
 
 /**
  * Sports coordinators and per-match organisers (#156, Manager decision of 10 Dec 2026).
@@ -86,19 +86,42 @@ function activeRole(data: Record<string, unknown> | undefined): AdminRole | null
   return data?.active === true && isAdminRole(data.role) ? (data.role as AdminRole) : null;
 }
 
+async function storedRole(firestore: Firestore, uid: string, transaction?: Transaction) {
+  const ref = firestore.collection(ADMIN_USERS_COLLECTION).doc(uid);
+  const data = (transaction ? await transaction.get(ref) : await ref.get()).data();
+  return { role: activeRole(data), data };
+}
+
 /**
- * The sports a caller coordinates, from their stored record: `null` means every sport (owner).
- * A caller whose record is no longer an active coordinator gets an empty list.
+ * Whether [uid]'s stored record is an active owner. An ID token keeps its `owner` claim for up to
+ * an hour after the owner is demoted, so owner access is checked against the record, not the token.
+ */
+export async function isStoredOwner(firestore: Firestore, uid: string, transaction?: Transaction): Promise<boolean> {
+  return (await storedRole(firestore, uid, transaction)).role === "owner";
+}
+
+/** `requireRole(request, "owner")`, then the same check against the caller's stored record. */
+export async function requireOwner(request: AdminRequest<unknown>, firestore: Firestore): Promise<AdminAuth> {
+  const caller = requireRole(request, "owner");
+  if (!(await isStoredOwner(firestore, caller.uid))) {
+    throw new HttpsError("permission-denied", "Your account does not have access to this action.");
+  }
+  return caller;
+}
+
+/**
+ * The sports a caller coordinates, from their stored record: `null` means every sport (a stored
+ * owner). A caller whose record is no longer an active coordinator gets an empty list, whatever
+ * their token says.
  */
 export async function coordinatedSports(
   firestore: Firestore,
   caller: AdminAuth,
   transaction?: Transaction,
 ): Promise<string[] | null> {
-  if (caller.role === "owner") return null;
-  const ref = firestore.collection(ADMIN_USERS_COLLECTION).doc(caller.uid);
-  const data = (transaction ? await transaction.get(ref) : await ref.get()).data();
-  return activeRole(data) === "coordinator" ? stringsOf(data?.sportIds) : [];
+  const { role, data } = await storedRole(firestore, caller.uid, transaction);
+  if (role === "owner") return null;
+  return role === "coordinator" ? stringsOf(data?.sportIds) : [];
 }
 
 /** Refuses a coordinator acting outside their sports. `sports === null` (owner) allows all. */

@@ -9,7 +9,7 @@ import {
 } from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/v2/https";
 import { parsePlatform, parseReason, writeAuditEntry } from "./audit.js";
-import { coordinatedSports, requireCoordinated } from "./assignments.js";
+import { coordinatedSports, isStoredOwner, requireCoordinated } from "./assignments.js";
 import { requireRole, type AdminRequest, type AdminRole } from "./roles.js";
 
 /**
@@ -579,6 +579,10 @@ export async function upsertCatalogDocument(
   const ref: DocumentReference = firestore.collection(entity.collection).doc(id);
 
   return firestore.runTransaction(async (transaction) => {
+    // An owner's token outlives a demotion by up to an hour; the stored record decides (#156).
+    if (caller.role === "owner" && !(await isStoredOwner(firestore, caller.uid, transaction))) {
+      throw new HttpsError("permission-denied", "Your account does not have access to this action.");
+    }
     const snapshot = await transaction.get(ref);
     const existing = snapshot.exists ? (snapshot.data() as Doc) : null;
 
@@ -628,7 +632,7 @@ export async function upsertCatalogDocument(
     entity.validate?.(merged, existing);
     const reader = { transaction, firestore, id, existing };
     const { derived = {}, afterWrite } = (await entity.resolve?.(merged, reader)) ?? {};
-    if (entity.sportOf && caller.role !== "owner") {
+    if (entity.sportOf) {
       requireCoordinated(
         await coordinatedSports(firestore, caller, transaction),
         await entity.sportOf(merged, reader),

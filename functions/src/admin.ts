@@ -8,7 +8,7 @@ import {
   type AuditActor,
   type AuditPlatform,
 } from "./audit.js";
-import { ADMIN_USERS_COLLECTION, PENDING_COORDINATORS_COLLECTION, pendingId, stringsOf } from "./assignments.js";
+import { ADMIN_USERS_COLLECTION, PENDING_COORDINATORS_COLLECTION, pendingId, requireOwner, stringsOf } from "./assignments.js";
 import {
   GRANTABLE_ROLES,
   claimsForRole,
@@ -118,7 +118,7 @@ async function applyRoleChange(
   const recordRef = firestore.collection(ADMIN_USERS_COLLECTION).doc(user.uid);
 
   const pendingRef = firestore.collection(PENDING_COORDINATORS_COLLECTION).doc(pendingId(change.email));
-  const { changed, lostAssignments } = await firestore.runTransaction(async (transaction) => {
+  const { changed, lostAssignments, lostOwner } = await firestore.runTransaction(async (transaction) => {
     const snapshot = await transaction.get(recordRef);
     const organised = await transaction.get(
       firestore.collection("matches").where("organiserUids", "array-contains", user.uid),
@@ -126,7 +126,7 @@ async function applyRoleChange(
     const pending = await transaction.get(pendingRef);
     const current = snapshot.data();
     const currentRole = current?.active === true && isAdminRole(current.role) ? current.role : null;
-    if (currentRole === role) return { changed: false, lostAssignments: false };
+    if (currentRole === role) return { changed: false, lostAssignments: false, lostOwner: false };
 
     const sportIds = stringsOf(current?.sportIds);
     const matchIds = organised.docs.map((document) => document.id).sort();
@@ -182,12 +182,17 @@ async function applyRoleChange(
       after,
       reason: change.reason,
     });
-    return { changed: true, lostAssignments: sportIds.length > 0 || matchIds.length > 0 };
+    return {
+      changed: true,
+      lostAssignments: sportIds.length > 0 || matchIds.length > 0,
+      lostOwner: currentRole === "owner",
+    };
   });
 
   const { sportIds: _sports, ...claims } = claimsForRole(user.customClaims, role);
   await auth.setCustomUserClaims(user.uid, changed ? claims : claimsForRole(user.customClaims, role));
-  if (lostAssignments && role !== "owner") await auth.revokeRefreshTokens(user.uid);
+  // Losing owner, sports or matches signs the account out; access checks already read the record.
+  if ((lostAssignments || lostOwner) && role !== "owner") await auth.revokeRefreshTokens(user.uid);
   return { uid: user.uid, role, changed };
 }
 
@@ -197,7 +202,7 @@ export async function setAdminRoleHandler(
   firestore: Firestore,
   auth: Auth,
 ): Promise<SetAdminRoleResult> {
-  const caller = requireRole(request, "owner");
+  const caller = await requireOwner(request, firestore);
   const input = parseSetAdminRole(request.data);
   const user = await findUserByEmail(auth, input.email);
 
@@ -281,7 +286,7 @@ export async function listAdminUsersHandler(
   request: AdminRequest<unknown>,
   firestore: Firestore,
 ): Promise<{ users: AdminUserEntry[] }> {
-  requireRole(request, "owner");
+  await requireOwner(request, firestore);
   const snapshot = await firestore.collection(ADMIN_USERS_COLLECTION).get();
   const users = snapshot.docs.map((document): AdminUserEntry => {
     const data = document.data();

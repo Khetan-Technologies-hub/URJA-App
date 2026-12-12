@@ -11,6 +11,7 @@ import {
   findUser,
   parseEmail,
   pendingId,
+  requireOwner,
   stringsOf,
   type AssignmentState,
 } from "./assignments.js";
@@ -50,7 +51,7 @@ export async function assignSportCoordinatorHandler(
   firestore: Firestore,
   auth: Auth,
 ): Promise<AssignmentState> {
-  const caller = requireRole(request, "owner");
+  const caller = await requireOwner(request, firestore);
   const input = parseAssign(request.data);
   const sport = await firestore.collection("sports").doc(input.sportId).get();
   if (!sport.exists) {
@@ -124,7 +125,7 @@ export async function listCoordinatorsHandler(
   request: AdminRequest<unknown>,
   firestore: Firestore,
 ): Promise<{ coordinators: CoordinatorEntry[] }> {
-  requireRole(request, "owner");
+  await requireOwner(request, firestore);
   const [accounts, pending] = await Promise.all([
     firestore.collection(ADMIN_USERS_COLLECTION).get(),
     firestore.collection(PENDING_COORDINATORS_COLLECTION).get(),

@@ -20,7 +20,7 @@ The server now enforces the Manager's 10 Dec role model.
 
 - **Retired.** Per-sport scorers (`assignSportScorer`, `listScorers`, `pendingScorers`) are removed, and `setAdminRole` no longer grants `organiser`.
 - **Checked against stored data.** Coordinator sports and match organisers are read from the stored documents, not the token, so a removal takes effect at once.
-- **Audit and sign-out.** Every assignment change is audited, and losing any access revokes refresh tokens.
+- **Audit and sign-out.** Every assignment change is audited, and losing any access (owner included) revokes refresh tokens.
 
 ## Files changed
 
@@ -53,7 +53,7 @@ The server now enforces the Manager's 10 Dec role model.
 - `scorers.ts`: deleted.
 
 **Tests (`functions/test`)**
-- `coordinators.test.ts` (new, 14 tests):
+- `coordinators.test.ts` (new, 15 tests):
   - assign and remove, with record, claims and audit;
   - never lowers an owner, raises desk, and gives desk back when the last sport goes;
   - owner-only access;
@@ -63,7 +63,8 @@ The server now enforces the Manager's 10 Dec role model.
   - revoke fields cleared on a re-grant;
   - `setAdminRole` clears sports;
   - the `publishMatchUpdate` matrix, including a removal biting with the old token;
-  - scoring definitions.
+  - scoring definitions;
+  - a demoted owner's unexpired token refused at once, with refresh tokens revoked.
 - `matchOrganisers.test.ts` (new, 9 tests):
   - the role is gained and lost with matches;
   - who may pick organisers (owner, the sport's coordinator, other coordinators, organiser, desk, a match with no sport);
@@ -83,7 +84,7 @@ The server now enforces the Manager's 10 Dec role model.
   - The writer is now the cricket coordinator.
   - New tests: coordinator scope for `upsertFixture` and `importFixtures`, and `getAdminMatches` filtering for owner, viewer, coordinator and organiser.
   - A legacy fixture with no sport can only be linked by the owner.
-- `admin.test.ts`: uses grantable roles, checks that `organiser`, `coordinator` and `scorer` are refused, checks that `sportIds` claims are cleared on a role change, and checks that publish trusts only the owner claim.
+- `admin.test.ts`: uses grantable roles, checks that `organiser`, `coordinator` and `scorer` are refused, checks that `sportIds` claims are cleared on a role change, and checks that publish trusts only a stored owner.
 - `matches.test.ts`: the test caller is the owner; a non-staff caller gets `NO_SPORT` on a match with no sport.
 - `content.test.ts`: the editor and checker are owners.
 - `scorers.test.ts`: deleted.
@@ -93,7 +94,7 @@ The server now enforces the Manager's 10 Dec role model.
 
 ## How to test
 
-1. `cd functions && npm test` runs build and the emulators: **141/141 pass**.
+1. `cd functions && npm test` runs build and the emulators: **142/142 pass**.
    - If ports 8080 or 9099 are already taken by other emulators, use a copy of `firebase.json` with other ports and run:
 
      ```powershell
@@ -119,7 +120,7 @@ The server now enforces the Manager's 10 Dec role model.
   - A coordinator also sees matches of other sports that they were picked to organise.
 - [x] **Every assignment change is in `adminAuditLog`.** Met.
   - Logged as `assignSportCoordinator`, `assignMatchOrganiser`, `applyPendingAssignments`, and `setAdminRole` (whose `before` now lists cleared sports and matches).
-- [x] **`npm test` passes on the emulators, with the new tests.** Met: 141/141.
+- [x] **`npm test` passes on the emulators, with the new tests.** Met: 142/142.
 
 ## Deviations / decisions
 
@@ -127,7 +128,7 @@ The developer agreed to these at kickoff; they were the defaults offered.
 
 1. **`organiser` is only partly retired.** `setAdminRole` no longer grants it. Callables outside this ticket still accept an existing organiser: announcements, content, check-in sites, and `listCatalog`. The callables this ticket names follow the ticket's matrix, so an organiser loses fixture, event, team and sport writes and must be listed on a match to score it.
 2. **Fallback role.** A coordinator who loses their last sport but still organises matches becomes `scorer` (Match organiser). A desk or viewer raised by an assignment gets that role back when its last sport and match are gone: the earlier role is kept in `adminUsers/{uid}.baseRole` (fixed after manager review, so a coordinator can't strip a desk worker's role by picking and dropping them). `setAdminRole` clears `baseRole`.
-3. **Stored data, not the token.** Access is decided from `adminUsers/{uid}.sportIds` and `matches/{id}.organiserUids`. Only `owner` is trusted from the role claim, so removals bite immediately, and a newly picked organiser can score before their token refreshes.
+3. **Stored data, not the token.** Access is decided from `adminUsers/{uid}.sportIds` and `matches/{id}.organiserUids`. Owner is read from `adminUsers/{uid}.role` too (fixed after manager review): a demoted owner's ID token keeps the `owner` claim for up to an hour, so `setAdminRole`, `listAdminUsers`, the coordinator and organiser callables, `publishMatchUpdate`, fixture and catalogue writes all check the stored record, and `setAdminRole` revokes refresh tokens when an owner is demoted. Removals bite immediately, and a newly picked organiser can score before their token refreshes. Other owner-only callables outside this ticket (points, audit log, announcements, check-in sites) still trust the claim until it expires: follow-up.
 4. **`setAdminRole` is the "remove all access" path.** Any role it sets clears coordinator sports and match listings, and signs the account out unless it became owner. This keeps a desk or viewer from holding stale sports.
 5. **Extra fields.**
    - `getMyAdminProfile` also returns `matchIds`.
@@ -142,6 +143,7 @@ The developer agreed to these at kickoff; they were the defaults offered.
   - Deploying deletes `assignSportScorer`, `listScorers` and `applyPendingScorerOnSignUp`, and creates `applyPendingAssignmentsOnSignUp`.
   - The current URJA Admin Scorers screen will fail until Admin #40–43 land.
   - Any leftover `pendingScorers` documents and scorer `sportIds` in production should be deleted. Decision 3 says nothing needs migrating.
+- **Follow-up ticket:** check owner against the stored record in the remaining owner-only callables (points, audit log, announcements, check-in sites, content).
 - **Follow-up ticket:** remove `scoringPresets.ts` and move the seed scripts into a test-only folder (Decision 5).
 - **No new index.** The `array-contains` queries on `organiserUids` and `pendingOrganiserEmails` use single-field indexes that Firestore creates automatically.
 - **Platforms:** backend only. No app code changed, so there is nothing to check on Android or iOS.

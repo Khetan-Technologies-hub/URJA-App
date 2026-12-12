@@ -280,7 +280,7 @@ test("setAdminRole validates input and refuses unknown accounts and self-demotio
   assert.equal((await auditEntries()).length, 2);
 });
 
-test("publishMatchUpdate trusts the owner role claim and refuses other roles", async () => {
+test("publishMatchUpdate trusts a stored owner and refuses other roles", async () => {
   await firestore.collection("matches").doc("match-1").set({
     sport: "Hockey",
     stage: "Final",
@@ -312,7 +312,7 @@ test("publishMatchUpdate trusts the owner role claim and refuses other roles", a
     );
   }
 
-  // Only the owner is trusted from the role claim; everyone else needs the match (#156).
+  // The owner is read from the stored record; everyone else needs the match (#156).
   await setAdminRoleHandler(await requestAs(OWNER, grant(MEMBER, "desk")), firestore, auth);
   await assert.rejects(
     publishAs(MEMBER, { matchId: "match-1", status: "LIVE" }),

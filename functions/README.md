@@ -396,8 +396,8 @@ other role gets `permission-denied`.
   or `null` to revoke; `organiser`, `coordinator` and `scorer` are refused (`invalid-argument`,
   `details.reason` `ROLE_NOT_GRANTABLE`) because coordinators and match organisers are assigned
   below. A change also clears the account's coordinator sports and takes it off every match, in
-  the same transaction; an account that loses any is signed out (refresh tokens revoked) unless it
-  became owner. `platform` is `android`, `ios` or `desktop`. `reason` is optional text up to 500
+  the same transaction; an account that loses any, or loses owner, is signed out (refresh tokens
+  revoked) unless it became owner. `platform` is `android`, `ios` or `desktop`. `reason` is optional text up to 500
   characters. Returns `{ uid, role, changed }`. The account must have signed in once (`not-found`
   otherwise). An owner can't remove or lower their own role (`failed-precondition`). Setting the
   role an account already has writes nothing and returns `changed: false`, but re-applies the
@@ -435,8 +435,12 @@ match are gone, so a coordinator can't take away a desk worker's role by picking
 So a coordinator who loses their last sport but still organises a match becomes `scorer`.
 `setAdminRole` clears `baseRole` along with the sports and matches.
 
-Access checks read the stored data, not the token: coordinator sports from
-`adminUsers/{uid}.sportIds`, organisers from `matches/{id}.organiserUids`. A removal takes effect
+Access checks read the stored data, not the token: owner from `adminUsers/{uid}.role`, coordinator
+sports from `adminUsers/{uid}.sportIds`, organisers from `matches/{id}.organiserUids`. This covers
+`setAdminRole`, `listAdminUsers`, the coordinator and organiser callables, `publishMatchUpdate`,
+fixture writes and catalogue writes, so a demoted owner's unexpired token stops working there at
+once. Other owner-only callables (points, audit log, announcements, check-in sites) still trust
+the `owner` claim until the token expires. A removal takes effect
 at once; it also revokes refresh tokens so the app signs in again. Gaining access never signs
 anyone out: the claims (`role`, `organizer`, and a coordinator's `sportIds`) apply at the next
 ID-token refresh.

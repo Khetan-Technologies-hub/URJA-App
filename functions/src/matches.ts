@@ -69,7 +69,7 @@ type HandlerRequest<T> = {
   auth: {
     uid: string;
     isOrganizer: boolean;
-    /** The `role` claim (#95). Only `owner` is trusted from it; the rest is checked against stored data (#156). */
+    /** The `role` claim (#95). Not trusted for access: `publishMatchUpdate` reads the caller's stored record (#156). */
     role?: string | null;
     sportIds?: string[];
   } | null;
@@ -374,7 +374,10 @@ async function requireMatchAccess(
   auth: NonNullable<HandlerRequest<unknown>["auth"]>,
   snapshot: DocumentSnapshot,
 ): Promise<void> {
-  if (auth.role === "owner") return;
+  // Even the owner is read from the record: a demoted owner's token keeps the claim for up to an hour.
+  const record = (await transaction.get(firestore.collection("adminUsers").doc(auth.uid))).data();
+  const role = record?.active === true ? record.role : null;
+  if (role === "owner") return;
   if (stringList(snapshot.get("organiserUids")).includes(auth.uid)) return;
   const sportId = snapshot.get("sportId");
   if (!isValidSportId(sportId)) {
@@ -382,9 +385,7 @@ async function requireMatchAccess(
       reason: "NO_SPORT",
     });
   }
-  const record = (await transaction.get(firestore.collection("adminUsers").doc(auth.uid))).data();
-  const coordinates =
-    record?.active === true && record.role === "coordinator" && stringList(record.sportIds).includes(sportId);
+  const coordinates = role === "coordinator" && stringList(record?.sportIds).includes(sportId);
   if (!coordinates) {
     throw new HttpsError("permission-denied", "You aren't an organiser of this match.", {
       reason: "NOT_MATCH_ORGANISER",

@@ -238,6 +238,8 @@ test("a draft can't be predicted or go live until it's published", async () => {
   await assert.rejects(savePredictionHandler(pick, firestore), rejectsWith("not-found"));
   assert.equal((await firestore.collection("predictions").doc("fan").collection("matches").get()).size, 0);
 
+  // publishMatchUpdate reads the owner from the stored record, not the claim (#156).
+  await firestore.collection("adminUsers").doc("org").set({ role: "owner", active: true });
   const organizer = { data: { matchId: "m_semi1", status: "LIVE", notify: false }, auth: { uid: "org", isOrganizer: true, role: "owner" } };
   await assert.rejects(publishMatchUpdateHandler(organizer, firestore), rejectsWith("failed-precondition", "DRAFT"));
   assert.equal((await firestore.collection("matches").doc("m_semi1").get()).get("status"), "UPCOMING");
