@@ -89,7 +89,7 @@ fun AuthSheet(store: UrjaAppStore) {
             Hairline(color = Paper.goldInk)
             Spacer(Modifier.height(Space.sm))
             Text(
-                "Sign in with $provider to enter URJA'27. Your registrations, predictions, points and check-ins are saved to your account and sync across devices.",
+                "Sign in with $provider to enter URJA'27. Your registrations, predictions, points and check-ins are saved to your account.",
                 style = type.meta,
                 color = Paper.mutedInk,
                 textAlign = TextAlign.Center,

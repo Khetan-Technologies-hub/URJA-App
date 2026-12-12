@@ -302,16 +302,20 @@ class FirebaseUrjaRepository : DemoUrjaRepository(), UserStateRepository, Profil
                 // Brand-new athlete: create the profile and seed the welcome bonus.
                 val profile = UserProfile(
                     id = uid,
-                    name = preferredName ?: user.displayName ?: user.email?.substringBefore("@") ?: "Athlete",
+                    name = newAthleteName(preferredName, readCachedProfile(), uid, user.displayName, user.email),
                     email = (user.email ?: "").trim().lowercase(),
                     college = "",
                     rollNumber = "",
                     sportsOfInterest = listOf("Cricket"),
                     passCode = "URJA27-${(preferredName ?: user.displayName ?: "ATH").uppercase().filter { it.isLetter() }.take(4).ifEmpty { "ATH" }}${(uid.hashCode() and 0xFFF) % 900 + 100}",
                 )
-                // Structured write through the same path used for profile edits.
-                runCatching { saveProfile(profile) }
+                // Structured write through the same path used for profile edits. Apple sends the
+                // name once, so a failed write must not look like success: keep the profile on the
+                // device (a retry reuses its name via newAthleteName) and report the failure.
                 cacheProfile(profile)
+                if (saveProfile(profile).isFailure) {
+                    return Result.failure(IllegalStateException("Could not save your profile. Check your connection and try again."))
+                }
                 saveUserState(
                     uid,
                     UserState(
@@ -344,6 +348,10 @@ class FirebaseUrjaRepository : DemoUrjaRepository(), UserStateRepository, Profil
                 message.contains("timeout") || message.contains("ioexception")
             ) {
                 Result.failure(IllegalStateException("No Internet. Check your connection and try again.", e))
+            } else if (message.contains("account-exists-with-different-credential") ||
+                message.contains("different credential") || message.contains("already exists with the same email")
+            ) {
+                Result.failure(IllegalStateException("This email is already used with a different sign-in method (Google on Android, Apple on iOS).", e))
             } else {
                 Result.failure(IllegalArgumentException("Sign-in failed. Please try again.", e))
             }
@@ -468,15 +476,20 @@ class FirebaseUrjaRepository : DemoUrjaRepository(), UserStateRepository, Profil
     }
 
     /** The provider the current Firebase user signed in with, so profile saves never relabel it. */
-    private fun signInMethod(): String =
-        if (Firebase.auth.currentUser?.providerData?.any { it.providerId == "apple.com" } == true) "apple" else "google"
+    private fun signInMethod(): String? {
+        val ids = Firebase.auth.currentUser?.providerData?.map { it.providerId }.orEmpty()
+        return when {
+            "apple.com" in ids -> "apple"
+            "google.com" in ids -> "google"
+            else -> null
+        }
+    }
 
     override suspend fun saveProfile(profile: UserProfile): Result<Unit> {
         return try {
             users.document(profile.id).set(
-                mapOf(
+                listOfNotNull(signInMethod()?.let { "signInMethod" to it }).toMap() + mapOf(
                     "uid" to profile.id,
-                    "signInMethod" to signInMethod(),
                     "name" to profile.name,
                     "email" to profile.email,
                     "college" to profile.college,
@@ -529,4 +542,21 @@ class FirebaseUrjaRepository : DemoUrjaRepository(), UserStateRepository, Profil
             // Best-effort persistence.
         }
     }
+}
+
+/**
+ * The name for a brand-new athlete: Apple's name (sent only once), else the name saved on this
+ * device by an earlier attempt for the same uid whose profile write failed, else the account's.
+ */
+internal fun newAthleteName(
+    preferred: String?,
+    cachedProfileJson: String?,
+    uid: String,
+    displayName: String?,
+    email: String?,
+): String {
+    val cached = cachedProfileJson
+        ?.let { runCatching { Json { ignoreUnknownKeys = true }.decodeFromString<UserProfile>(it) }.getOrNull() }
+        ?.takeIf { it.id == uid }?.name
+    return preferred ?: cached ?: displayName ?: email?.substringBefore("@") ?: "Athlete"
 }

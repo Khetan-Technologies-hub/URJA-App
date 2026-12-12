@@ -11,6 +11,10 @@ final class AppleSignInHandlerImpl: NSObject, AppleSignInHandler {
 
     @objc func signInWithApple(callback: AppleSignInCallback) {
         DispatchQueue.main.async {
+            guard self.activeFlow == nil else {
+                callback.onFailure(message: "Apple sign-in is already in progress.")
+                return
+            }
             let flow = AppleSignInFlow(callback: callback) { [weak self] in self?.activeFlow = nil }
             self.activeFlow = flow
             flow.start()
