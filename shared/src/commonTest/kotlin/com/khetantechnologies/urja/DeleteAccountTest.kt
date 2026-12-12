@@ -6,7 +6,11 @@ import com.khetantechnologies.urja.data.CachedFixtures
 import com.khetantechnologies.urja.data.DemoUrjaRepository
 import com.khetantechnologies.urja.data.TextFixtureCache
 import com.khetantechnologies.urja.data.clearCachedProfile
+import com.khetantechnologies.urja.data.DeletionVerdict
 import com.khetantechnologies.urja.data.deleteAccountMessageFrom
+import com.khetantechnologies.urja.data.isDefiniteRefusal
+import com.khetantechnologies.urja.data.isDeleteConfirmed
+import com.khetantechnologies.urja.data.verdictAfterReload
 import com.khetantechnologies.urja.model.UrjaRoute
 import com.khetantechnologies.urja.model.UserProfile
 import com.khetantechnologies.urja.state.MatchesLoad
@@ -131,5 +135,50 @@ class DeleteAccountTest {
         assertEquals("u", cache.read("u")?.uid)
         cache.clear()
         assertNull(cache.read("u"))
+    }
+
+    @Test
+    fun onlyDefiniteRefusalsReleaseTheWriteGuard() {
+        assertTrue(isDefiniteRefusal("FAILED_PRECONDITION", mapOf("reason" to "OWNER_CANNOT_DELETE")))
+        assertTrue(isDefiniteRefusal("FAILED_PRECONDITION", mapOf("reason" to "REAUTH_REQUIRED")))
+        assertTrue(isDefiniteRefusal("UNAUTHENTICATED", null))
+        assertFalse(isDefiniteRefusal("FAILED_PRECONDITION", null))
+        for (code in listOf("DEADLINE_EXCEEDED", "UNAVAILABLE", "INTERNAL", "UNKNOWN")) {
+            assertFalse(isDefiniteRefusal(code, null), code)
+        }
+    }
+
+    @Test
+    fun reloadDecidesWhetherAnAmbiguousDeletionHappened() {
+        assertEquals(DeletionVerdict.Deleted, verdictAfterReload(IllegalStateException("ERROR_USER_NOT_FOUND")))
+        assertEquals(DeletionVerdict.Deleted, verdictAfterReload(IllegalStateException("auth/user-token-expired")))
+        assertEquals(DeletionVerdict.Deleted, verdictAfterReload(IllegalStateException("x", IllegalStateException("USER_DISABLED"))))
+        assertTrue(verdictAfterReload(null) is DeletionVerdict.Retry)
+        assertTrue(verdictAfterReload(IllegalStateException("network error")) is DeletionVerdict.Unconfirmed)
+    }
+
+    @Test
+    fun ownerRefusalFromTheDryRunShowsTheOwnerMessage() {
+        val details = mapOf("reason" to "OWNER_CANNOT_DELETE")
+        assertTrue(isDefiniteRefusal("FAILED_PRECONDITION", details))
+        assertEquals(AccountDeletionStrings.OWNER, deleteAccountMessageFrom("FAILED_PRECONDITION", details))
+    }
+
+    @Test
+    fun signOutIsBlockedWhileDeleting() = runTest {
+        val server = FakeServer(Result.success(Unit)).also { it.gate = CompletableDeferred() }
+        val store = signedIn(server)
+        store.deleteAccount()
+        store.signOut()
+        assertTrue(store.isSignedIn)
+        server.gate!!.complete(Unit)
+        waitUntil { !store.isDeletingAccount }
+    }
+
+    @Test
+    fun typedConfirmationMustSayDelete() {
+        assertTrue(isDeleteConfirmed(" delete "))
+        assertFalse(isDeleteConfirmed("remove"))
+        assertFalse(isDeleteConfirmed(""))
     }
 }

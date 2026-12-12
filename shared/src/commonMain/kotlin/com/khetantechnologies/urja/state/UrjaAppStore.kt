@@ -1348,13 +1348,15 @@ class UrjaAppStore(
                 resetSession()
                 feedbackMessage = AccountDeletionStrings.DONE
             }.onFailure {
-                feedbackMessage = it.message ?: AccountDeletionStrings.GENERIC
+                // Signed out meanwhile (e.g. the session ended): there is nothing left to complain about.
+                if (currentUser != null) feedbackMessage = it.message ?: AccountDeletionStrings.GENERIC
             }
             isDeletingAccount = false
         }
     }
 
     fun signOut() {
+        if (isDeletingAccount) return
         val wasFirebase = authRepo is FirebaseUrjaRepository
         val previousProfile = currentUser
         resetSession()

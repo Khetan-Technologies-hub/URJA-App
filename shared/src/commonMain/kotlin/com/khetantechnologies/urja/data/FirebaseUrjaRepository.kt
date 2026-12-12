@@ -372,8 +372,10 @@ class FirebaseUrjaRepository : DemoUrjaRepository(), UserStateRepository, Profil
                 refresh = { user.getIdToken(true) },
             )
         ) {
-            SessionCheck.VALID -> Unit
+            SessionCheck.VALID -> if (deletionUid == user.uid) deletionUid = null // the account still exists
             SessionCheck.INVALID -> {
+                // A deleted account (or revoked tokens) ends here: sign out, write nothing.
+                deletionUid = null
                 Firebase.auth.signOut()
                 clearCachedProfile()
                 return null
@@ -440,7 +442,12 @@ class FirebaseUrjaRepository : DemoUrjaRepository(), UserStateRepository, Profil
         val user = Firebase.auth.currentUser
             ?: return Result.failure(IllegalStateException(AccountDeletionStrings.GENERIC))
         val uid = user.uid
+        // True once the callable may have reached the server; from then on a failure is ambiguous.
+        var callableSent = false
         try {
+            // Owners are refused here, before any sign-in prompt or Apple revoke.
+            Firebase.functions.httpsCallable("deleteAccount", timeout = MATCHES_TIMEOUT)
+                .invoke(DeleteAccountRequest.serializer(), DeleteAccountRequest(dryRun = true))
             val credential: AuthCredential
             var appleCode: String? = null
             if (usesAppleSignIn) {
@@ -462,21 +469,58 @@ class FirebaseUrjaRepository : DemoUrjaRepository(), UserStateRepository, Profil
             // The server refuses a login older than five minutes; make sure the token is the new one.
             user.getIdToken(true)
             deletionUid = uid
+            callableSent = true
             Firebase.functions.httpsCallable("deleteAccount", timeout = DELETE_TIMEOUT).invoke()
         } catch (e: CancellationException) {
+            // After the send the server may have deleted everything: keep the guard until restoreSession settles it.
+            if (!callableSent) deletionUid = null
             throw e
         } catch (e: FirebaseFunctionsException) {
-            deletionUid = null
-            return Result.failure(IllegalStateException(deleteAccountMessageFrom(e.code.name, e.details), e))
+            val message = deleteAccountMessageFrom(e.code.name, e.details)
+            if (!callableSent || isDefiniteRefusal(e.code.name, e.details)) {
+                deletionUid = null
+                return Result.failure(IllegalStateException(message, e))
+            }
+            return settleAmbiguousDeletion(user, e)
         } catch (e: Exception) {
-            deletionUid = null
-            return Result.failure(deletionFailure(e))
+            if (!callableSent) {
+                deletionUid = null
+                return Result.failure(deletionFailure(e))
+            }
+            return settleAmbiguousDeletion(user, e)
         }
-        // Local cleanup only: the data is gone, so the device-registration delete in signOut() is skipped.
+        finishDeletion()
+        return Result.success(Unit)
+    }
+
+    /** Local cleanup only: the data is gone, so the device-registration delete in signOut() is skipped. */
+    private suspend fun finishDeletion() {
         clearCachedProfile()
         runCatching { Firebase.auth.signOut() }
         runCatching { clearSignInCredentialState() }
-        return Result.success(Unit)
+    }
+
+    /** The callable's answer was lost: ask Auth whether the account still exists. */
+    private suspend fun settleAmbiguousDeletion(user: dev.gitlive.firebase.auth.FirebaseUser, cause: Throwable): Result<Unit> {
+        val reloadError = try {
+            user.reload()
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            e
+        }
+        return when (val verdict = verdictAfterReload(reloadError)) {
+            DeletionVerdict.Deleted -> {
+                finishDeletion()
+                Result.success(Unit)
+            }
+            is DeletionVerdict.Retry -> {
+                deletionUid = null
+                Result.failure(IllegalStateException(verdict.message, cause))
+            }
+            is DeletionVerdict.Unconfirmed -> Result.failure(IllegalStateException(verdict.message, cause))
+        }
     }
 
     private fun deletionFailure(e: Throwable): Throwable {

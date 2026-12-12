@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.FlowRow
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import com.khetantechnologies.urja.data.isDeleteConfirmed
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.getValue
@@ -172,6 +173,7 @@ fun ProfileScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onEditProfi
         SecondaryButton(
             text = "Sign out",
             modifier = Modifier.fillMaxWidth(),
+            enabled = !store.isDeletingAccount,
             onClick = { store.signOut() },
         )
         if (store.canDeleteAccount) {
@@ -387,36 +389,76 @@ private fun TicketStubCard(stub: FestShowcase.TicketStub, onClick: () -> Unit) {
     }
 }
 
+/** Two steps: what is lost, then type DELETE; the sign-in prompt that follows is the third check. */
 @Composable
 private fun DeleteAccountDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
     val type = LocalPaperType.current
+    var step by remember { mutableStateOf(1) }
+    var typed by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Paper.page,
-        title = { Text("Delete your account?", style = type.h2, color = Paper.ink, modifier = Modifier.semantics { heading() }) },
+        title = {
+            Text(
+                if (step == 1) "Delete your account?" else "Confirm deletion",
+                style = type.h2, color = Paper.ink, modifier = Modifier.semantics { heading() },
+            )
+        },
         text = {
             Column {
-                Text("This is permanent and can't be undone. You will lose:", style = type.bodyText, color = Paper.ink)
+                Text("STEP $step OF 2", style = type.eyebrow, color = Paper.mutedInk)
                 Spacer(Modifier.height(Space.xs))
-                listOf("Your profile", "Your registrations", "Your predictions", "Your points", "Your check-ins").forEach {
-                    Text("•  $it", style = type.bodyText, color = Paper.ink)
+                if (step == 1) {
+                    Text("This is permanent and can't be undone. You will lose:", style = type.bodyText, color = Paper.ink)
+                    Spacer(Modifier.height(Space.xs))
+                    listOf("Your profile", "Your registrations", "Your predictions", "Your points", "Your check-ins").forEach {
+                        Text("•  $it", style = type.bodyText, color = Paper.ink)
+                    }
+                    Spacer(Modifier.height(Space.xs))
+                    Text("Next you'll type DELETE, then sign in again to prove it's you.", style = type.meta, color = Paper.mutedInk)
+                } else {
+                    Text("Type DELETE to confirm. We'll then ask you to sign in again, and delete everything right after.", style = type.bodyText, color = Paper.ink)
+                    Spacer(Modifier.height(Space.xs))
+                    androidx.compose.foundation.text.BasicTextField(
+                        value = typed,
+                        onValueChange = { typed = it },
+                        singleLine = true,
+                        textStyle = type.bodyText.copy(color = Paper.ink),
+                        cursorBrush = androidx.compose.ui.graphics.SolidColor(Paper.ink),
+                        modifier = Modifier.fillMaxWidth(),
+                        decorationBox = { inner ->
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(Radius.control))
+                                    .background(Paper.white)
+                                    .border(1.dp, Paper.ruleStrong, RoundedCornerShape(Radius.control))
+                                    .padding(horizontal = Space.sm, vertical = 12.dp),
+                            ) {
+                                if (typed.isEmpty()) Text("DELETE", style = type.bodyText, color = Paper.mutedInk)
+                                inner()
+                            }
+                        },
+                    )
                 }
-                Spacer(Modifier.height(Space.xs))
-                Text("You will be asked to sign in again to confirm it's you.", style = type.meta, color = Paper.mutedInk)
             }
         },
         confirmButton = {
+            val ready = step == 1 || isDeleteConfirmed(typed)
             Row(
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
                     .heightIn(min = 44.dp)
                     .clip(RoundedCornerShape(Radius.control))
-                    .background(Paper.live)
-                    .clickable(role = Role.Button, onClick = onConfirm)
+                    .background(if (ready) Paper.live else Paper.disabled)
+                    .clickable(enabled = ready, role = Role.Button) { if (step == 1) step = 2 else onConfirm() }
                     .padding(horizontal = 16.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Delete permanently", style = type.button, color = Paper.white)
+                Text(
+                    if (step == 1) "Continue" else "Delete permanently",
+                    style = type.button, color = if (ready) Paper.white else Paper.disabledText,
+                )
             }
         },
         dismissButton = { SecondaryButton(text = "Cancel", onClick = onDismiss) },
