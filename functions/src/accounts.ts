@@ -5,6 +5,7 @@ import { HttpsError } from "firebase-functions/v2/https";
 import { rebuildLeaderboards } from "./points.js";
 
 const REAUTH_WINDOW_SECONDS = 5 * 60;
+const CLOCK_SKEW_SECONDS = 60;
 
 /** Top-level documents (with every subcollection) keyed by the athlete's uid. */
 const UID_KEYED_COLLECTIONS = [
@@ -17,6 +18,14 @@ const UID_KEYED_COLLECTIONS = [
   "announcementInbox", // items
   "adminUsers",
 ] as const;
+
+async function ignoreMissingUser(call: () => Promise<unknown>) {
+  try {
+    await call();
+  } catch (error) {
+    if ((error as { code?: string }).code !== "auth/user-not-found") throw error;
+  }
+}
 
 export interface DeleteAccountRequest {
   data: unknown;
@@ -33,12 +42,14 @@ export async function deleteAccountHandler(
   request: DeleteAccountRequest,
   firestore: Firestore,
   auth: Auth,
-): Promise<{ deleted: true }> {
+): Promise<{ deleted: boolean; allowed?: true }> {
   if (!request.auth) throw new HttpsError("unauthenticated", "Sign in to delete your account.");
   const { uid } = request.auth;
 
-  const authTime = Number(request.auth.token?.auth_time);
-  if (!Number.isFinite(authTime) || Date.now() / 1000 - authTime > REAUTH_WINDOW_SECONDS) {
+  // Dry run lets the app learn "owner can't delete" before it re-authenticates or revokes Apple.
+  const dryRun = (request.data as { dryRun?: unknown } | null)?.dryRun === true;
+  const age = Date.now() / 1000 - Number(request.auth.token?.auth_time);
+  if (!dryRun && (!Number.isFinite(age) || age > REAUTH_WINDOW_SECONDS || age < -CLOCK_SKEW_SECONDS)) {
     throw new HttpsError("failed-precondition", "Sign in again to delete your account.", { reason: "REAUTH_REQUIRED" });
   }
 
@@ -49,6 +60,11 @@ export async function deleteAccountHandler(
         reason: "OWNER_CANNOT_DELETE",
       });
     }
+
+    if (dryRun) return { deleted: false, allowed: true };
+
+    // Stop new ID tokens being minted mid-deletion.
+    await ignoreMissingUser(() => auth.revokeRefreshTokens(uid));
 
     const organised = await firestore.collection("matches").where("organiserUids", "array-contains", uid).get();
     for (const document of organised.docs) {
@@ -64,11 +80,7 @@ export async function deleteAccountHandler(
       logger.warn("Leaderboard rebuild after account deletion failed; the hourly rebuild will catch up.", { error });
     }
 
-    try {
-      await auth.deleteUser(uid);
-    } catch (error) {
-      if ((error as { code?: string }).code !== "auth/user-not-found") throw error;
-    }
+    await ignoreMissingUser(() => auth.deleteUser(uid));
     return { deleted: true };
   } catch (error) {
     if (error instanceof HttpsError) throw error;

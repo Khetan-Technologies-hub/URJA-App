@@ -205,6 +205,8 @@ export async function awardWelcomeBonusHandler(request: SignedInRequest, firesto
   return firestore.runTransaction(async (transaction) => {
     const config = await readPointsConfig(firestore, transaction);
     const context = await readCreditContext(transaction, firestore, uid, "welcome");
+    // No profile (e.g. a deleted account's token still valid): don't recreate points records.
+    if (!context.profile.exists) return { awarded: false, points: 0 };
     const awarded = applyCredit(transaction, context, { source: "BONUS", pointsDelta: config.welcomeBonus, title: "Welcome to URJA 2027" });
     return { awarded, points: awarded ? config.welcomeBonus : 0 };
   });
@@ -305,6 +307,7 @@ export function listedCollegeId(value: unknown): string | null {
  * no uids or contact details leave the server.
  */
 export async function rebuildLeaderboards(firestore: Firestore): Promise<{ individuals: number; colleges: number }> {
+  // shortcut: a rebuild racing an account deletion can re-add the row until the hourly rebuild; a per-account profile check would cost a getAll per run.
   const accounts = await firestore.collection("pointsAccounts").get();
   const rows = accounts.docs
     .map((document) => document.data())

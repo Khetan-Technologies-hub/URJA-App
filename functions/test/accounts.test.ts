@@ -109,8 +109,43 @@ test("the active owner cannot delete the account", async () => {
 test("replays are safe, including after the Auth user is already gone", async () => {
   await deleteAccountHandler(fan("a"), firestore, auth);
   assert.deepEqual(await deleteAccountHandler(fan("a"), firestore, auth), { deleted: true });
-  await seed("c", "Athlete C").catch(() => undefined);
+  await seed("c", "Athlete C");
   await auth.deleteUser("c");
   assert.deepEqual(await deleteAccountHandler(fan("c"), firestore, auth), { deleted: true });
   assert.deepEqual(await remaining("c"), []);
+});
+
+const withData = (data: unknown, authTime = now()) => ({ data, auth: { uid: "a", token: { auth_time: authTime } } });
+
+test("dry run: a non-owner is allowed, a stale sign-in is fine, nothing is deleted", async () => {
+  assert.deepEqual(await deleteAccountHandler(withData({ dryRun: true }, now() - 3600), firestore, auth), { deleted: false, allowed: true });
+  assert.deepEqual(await deleteAccountHandler({ data: { dryRun: true }, auth: { uid: "a" } }, firestore, auth), { deleted: false, allowed: true });
+  assert.equal((await remaining("a")).length, PATHS("a").length);
+  assert.equal(await authUserExists("a"), true);
+  await assert.rejects(deleteAccountHandler({ data: { dryRun: true }, auth: null }, firestore, auth), rejectsWith("unauthenticated"));
+});
+
+test("dry run: the owner is refused", async () => {
+  await firestore.doc("adminUsers/a").set({ role: "owner", active: true });
+  await assert.rejects(deleteAccountHandler(withData({ dryRun: true }), firestore, auth), rejectsWith("failed-precondition", "OWNER_CANNOT_DELETE"));
+});
+
+test("a sign-in time in the future or malformed is REAUTH_REQUIRED", async () => {
+  await assert.rejects(deleteAccountHandler(withData({}, now() + 120), firestore, auth), rejectsWith("failed-precondition", "REAUTH_REQUIRED"));
+  await assert.rejects(deleteAccountHandler(withData({}, "yesterday" as unknown as number), firestore, auth), rejectsWith("failed-precondition", "REAUTH_REQUIRED"));
+  assert.deepEqual(await deleteAccountHandler(withData({}, now() + 10), firestore, auth), { deleted: true });
+});
+
+test("if Auth deletion fails after Firestore was cleared, a retry finishes the job", async () => {
+  let fail = true;
+  const flaky = Object.create(auth) as Auth;
+  flaky.deleteUser = async (uid: string) => {
+    if (fail) { fail = false; throw new Error("boom"); }
+    return auth.deleteUser(uid);
+  };
+  await assert.rejects(deleteAccountHandler(fan("a"), firestore, flaky), rejectsWith("internal"));
+  assert.deepEqual(await remaining("a"), []);
+  assert.equal(await authUserExists("a"), true);
+  assert.deepEqual(await deleteAccountHandler(fan("a"), firestore, flaky), { deleted: true });
+  assert.equal(await authUserExists("a"), false);
 });
