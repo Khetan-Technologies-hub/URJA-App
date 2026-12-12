@@ -20,7 +20,8 @@ import {
   type Doc,
   type Entity,
 } from "./catalog.js";
-import { requireRole, type AdminRequest } from "./roles.js";
+import { requireStaff } from "./assignments.js";
+import { type AdminRequest } from "./roles.js";
 
 /**
  * Fest settings and editorial content (#106, spec §5.1–5.5), written only by these callables and
@@ -251,7 +252,7 @@ function idOf(request: AdminRequest<unknown>): unknown {
 export const upsertFestConfigHandler = (request: AdminRequest<unknown>, firestore: Firestore) =>
   upsertCatalogDocument(FEST_CONFIG, request, firestore);
 export const upsertEraContentHandler = async (request: AdminRequest<unknown>, firestore: Firestore) => {
-  requireRole(request, ...CATALOG_ROLES);
+  await requireStaff(request, firestore, ...CATALOG_ROLES);
   eraContentId(String(idOf(request)));
   return upsertCatalogDocument(ERA_CONTENT, request, firestore);
 };
@@ -276,7 +277,7 @@ export async function factCheckContentHandler(
   request: AdminRequest<unknown>,
   firestore: Firestore,
 ): Promise<{ id: string; factCheckedBy: string }> {
-  const caller = requireRole(request, ...CATALOG_ROLES);
+  const caller = await requireStaff(request, firestore, ...CATALOG_ROLES);
   const data = typeof request.data === "object" && request.data !== null ? (request.data as Doc) : {};
   const collection = oneOf(CONTENT_COLLECTIONS)(data.collection, "collection") as ContentCollection;
   const id = documentId(data.id, "id") as string;
@@ -324,7 +325,7 @@ export async function listContentHandler(
   request: AdminRequest<unknown>,
   firestore: Firestore,
 ): Promise<Partial<Record<ContentCollection, Array<{ id: string } & Doc>>>> {
-  requireRole(request, ...CATALOG_ROLES);
+  await requireStaff(request, firestore, ...CATALOG_ROLES);
   const data = typeof request.data === "object" && request.data !== null ? (request.data as Doc) : {};
   const collections =
     data.collection === undefined || data.collection === null

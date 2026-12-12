@@ -10,8 +10,8 @@ import { HttpsError } from "firebase-functions/v2/https";
 import { parsePlatform, parseReason, writeAuditEntry, type AuditActor, type AuditPlatform } from "./audit.js";
 import { bool, instant, invalidField, list, object, oneOf, text, toJson, wholeNumber, type Doc } from "./catalog.js";
 import { readMatch } from "./matches.js";
-import { coordinatedSports, requireCoordinated, stringsOf } from "./assignments.js";
-import { requireRole, type AdminRequest } from "./roles.js";
+import { coordinatedSports, requireCoordinated, stringsOf, requireStaff } from "./assignments.js";
+import { type AdminRequest } from "./roles.js";
 
 /**
  * The owner, and coordinators for their own sports (#156), create and edit fixtures (#97, spec §5.9, §6.2). Everything the Users app reads is
@@ -319,7 +319,7 @@ export async function upsertFixtureHandler(
   request: AdminRequest<unknown>,
   firestore: Firestore,
 ): Promise<{ id: string; created: boolean; changed: boolean }> {
-  const caller = requireRole(request, ...FIXTURE_ROLES);
+  const caller = await requireStaff(request, firestore, ...FIXTURE_ROLES);
   const data = (request.data ?? {}) as Record<string, unknown>;
   const platform = parsePlatform(data.platform);
   const reason = parseReason(data.reason);
@@ -347,7 +347,7 @@ export async function importFixturesHandler(
   request: AdminRequest<unknown>,
   firestore: Firestore,
 ): Promise<{ dryRun: boolean; valid: boolean; committed: boolean; rows: ImportRowResult[] }> {
-  const caller = requireRole(request, ...FIXTURE_ROLES);
+  const caller = await requireStaff(request, firestore, ...FIXTURE_ROLES);
   const data = typeof request.data === "object" && request.data !== null ? (request.data as Record<string, unknown>) : {};
   const platform = parsePlatform(data.platform);
   const reason = parseReason(data.reason);
@@ -398,7 +398,7 @@ export async function getAdminMatchesHandler(
   request: AdminRequest<unknown>,
   firestore: Firestore,
 ): Promise<{ matches: Doc[] }> {
-  const caller = requireRole(request, "owner", "organiser", "coordinator", "scorer", "desk", "viewer");
+  const caller = await requireStaff(request, firestore, "owner", "organiser", "coordinator", "scorer", "desk", "viewer");
   const limited = caller.role === "coordinator" || caller.role === "scorer";
   const sports = limited ? ((await coordinatedSports(firestore, caller)) ?? []) : [];
   const snapshot = await firestore.collection("matches").orderBy(FieldPath.documentId()).get();

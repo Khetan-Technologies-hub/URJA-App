@@ -8,7 +8,8 @@ import {
 } from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/v2/https";
 import { parsePlatform, parseReason, writeAuditEntry } from "./audit.js";
-import { requireRole, type AdminRequest } from "./roles.js";
+import { requireStaff } from "./assignments.js";
+import { type AdminRequest } from "./roles.js";
 
 /**
  * Points (#101, spec §5.12, §5.19). Every credit goes through [applyCredit], which writes one
@@ -84,7 +85,7 @@ function label(value: unknown, field: string, max = 40): string {
  * recalculated. Audited.
  */
 export async function updatePointsConfigHandler(request: AdminRequest<unknown>, firestore: Firestore): Promise<{ config: PointsConfig; changed: boolean }> {
-  const caller = requireRole(request, "owner");
+  const caller = await requireStaff(request, firestore, "owner");
   const data = typeof request.data === "object" && request.data !== null ? (request.data as Record<string, unknown>) : {};
   const platform = parsePlatform(data.platform);
   const reason = parseReason(data.reason);
@@ -214,7 +215,7 @@ export async function awardWelcomeBonusHandler(request: SignedInRequest, firesto
  * required reason, as ledger entry `adjust_{id}`. It can't take the balance below 0. Audited.
  */
 export async function adjustPointsHandler(request: AdminRequest<unknown>, firestore: Firestore): Promise<{ entryId: string; availablePoints: number }> {
-  const caller = requireRole(request, "owner");
+  const caller = await requireStaff(request, firestore, "owner");
   const data = typeof request.data === "object" && request.data !== null ? (request.data as Record<string, unknown>) : {};
   const platform = parsePlatform(data.platform);
   if (typeof data.uid !== "string" || data.uid.length < 1 || data.uid.length > 128) throw new HttpsError("invalid-argument", "Provide the athlete's uid.", { field: "uid" });

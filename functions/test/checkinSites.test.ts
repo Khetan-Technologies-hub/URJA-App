@@ -41,6 +41,8 @@ beforeEach(async () => {
   }
   await firestore.collection("sports").doc("hockey").set({ name: "Hockey", published: true });
   await firestore.collection("matches").doc("m_live").set({ sport: "Hockey", status: "LIVE", sportId: "hockey" });
+  // A token that says owner is checked against the stored record (#156).
+  await firestore.collection("adminUsers").doc("owner-1").set({ role: "owner", active: true });
 });
 
 after(async () => {

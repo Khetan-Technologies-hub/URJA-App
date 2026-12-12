@@ -436,11 +436,10 @@ So a coordinator who loses their last sport but still organises a match becomes 
 `setAdminRole` clears `baseRole` along with the sports and matches.
 
 Access checks read the stored data, not the token: owner from `adminUsers/{uid}.role`, coordinator
-sports from `adminUsers/{uid}.sportIds`, organisers from `matches/{id}.organiserUids`. This covers
-`setAdminRole`, `listAdminUsers`, the coordinator and organiser callables, `publishMatchUpdate`,
-fixture writes and catalogue writes, so a demoted owner's unexpired token stops working there at
-once. Other owner-only callables (points, audit log, announcements, check-in sites) still trust
-the `owner` claim until the token expires. A removal takes effect
+sports from `adminUsers/{uid}.sportIds`, organisers from `matches/{id}.organiserUids`. Every admin
+callable checks a token that says `owner` against the stored record (`requireStaff`), so a demoted
+owner's unexpired token stops working at once: they act as the role they now hold, or are refused.
+A removal takes effect
 at once; it also revokes refresh tokens so the app signs in again. Gaining access never signs
 anyone out: the claims (`role`, `organizer`, and a coordinator's `sportIds`) apply at the next
 ID-token refresh.

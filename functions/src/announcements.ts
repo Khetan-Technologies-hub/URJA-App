@@ -3,7 +3,8 @@ import { logger } from "firebase-functions";
 import { HttpsError } from "firebase-functions/v2/https";
 import { parsePlatform, parseReason, writeAuditEntry } from "./audit.js";
 import { deliverPush, type NotificationCategory, type PushSender } from "./notifications.js";
-import { requireRole, type AdminRequest } from "./roles.js";
+import { requireStaff } from "./assignments.js";
+import { type AdminRequest } from "./roles.js";
 
 /**
  * Organiser announcements (#108, spec §5.14). An organiser saves a draft (`saveAnnouncement`),
@@ -84,7 +85,7 @@ function dataOf(request: AdminRequest<unknown>): Record<string, unknown> {
  * sent again). SENT and CANCELLED announcements can't change. Audited.
  */
 export async function saveAnnouncementHandler(request: AdminRequest<unknown>, firestore: Firestore) {
-  const caller = requireRole(request, "owner", "organiser");
+  const caller = await requireStaff(request, firestore, "owner", "organiser");
   const data = dataOf(request);
   const platform = parsePlatform(data.platform);
   const reason = parseReason(data.reason);
@@ -161,7 +162,7 @@ function clip(value: string, max: number): string {
  * Nothing is saved; the organiser reviews it and saves it with `saveAnnouncement`.
  */
 export async function previewMatchAnnouncementHandler(request: AdminRequest<unknown>, firestore: Firestore) {
-  requireRole(request, "owner", "organiser");
+  await requireStaff(request, firestore, "owner", "organiser");
   const matchId = optionalId(dataOf(request).matchId, "matchId");
   if (!matchId) invalid("matchId", "Provide the matchId.");
   const match = (await firestore.collection("matches").doc(matchId).get()).data();
@@ -321,7 +322,7 @@ export async function sendAnnouncementHandler(
   messaging: PushSender,
   now: () => Timestamp = Timestamp.now,
 ) {
-  const caller = requireRole(request, "owner", "organiser");
+  const caller = await requireStaff(request, firestore, "owner", "organiser");
   const data = dataOf(request);
   const platform = parsePlatform(data.platform);
   const reason = parseReason(data.reason);
@@ -371,7 +372,7 @@ export async function sendAnnouncementHandler(
 
 /** `cancelAnnouncement({ id, platform, reason? })`, owner or organiser: a DRAFT or SCHEDULED one only. Audited. */
 export async function cancelAnnouncementHandler(request: AdminRequest<unknown>, firestore: Firestore) {
-  const caller = requireRole(request, "owner", "organiser");
+  const caller = await requireStaff(request, firestore, "owner", "organiser");
   const data = dataOf(request);
   const platform = parsePlatform(data.platform);
   const reason = parseReason(data.reason);

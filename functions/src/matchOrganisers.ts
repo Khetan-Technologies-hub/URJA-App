@@ -9,11 +9,12 @@ import {
   findUser,
   parseEmail,
   requireCoordinated,
+  requireStaff,
   stringsOf,
   type AssignmentState,
 } from "./assignments.js";
 import { parsePlatform, parseReason, writeAuditEntry } from "./audit.js";
-import { isAdminRole, requireRole, type AdminAuth, type AdminRequest, type AdminRole } from "./roles.js";
+import { isAdminRole, type AdminAuth, type AdminRequest, type AdminRole } from "./roles.js";
 
 function parseMatchId(value: unknown): string {
   if (typeof value !== "string" || !MATCH_ID.test(value)) {
@@ -50,7 +51,7 @@ export async function assignMatchOrganiserHandler(
   firestore: Firestore,
   auth: Auth,
 ): Promise<AssignmentState> {
-  const caller = requireRole(request, "owner", "coordinator");
+  const caller = await requireStaff(request, firestore, "owner", "coordinator");
   const data = typeof request.data === "object" && request.data !== null && !Array.isArray(request.data)
     ? (request.data as Record<string, unknown>)
     : null;
@@ -112,7 +113,7 @@ export async function listMatchOrganisersHandler(
   firestore: Firestore,
   auth: Auth,
 ): Promise<{ matchId: string; organisers: MatchOrganiserEntry[] }> {
-  const caller = requireRole(request, "owner", "coordinator");
+  const caller = await requireStaff(request, firestore, "owner", "coordinator");
   const data = typeof request.data === "object" && request.data !== null ? (request.data as Record<string, unknown>) : {};
   const matchId = parseMatchId(data.matchId);
   const snapshot = await requireManages(firestore, caller, firestore.collection("matches").doc(matchId));

@@ -2,7 +2,8 @@ import { applyCredit, readCreditContext } from "./points.js";
 import { FieldValue, Timestamp, type DocumentReference, type Firestore } from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/v2/https";
 import { parsePlatform, parseReason, writeAuditEntry } from "./audit.js";
-import { ADMIN_ROLES, requireRole, type AdminRequest } from "./roles.js";
+import { requireStaff } from "./assignments.js";
+import { ADMIN_ROLES, type AdminRequest } from "./roles.js";
 import { isValidSportId } from "./matches.js";
 
 /** Mirrors `PointsConfig.VENUE_CHECKIN_POINTS` in the app. */
@@ -285,7 +286,7 @@ function siteField(field: string, message: string): never {
  * then writes `checkInSites/{sportId}` with `isSample: false` and `updatedAt`. Audited.
  */
 export async function upsertCheckInSiteHandler(request: AdminRequest<unknown>, firestore: Firestore) {
-  const caller = requireRole(request, "owner", "organiser");
+  const caller = await requireStaff(request, firestore, "owner", "organiser");
   const data = requestObject(request.data);
   const platform = parsePlatform(data.platform);
   const reason = parseReason(data.reason);
@@ -326,7 +327,7 @@ export async function upsertCheckInSiteHandler(request: AdminRequest<unknown>, f
  * check-in would open with it here (`active`) and `updatedAt` (ISO-8601).
  */
 export async function listCheckInSitesHandler(request: AdminRequest<unknown>, firestore: Firestore) {
-  requireRole(request, ...ADMIN_ROLES);
+  await requireStaff(request, firestore, ...ADMIN_ROLES);
   const allowSample = sampleSitesAllowed();
   const snapshot = await firestore.collection("checkInSites").get();
   return {
