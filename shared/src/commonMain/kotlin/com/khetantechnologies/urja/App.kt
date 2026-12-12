@@ -18,6 +18,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,8 +47,10 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
 import com.khetantechnologies.urja.data.FirebaseUrjaRepository
 import com.khetantechnologies.urja.model.FestModal
@@ -210,8 +213,11 @@ fun App() {
         ProvideUrjaLayoutInfo {
             val layout = LocalUrjaLayoutInfo.current
             val contentMaxWidth = if (layout.contentMaxWidth == Dp.Unspecified) 430.dp else layout.contentMaxWidth
+            val focusManager = LocalFocusManager.current
             Box(
-                Modifier.fillMaxSize().background(Paper.page),
+                // Taps no child handled (empty space) clear text focus so the iOS keyboard can close.
+                Modifier.fillMaxSize().background(Paper.page)
+                    .pointerInput(Unit) { detectTapGestures { focusManager.clearFocus() } },
                 contentAlignment = Alignment.TopCenter,
             ) {
                 Column(

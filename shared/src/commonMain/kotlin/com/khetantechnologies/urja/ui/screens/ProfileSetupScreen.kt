@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
 import com.khetantechnologies.urja.state.UrjaAppStore
 import com.khetantechnologies.urja.ui.components.Hairline
@@ -124,6 +125,7 @@ fun ProfileSetupScreen(
         }
     }
 
+    val focusManager = LocalFocusManager.current
     val formMaxWidth = LocalUrjaLayoutInfo.current.formMaxWidth
     Box(
         Modifier
@@ -268,7 +270,10 @@ fun ProfileSetupScreen(
             hint = "10-digit mobile number",
             keyboardType = KeyboardType.Phone,
             imeAction = ImeAction.Done,
-            keyboardActions = KeyboardActions(onDone = { submit() }),
+            keyboardActions = KeyboardActions(onDone = {
+                focusManager.clearFocus()
+                submit()
+            }),
         )
 
         error?.let {
