@@ -8,6 +8,12 @@ import androidx.compose.foundation.layout.FlowRow
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import com.khetantechnologies.urja.data.isDeleteConfirmed
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -395,6 +401,8 @@ private fun DeleteAccountDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
     val type = LocalPaperType.current
     var step by remember { mutableStateOf(1) }
     var typed by remember { mutableStateOf("") }
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(step) { if (step == 2) runCatching { focusRequester.requestFocus() } }
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Paper.page,
@@ -406,7 +414,11 @@ private fun DeleteAccountDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
         },
         text = {
             Column {
-                Text("STEP $step OF 2", style = type.eyebrow, color = Paper.mutedInk)
+                // A live region announces the step change to screen readers.
+                Text(
+                    "STEP $step OF 2", style = type.eyebrow, color = Paper.mutedInk,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
                 Spacer(Modifier.height(Space.xs))
                 if (step == 1) {
                     Text("This is permanent and can't be undone. You will lose:", style = type.bodyText, color = Paper.ink)
@@ -425,7 +437,18 @@ private fun DeleteAccountDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
                         singleLine = true,
                         textStyle = type.bodyText.copy(color = Paper.ink),
                         cursorBrush = androidx.compose.ui.graphics.SolidColor(Paper.ink),
-                        modifier = Modifier.fillMaxWidth(),
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                            capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Characters,
+                            autoCorrectEnabled = false,
+                            imeAction = androidx.compose.ui.text.input.ImeAction.Done,
+                        ),
+                        keyboardActions = androidx.compose.foundation.text.KeyboardActions(
+                            onDone = { if (isDeleteConfirmed(typed)) onConfirm() },
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(focusRequester)
+                            .semantics { contentDescription = "Type DELETE to confirm" },
                         decorationBox = { inner ->
                             Box(
                                 Modifier

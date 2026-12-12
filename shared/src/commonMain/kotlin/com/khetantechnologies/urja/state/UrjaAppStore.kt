@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.khetantechnologies.urja.data.AccountDeletionStrings
 import com.khetantechnologies.urja.data.AuthRepository
+import com.khetantechnologies.urja.data.SessionRevokedException
 import com.khetantechnologies.urja.data.CachedFixtures
 import com.khetantechnologies.urja.data.FixtureCache
 import com.khetantechnologies.urja.data.NoFixtureCache
@@ -1348,6 +1349,15 @@ class UrjaAppStore(
                 resetSession()
                 feedbackMessage = AccountDeletionStrings.DONE
             }.onFailure {
+                // The session was revoked mid-deletion: this device is signed out, so reset like a sign-out.
+                if (it is SessionRevokedException) {
+                    fixtureCache.clear()
+                    pointsCache.clear()
+                    resetSession()
+                    feedbackMessage = it.message
+                    isDeletingAccount = false
+                    return@launch
+                }
                 // Signed out meanwhile (e.g. the session ended): there is nothing left to complain about.
                 if (currentUser != null) feedbackMessage = it.message ?: AccountDeletionStrings.GENERIC
             }

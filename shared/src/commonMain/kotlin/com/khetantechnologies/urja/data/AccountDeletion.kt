@@ -15,6 +15,8 @@ object AccountDeletionStrings {
     const val WRONG_ACCOUNT = "That is a different account. Sign in with the account you want to delete."
     const val NO_CODE = "Apple did not confirm the sign-in. Please try again."
     const val UNCONFIRMED = "We couldn't confirm whether your account was deleted. Check your connection and reopen the app."
+    const val REVOKED = "We couldn't finish deleting your account. Sign in again and retry."
+    const val FINISHING = "Finishing account deletion…"
     const val GENERIC = "Couldn't delete your account. Please try again."
     const val DONE = "Your account and data were deleted."
     const val UNAVAILABLE = "Account deletion isn't available for the demo pass."
@@ -50,22 +52,38 @@ sealed interface DeletionVerdict {
     /** The account still exists: nothing was deleted, writes may resume, offer a retry. */
     data class Retry(val message: String) : DeletionVerdict
 
+    /**
+     * The server revoked this session (it does so before deleting) but the account still exists
+     * or was only partly deleted: sign out on this device and ask the athlete to retry. Not a success.
+     */
+    data class RevokedSession(val message: String) : DeletionVerdict
+
     /** Couldn't tell (e.g. offline): keep writes blocked until the next launch settles it. */
     data class Unconfirmed(val message: String) : DeletionVerdict
 }
 
-private val GONE_CODES = listOf("user-not-found", "user-disabled", "token-expired", "user-token-expired")
+private val REVOKED_CODES = listOf("token-expired", "invalid-user-token", "user-disabled")
 
-/** [reloadError] is null when `reload()` worked, so the account exists. */
+/** Thrown when deletion ended with the session revoked: the store signs out locally, with this message. */
+class SessionRevokedException(message: String, cause: Throwable? = null) : IllegalStateException(message, cause)
+
+/**
+ * [reloadError] is null when `reload()` worked, so the account exists. Only user-not-found proves
+ * the account is gone; expired or invalid tokens also happen after a partial failure, because the
+ * server revokes refresh tokens before it deletes.
+ */
 fun verdictAfterReload(reloadError: Throwable?): DeletionVerdict {
     if (reloadError == null) return DeletionVerdict.Retry(AccountDeletionStrings.GENERIC)
     var current: Throwable? = reloadError
+    var revoked = false
     while (current != null) {
         val text = (current.message.orEmpty() + " " + (current::class.simpleName ?: "")).lowercase().replace('_', '-')
-        if (GONE_CODES.any { text.contains(it) } || text.contains("invalid-user-token")) return DeletionVerdict.Deleted
+        if (text.contains("user-not-found")) return DeletionVerdict.Deleted
+        if (REVOKED_CODES.any { text.contains(it) }) revoked = true
         current = current.cause
     }
-    return DeletionVerdict.Unconfirmed(AccountDeletionStrings.UNCONFIRMED)
+    return if (revoked) DeletionVerdict.RevokedSession(AccountDeletionStrings.REVOKED)
+    else DeletionVerdict.Unconfirmed(AccountDeletionStrings.UNCONFIRMED)
 }
 
 /** The athlete must type the word DELETE (any case, surrounding spaces ignored) before the final step. */

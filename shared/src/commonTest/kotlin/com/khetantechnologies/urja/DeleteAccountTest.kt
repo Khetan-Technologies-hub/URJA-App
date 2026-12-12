@@ -7,6 +7,7 @@ import com.khetantechnologies.urja.data.DemoUrjaRepository
 import com.khetantechnologies.urja.data.TextFixtureCache
 import com.khetantechnologies.urja.data.clearCachedProfile
 import com.khetantechnologies.urja.data.DeletionVerdict
+import com.khetantechnologies.urja.data.SessionRevokedException
 import com.khetantechnologies.urja.data.deleteAccountMessageFrom
 import com.khetantechnologies.urja.data.isDefiniteRefusal
 import com.khetantechnologies.urja.data.isDeleteConfirmed
@@ -150,11 +151,27 @@ class DeleteAccountTest {
 
     @Test
     fun reloadDecidesWhetherAnAmbiguousDeletionHappened() {
+        // Only user-not-found proves the account is gone.
         assertEquals(DeletionVerdict.Deleted, verdictAfterReload(IllegalStateException("ERROR_USER_NOT_FOUND")))
-        assertEquals(DeletionVerdict.Deleted, verdictAfterReload(IllegalStateException("auth/user-token-expired")))
-        assertEquals(DeletionVerdict.Deleted, verdictAfterReload(IllegalStateException("x", IllegalStateException("USER_DISABLED"))))
+        assertEquals(DeletionVerdict.Deleted, verdictAfterReload(IllegalStateException("auth/user-not-found")))
+        assertEquals(DeletionVerdict.Deleted, verdictAfterReload(IllegalStateException("x", IllegalStateException("USER_NOT_FOUND"))))
+        // The server revokes tokens before deleting, so these can follow a partial failure.
+        for (code in listOf("auth/user-token-expired", "TOKEN_EXPIRED", "ERROR_INVALID_USER_TOKEN", "USER_DISABLED")) {
+            val verdict = verdictAfterReload(IllegalStateException(code))
+            assertEquals(DeletionVerdict.RevokedSession(AccountDeletionStrings.REVOKED), verdict, code)
+        }
         assertTrue(verdictAfterReload(null) is DeletionVerdict.Retry)
         assertTrue(verdictAfterReload(IllegalStateException("network error")) is DeletionVerdict.Unconfirmed)
+    }
+
+    @Test
+    fun aRevokedSessionSignsOutLocallyWithoutTheDoneMessage() = runTest {
+        val message = AccountDeletionStrings.REVOKED
+        val store = signedIn(FakeServer(Result.failure(SessionRevokedException(message))))
+        store.deleteAccount()
+        waitUntil { store.currentUser == null && !store.isDeletingAccount }
+        assertEquals(message, store.feedbackMessage)
+        assertEquals(UrjaRoute.Welcome, store.currentRoute)
     }
 
     @Test

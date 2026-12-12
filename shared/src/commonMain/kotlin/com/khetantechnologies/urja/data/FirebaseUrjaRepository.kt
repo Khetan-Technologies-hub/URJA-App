@@ -442,6 +442,8 @@ class FirebaseUrjaRepository : DemoUrjaRepository(), UserStateRepository, Profil
         val user = Firebase.auth.currentUser
             ?: return Result.failure(IllegalStateException(AccountDeletionStrings.GENERIC))
         val uid = user.uid
+        // Only release a guard this call set: a retry after "unconfirmed" inherits one.
+        val entryGuard = deletionUid
         // True once the callable may have reached the server; from then on a failure is ambiguous.
         var callableSent = false
         try {
@@ -473,21 +475,21 @@ class FirebaseUrjaRepository : DemoUrjaRepository(), UserStateRepository, Profil
             Firebase.functions.httpsCallable("deleteAccount", timeout = DELETE_TIMEOUT).invoke()
         } catch (e: CancellationException) {
             // After the send the server may have deleted everything: keep the guard until restoreSession settles it.
-            if (!callableSent) deletionUid = null
+            if (!callableSent) deletionUid = entryGuard
             throw e
         } catch (e: FirebaseFunctionsException) {
             val message = deleteAccountMessageFrom(e.code.name, e.details)
             if (!callableSent || isDefiniteRefusal(e.code.name, e.details)) {
-                deletionUid = null
+                deletionUid = entryGuard
                 return Result.failure(IllegalStateException(message, e))
             }
-            return settleAmbiguousDeletion(user, e)
+            return settleAmbiguousDeletion(user, e, entryGuard)
         } catch (e: Exception) {
             if (!callableSent) {
-                deletionUid = null
+                deletionUid = entryGuard
                 return Result.failure(deletionFailure(e))
             }
-            return settleAmbiguousDeletion(user, e)
+            return settleAmbiguousDeletion(user, e, entryGuard)
         }
         finishDeletion()
         return Result.success(Unit)
@@ -501,7 +503,7 @@ class FirebaseUrjaRepository : DemoUrjaRepository(), UserStateRepository, Profil
     }
 
     /** The callable's answer was lost: ask Auth whether the account still exists. */
-    private suspend fun settleAmbiguousDeletion(user: dev.gitlive.firebase.auth.FirebaseUser, cause: Throwable): Result<Unit> {
+    private suspend fun settleAmbiguousDeletion(user: dev.gitlive.firebase.auth.FirebaseUser, cause: Throwable, entryGuard: String?): Result<Unit> {
         val reloadError = try {
             user.reload()
             null
@@ -515,8 +517,14 @@ class FirebaseUrjaRepository : DemoUrjaRepository(), UserStateRepository, Profil
                 finishDeletion()
                 Result.success(Unit)
             }
-            is DeletionVerdict.Retry -> {
+            is DeletionVerdict.RevokedSession -> {
+                // Signed out here (no device-registration delete); the guard goes with the session.
+                finishDeletion()
                 deletionUid = null
+                Result.failure(SessionRevokedException(verdict.message, cause))
+            }
+            is DeletionVerdict.Retry -> {
+                deletionUid = entryGuard
                 Result.failure(IllegalStateException(verdict.message, cause))
             }
             is DeletionVerdict.Unconfirmed -> Result.failure(IllegalStateException(verdict.message, cause))
@@ -601,7 +609,7 @@ class FirebaseUrjaRepository : DemoUrjaRepository(), UserStateRepository, Profil
 
     override suspend fun saveProfile(profile: UserProfile): Result<Unit> {
         // A deleted account must never be recreated by a late write.
-        if (profile.id == deletionUid) return Result.failure(IllegalStateException(AccountDeletionStrings.GENERIC))
+        if (profile.id == deletionUid) return Result.failure(IllegalStateException(AccountDeletionStrings.FINISHING))
         return try {
             users.document(profile.id).set(
                 listOfNotNull(signInMethod()?.let { "signInMethod" to it }).toMap() + mapOf(
