@@ -38,7 +38,8 @@ class MainActivity : ComponentActivity() {
         profileListener?.remove()
         profileListener = null
         observedUid?.let {
-            AndroidRemoteNotificationRegistration.setProfileComplete(this, it, false)
+            // Signed out or deleted: no Auth user left to delete the registration with.
+            AndroidRemoteNotificationRegistration.setProfileComplete(this, it, false, removeRemote = currentUid != null)
         }
         FirebaseAnalytics.getInstance(this).setUserProperty("profile_complete", null)
         observedUid = currentUid
@@ -60,7 +61,13 @@ class MainActivity : ComponentActivity() {
                     FirebaseAnalytics.getInstance(this).setUserProperty("profile_complete", null)
                     return@addSnapshotListener
                 }
-                val complete = snapshot?.getBoolean("profileComplete") == true
+                // No profile document (e.g. the account was just deleted): no device writes or deletes.
+                if (snapshot == null || !snapshot.exists()) {
+                    FirebaseAnalytics.getInstance(this).setUserProperty("profile_complete", null)
+                    AndroidRemoteNotificationRegistration.setProfileComplete(this, currentUid, false, removeRemote = false)
+                    return@addSnapshotListener
+                }
+                val complete = snapshot.getBoolean("profileComplete") == true
                 FirebaseAnalytics.getInstance(this).setUserProperty(
                     "profile_complete",
                     if (complete) "true" else null,

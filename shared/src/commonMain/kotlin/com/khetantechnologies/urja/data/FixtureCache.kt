@@ -15,6 +15,9 @@ data class CachedFixtures(val uid: String, val savedAtMillis: Long, val matches:
 interface FixtureCache {
     fun read(uid: String): CachedFixtures?
     fun write(fixtures: CachedFixtures)
+
+    /** Forgets everything saved, e.g. after the account is deleted. */
+    fun clear() {}
 }
 
 /** Keeps nothing: the demo athlete and tests that don't need a cache. */
@@ -37,6 +40,10 @@ class TextFixtureCache(
 
     override fun write(fixtures: CachedFixtures) {
         runCatching { writeText(json.encodeToString(CachedFixtures.serializer(), fixtures)) }
+    }
+
+    override fun clear() {
+        runCatching { writeText("") }
     }
 }
 

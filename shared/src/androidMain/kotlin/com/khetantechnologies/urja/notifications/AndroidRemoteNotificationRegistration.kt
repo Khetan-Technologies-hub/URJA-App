@@ -40,7 +40,8 @@ object AndroidRemoteNotificationRegistration {
         sync(context.applicationContext, token)
     }
 
-    fun setProfileComplete(context: Context, uid: String?, complete: Boolean) {
+    /** [removeRemote] false skips the Firestore device delete, e.g. after sign-out or account deletion. */
+    fun setProfileComplete(context: Context, uid: String?, complete: Boolean, removeRemote: Boolean = true) {
         val appContext = context.applicationContext
         val preferences = appContext.getSharedPreferences(DEVICE_PREFS, Context.MODE_PRIVATE)
         val previousUid = preferences.getString(PROFILE_UID_KEY, null)
@@ -50,8 +51,10 @@ object AndroidRemoteNotificationRegistration {
         }.apply()
 
         val id = deviceId(appContext)
-        if (previousUid != null && previousUid != nextUid) remove(previousUid, id)
-        if (uid != null && !complete) remove(uid, id)
+        if (removeRemote) {
+            if (previousUid != null && previousUid != nextUid) remove(previousUid, id)
+            if (uid != null && !complete) remove(uid, id)
+        }
         if (nextUid != null && FirebaseAuth.getInstance().currentUser?.uid == nextUid) {
             refresh(appContext)
         }

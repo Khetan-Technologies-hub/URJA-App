@@ -57,7 +57,7 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
             self.currentUid = nextUid
             self.profileCompleteUid = nil
             Analytics.setUserProperty(nil, forName: "profile_complete")
-            if let previousUid, previousUid != nextUid {
+            if let previousUid, previousUid != nextUid, nextUid != nil {
                 self.removeDeviceRegistration(for: previousUid)
             }
             guard let uid = nextUid else { return }
@@ -71,7 +71,14 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
                         NSLog("Could not check profile completion for push registration: %@", error.localizedDescription)
                         self.profileCompleteUid = nil
                         Analytics.setUserProperty(nil, forName: "profile_complete")
-                        self.removeDeviceRegistration(for: uid)
+                        // A signed-out or deleted account has nothing to clean up (and no right to).
+                        if Auth.auth().currentUser?.uid == uid { self.removeDeviceRegistration(for: uid) }
+                        return
+                    }
+                    // No profile document (e.g. the account was just deleted): no device writes or deletes.
+                    guard snapshot?.exists == true else {
+                        self.profileCompleteUid = nil
+                        Analytics.setUserProperty(nil, forName: "profile_complete")
                         return
                     }
                     guard snapshot?.get("profileComplete") as? Bool == true else {

@@ -76,6 +76,11 @@ actual suspend fun launchGoogleSignIn(): Result<GoogleSignInResult> {
     }
 }
 
+actual suspend fun clearSignInCredentialState() {
+    val activity = GoogleSignInActivityHolder.activity ?: return
+    runCatching { CredentialManager.create(activity).clearCredentialState(androidx.credentials.ClearCredentialStateRequest()) }
+}
+
 private fun isNetworkAvailable(context: Context): Boolean {
     val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
     val network = cm.activeNetwork ?: return false
