@@ -30,7 +30,7 @@ The app visually transforms as the user travels through the history and future o
   - `state/UrjaAppStore.kt` — Reactive state container, points ledger invariants, locking/auto-grading, geofence check-in, team registration & store redemption.
   - `ui/theme/UrjaTheme.kt` — Animated 4-era design tokens (`UrjaTheme(era)`).
   - `ui/components/` — `UrjaIcons.kt` (custom vector sport pictograms & UI icons) and `UrjaComponents.kt`.
-  - `ui/screens/` — `SplashScreen.kt`, `AuthScreens.kt`, `AadiTabScreen.kt`, `VirasatTabScreen.kt`, `UdaanTabScreen.kt`, `VijayTabScreen.kt`, `DetailScreens.kt`, `ProfileScreen.kt`.
+  - `ui/screens/` — `SplashScreen.kt`, `AuthSheet.kt`, `AadiTabScreen.kt`, `VirasatTabScreen.kt`, `UdaanTabScreen.kt`, `VijayTabScreen.kt`, `DetailScreens.kt`, `ProfileScreen.kt`.
 - `/docs/BACKLOG.md` — Full epic, ticket, and milestone specification.
 
 ---
@@ -131,5 +131,5 @@ xcrun simctl openurl booted "urja://match/m_cric_live"
 
 - **Demo Credentials:** `demo@urja2027.edu` / `urja2027` (or tap **One-Tap Demo Pass** on the Welcome screen).
 - **Launch Splash:** A logo-only URJA'27 splash fades in on launch and hands over to the Welcome portal in about 2 seconds (shorter with **Reduced Motion**); it can be replayed from the welcome card's replay button.
-- **Prediction Auto-Grading Demo (demo account only):** the store's demo lock (`startUpcomingMatchForDemo`) and simulated final result (`finalizeMatchAndAutoGrade`) lock a prediction and credit points on the device. They do nothing for a signed-in Google athlete, whose fixtures, scores and results come from the server (#93).
+- **Prediction Auto-Grading Demo (demo account only):** the store's demo lock (`startUpcomingMatchForDemo`) and simulated final result (`finalizeMatchAndAutoGrade`) lock a prediction and credit points on the device. They do nothing for a signed-in athlete (Google on Android, Apple on iOS), whose fixtures, scores and results come from the server (#93).
 - **Venue Check-In Demo:** Open **VIJAY → Check-In** on a LIVE match to test both **Inside Stands (Verified +150 pts)** and **Outside Geofence (Declined)** flows.

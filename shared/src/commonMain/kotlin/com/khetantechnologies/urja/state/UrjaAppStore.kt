@@ -928,6 +928,14 @@ class UrjaAppStore(
         return result
     }
 
+    suspend fun signInWithApple(): Result<UserProfile> {
+        val result = authRepo.signInWithApple()
+        result.onSuccess { profile ->
+            completeSignIn(profile, "Welcome, ${profile.name}!")
+        }
+        return result
+    }
+
     suspend fun signInWithDemoAccount() {
         val demo = authRepo.demoUser()
         completeSignIn(demo, "Signed in with Demo Athlete Pass (${demo.name} · ${demo.college}).", isDemo = true)
