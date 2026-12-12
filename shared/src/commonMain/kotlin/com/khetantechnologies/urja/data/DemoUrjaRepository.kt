@@ -155,6 +155,9 @@ open class DemoUrjaRepository :
 
     override suspend fun signInWithApple(): Result<UserProfile> = signInWithGoogle()
 
+    override suspend fun deleteAccount(): Result<Unit> =
+        Result.failure(IllegalStateException(AccountDeletionStrings.UNAVAILABLE))
+
     override suspend fun demoUser(): UserProfile {
         val profile = registeredUsers["demo@urja2027.edu"]!!.second
         cacheProfile(profile)

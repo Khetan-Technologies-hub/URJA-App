@@ -1,0 +1,135 @@
+package com.khetantechnologies.urja
+
+import com.khetantechnologies.urja.auth.AppleSignInResult
+import com.khetantechnologies.urja.data.AccountDeletionStrings
+import com.khetantechnologies.urja.data.CachedFixtures
+import com.khetantechnologies.urja.data.DemoUrjaRepository
+import com.khetantechnologies.urja.data.TextFixtureCache
+import com.khetantechnologies.urja.data.clearCachedProfile
+import com.khetantechnologies.urja.data.deleteAccountMessageFrom
+import com.khetantechnologies.urja.model.UrjaRoute
+import com.khetantechnologies.urja.model.UserProfile
+import com.khetantechnologies.urja.state.MatchesLoad
+import com.khetantechnologies.urja.state.UrjaAppStore
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class DeleteAccountTest {
+    private class FakeServer(var outcome: Result<Unit>) : DemoUrjaRepository() {
+        var gate: CompletableDeferred<Unit>? = null
+        var calls = 0
+        override val servesServerFixtures: Boolean get() = true
+        override suspend fun restoreSession(): UserProfile = UserProfile(
+            id = "athlete-1",
+            name = "Athlete",
+            email = "athlete@example.test",
+            college = "Sample College",
+            rollNumber = "R123",
+            sportsOfInterest = listOf("Hockey"),
+            passCode = "URJA27-TEST",
+            profileComplete = true,
+        )
+
+        override suspend fun deleteAccount(): Result<Unit> {
+            calls++
+            gate?.await()
+            return outcome
+        }
+    }
+
+    private suspend fun waitUntil(condition: () -> Boolean) = withContext(Dispatchers.Default) {
+        repeat(500) {
+            if (condition()) return@withContext
+            delay(10)
+        }
+        error("Condition never became true.")
+    }
+
+    private suspend fun signedIn(server: FakeServer): UrjaAppStore {
+        clearCachedProfile()
+        return UrjaAppStore(authRepo = server).also { store ->
+            store.loadInitialData()
+            assertTrue(store.restoreSession())
+            waitUntil { store.matchesLoad != MatchesLoad.Loading }
+        }
+    }
+
+    @Test
+    fun successSignsOutAndLandsOnWelcome() = runTest {
+        val store = signedIn(FakeServer(Result.success(Unit)))
+        assertTrue(store.canDeleteAccount)
+        store.deleteAccount()
+        waitUntil { store.currentUser == null && !store.isDeletingAccount }
+        assertFalse(store.isSignedIn)
+        assertEquals(UrjaRoute.Welcome, store.currentRoute)
+        assertEquals(AccountDeletionStrings.DONE, store.feedbackMessage)
+    }
+
+    @Test
+    fun failureKeepsTheAthleteSignedInAndShowsTheMessage() = runTest {
+        val store = signedIn(FakeServer(Result.failure(IllegalStateException(AccountDeletionStrings.OWNER))))
+        store.deleteAccount()
+        waitUntil { store.feedbackMessage == AccountDeletionStrings.OWNER && !store.isDeletingAccount }
+        assertTrue(store.isSignedIn)
+        assertEquals("athlete-1", store.currentUser?.id)
+    }
+
+    @Test
+    fun isDeletingAccountToggleAndSecondTapIsIgnored() = runTest {
+        val server = FakeServer(Result.success(Unit)).also { it.gate = CompletableDeferred() }
+        val store = signedIn(server)
+        store.deleteAccount()
+        assertTrue(store.isDeletingAccount)
+        store.deleteAccount()
+        server.gate!!.complete(Unit)
+        waitUntil { !store.isDeletingAccount }
+        assertEquals(1, server.calls)
+        assertNull(store.currentUser)
+    }
+
+    @Test
+    fun theDemoAccountIsNeverOfferedDeletion() = runTest {
+        clearCachedProfile()
+        val store = UrjaAppStore(authRepo = DemoUrjaRepository())
+        store.signInWithDemoAccount()
+        assertTrue(store.isSignedIn)
+        assertFalse(store.canDeleteAccount)
+        store.deleteAccount()
+        assertFalse(store.isDeletingAccount)
+        assertTrue(store.isSignedIn)
+        assertTrue(DemoUrjaRepository().deleteAccount().isFailure)
+    }
+
+    @Test
+    fun appleResultCarriesTheAuthorizationCode() {
+        val result = AppleSignInResult("id", "nonce", authorizationCode = "code-1")
+        assertEquals("code-1", result.authorizationCode)
+        assertNull(AppleSignInResult("id", "nonce").authorizationCode)
+    }
+
+    @Test
+    fun callableFailuresMapToClearMessages() {
+        assertEquals(AccountDeletionStrings.OWNER, deleteAccountMessageFrom("FAILED_PRECONDITION", mapOf("reason" to "OWNER_CANNOT_DELETE")))
+        assertEquals(AccountDeletionStrings.REAUTH, deleteAccountMessageFrom("FAILED_PRECONDITION", mapOf("reason" to "REAUTH_REQUIRED")))
+        assertEquals(AccountDeletionStrings.NETWORK, deleteAccountMessageFrom("UNAVAILABLE", null))
+        assertEquals(AccountDeletionStrings.GENERIC, deleteAccountMessageFrom("INTERNAL", null))
+    }
+
+    @Test
+    fun clearingTheFixtureCacheForgetsTheSavedFixtures() {
+        var stored: String? = null
+        val cache = TextFixtureCache({ stored }, { stored = it })
+        cache.write(CachedFixtures("u", 1L, emptyList()))
+        assertEquals("u", cache.read("u")?.uid)
+        cache.clear()
+        assertNull(cache.read("u"))
+    }
+}

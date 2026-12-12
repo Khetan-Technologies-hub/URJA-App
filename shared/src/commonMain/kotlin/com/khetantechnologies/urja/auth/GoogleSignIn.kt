@@ -15,3 +15,6 @@ data class GoogleSignInResult(
  * the platform cannot complete the flow.
  */
 expect suspend fun launchGoogleSignIn(): Result<GoogleSignInResult>
+
+/** Forgets the saved Google credential selection after the account is gone. No-op on iOS. */
+expect suspend fun clearSignInCredentialState()

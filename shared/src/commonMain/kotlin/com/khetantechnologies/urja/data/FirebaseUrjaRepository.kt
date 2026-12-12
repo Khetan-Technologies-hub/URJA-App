@@ -1,7 +1,10 @@
 package com.khetantechnologies.urja.data
 
 import com.khetantechnologies.urja.auth.GoogleSignInResult
+import com.khetantechnologies.urja.auth.clearSignInCredentialState
 import com.khetantechnologies.urja.auth.launchAppleSignIn
+import com.khetantechnologies.urja.auth.revokeAppleToken
+import com.khetantechnologies.urja.auth.usesAppleSignIn
 import com.khetantechnologies.urja.auth.launchGoogleSignIn
 import com.khetantechnologies.urja.model.CollegeInfo
 import com.khetantechnologies.urja.model.SportEvent
@@ -268,6 +271,7 @@ class FirebaseUrjaRepository : DemoUrjaRepository(), UserStateRepository, Profil
 
     private companion object {
         val MATCHES_TIMEOUT = 20.seconds
+        val DELETE_TIMEOUT = 130.seconds
     }
 
     private val users get() = Firebase.firestore.collection("users")
@@ -423,6 +427,72 @@ class FirebaseUrjaRepository : DemoUrjaRepository(), UserStateRepository, Profil
         Firebase.auth.signOut()
     }
 
+    /** The uid whose account is being deleted or was deleted: nothing may write its documents again. */
+    private var deletionUid: String? = null
+
+    /**
+     * Permanent deletion. The athlete signs in again with their provider (Apple on iOS, Google on
+     * Android) so the server sees a fresh login, Apple's token is revoked on iOS, then the
+     * `deleteAccount` callable erases the data and the Auth user. Only on success is the device
+     * cleaned; the store resets its own state. A failure leaves the athlete signed in.
+     */
+    override suspend fun deleteAccount(): Result<Unit> {
+        val user = Firebase.auth.currentUser
+            ?: return Result.failure(IllegalStateException(AccountDeletionStrings.GENERIC))
+        val uid = user.uid
+        try {
+            val credential: AuthCredential
+            var appleCode: String? = null
+            if (usesAppleSignIn) {
+                val apple = launchAppleSignIn().getOrElse { return Result.failure(deletionFailure(it)) }
+                appleCode = apple.authorizationCode
+                credential = OAuthProvider.credential(providerId = "apple.com", idToken = apple.idToken, rawNonce = apple.rawNonce)
+            } else {
+                val google = launchGoogleSignIn().getOrElse { return Result.failure(deletionFailure(it)) }
+                credential = GoogleAuthProvider.credential(google.idToken, google.accessToken)
+            }
+            // Must be the same account; a different one signs nothing out and deletes nothing.
+            val reauthUid = user.reauthenticateAndRetrieveData(credential).user?.uid
+            if (reauthUid != uid) return Result.failure(IllegalStateException(AccountDeletionStrings.WRONG_ACCOUNT))
+            if (usesAppleSignIn) {
+                val code = appleCode?.takeIf { it.isNotBlank() }
+                    ?: return Result.failure(IllegalStateException(AccountDeletionStrings.NO_CODE))
+                revokeAppleToken(code).onFailure { return Result.failure(deletionFailure(it)) }
+            }
+            // The server refuses a login older than five minutes; make sure the token is the new one.
+            user.getIdToken(true)
+            deletionUid = uid
+            Firebase.functions.httpsCallable("deleteAccount", timeout = DELETE_TIMEOUT).invoke()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: FirebaseFunctionsException) {
+            deletionUid = null
+            return Result.failure(IllegalStateException(deleteAccountMessageFrom(e.code.name, e.details), e))
+        } catch (e: Exception) {
+            deletionUid = null
+            return Result.failure(deletionFailure(e))
+        }
+        // Local cleanup only: the data is gone, so the device-registration delete in signOut() is skipped.
+        clearCachedProfile()
+        runCatching { Firebase.auth.signOut() }
+        runCatching { clearSignInCredentialState() }
+        return Result.success(Unit)
+    }
+
+    private fun deletionFailure(e: Throwable): Throwable {
+        val message = e.message.orEmpty()
+        val lower = message.lowercase()
+        val text = when {
+            lower.contains("cancel") -> AccountDeletionStrings.CANCELLED
+            lower.contains("no internet") || lower.contains("network") || lower.contains("timeout") ||
+                lower.contains("unable to resolve host") -> AccountDeletionStrings.NETWORK
+            // Messages written by the sign-in bridges and this class are already readable.
+            e is IllegalStateException && message.isNotBlank() -> message
+            else -> AccountDeletionStrings.GENERIC
+        }
+        return IllegalStateException(text, e)
+    }
+
     private fun cacheProfile(profile: UserProfile) {
         runCatching { writeCachedProfile(json.encodeToString(profile)) }
     }
@@ -486,6 +556,8 @@ class FirebaseUrjaRepository : DemoUrjaRepository(), UserStateRepository, Profil
     }
 
     override suspend fun saveProfile(profile: UserProfile): Result<Unit> {
+        // A deleted account must never be recreated by a late write.
+        if (profile.id == deletionUid) return Result.failure(IllegalStateException(AccountDeletionStrings.GENERIC))
         return try {
             users.document(profile.id).set(
                 listOfNotNull(signInMethod()?.let { "signInMethod" to it }).toMap() + mapOf(
@@ -534,6 +606,7 @@ class FirebaseUrjaRepository : DemoUrjaRepository(), UserStateRepository, Profil
     }
 
     override suspend fun saveUserState(userId: String, state: UserState) {
+        if (userId == deletionUid) return
         try {
             userStates.document(userId).set(mapOf("json" to json.encodeToString(state)))
         } catch (e: CancellationException) {

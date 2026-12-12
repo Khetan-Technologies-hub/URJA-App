@@ -7,6 +7,15 @@ import com.khetantechnologies.urja.ui.components.SpreadRow
 import androidx.compose.foundation.layout.FlowRow
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -165,6 +174,25 @@ fun ProfileScreen(store: UrjaAppStore, onModal: (FestModal) -> Unit, onEditProfi
             modifier = Modifier.fillMaxWidth(),
             onClick = { store.signOut() },
         )
+        if (store.canDeleteAccount) {
+            var confirming by remember { mutableStateOf(false) }
+            Spacer(Modifier.height(4.dp))
+            SecondaryButton(
+                text = if (store.isDeletingAccount) "Deleting account…" else "Delete account",
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !store.isDeletingAccount,
+                onClick = { confirming = true },
+            )
+            if (confirming) {
+                DeleteAccountDialog(
+                    onConfirm = {
+                        confirming = false
+                        store.deleteAccount()
+                    },
+                    onDismiss = { confirming = false },
+                )
+            }
+        }
 
         Spacer(Modifier.height(SectionGap))
         SectionTitle("4-Era Digital Passport", index = "01", hint = "$stamped OF 4")
@@ -357,4 +385,40 @@ private fun TicketStubCard(stub: FestShowcase.TicketStub, onClick: () -> Unit) {
             )
         }
     }
+}
+
+@Composable
+private fun DeleteAccountDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    val type = LocalPaperType.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Paper.page,
+        title = { Text("Delete your account?", style = type.h2, color = Paper.ink, modifier = Modifier.semantics { heading() }) },
+        text = {
+            Column {
+                Text("This is permanent and can't be undone. You will lose:", style = type.bodyText, color = Paper.ink)
+                Spacer(Modifier.height(Space.xs))
+                listOf("Your profile", "Your registrations", "Your predictions", "Your points", "Your check-ins").forEach {
+                    Text("•  $it", style = type.bodyText, color = Paper.ink)
+                }
+                Spacer(Modifier.height(Space.xs))
+                Text("You will be asked to sign in again to confirm it's you.", style = type.meta, color = Paper.mutedInk)
+            }
+        },
+        confirmButton = {
+            Row(
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .heightIn(min = 44.dp)
+                    .clip(RoundedCornerShape(Radius.control))
+                    .background(Paper.live)
+                    .clickable(role = Role.Button, onClick = onConfirm)
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Delete permanently", style = type.button, color = Paper.white)
+            }
+        },
+        dismissButton = { SecondaryButton(text = "Cancel", onClick = onDismiss) },
+    )
 }

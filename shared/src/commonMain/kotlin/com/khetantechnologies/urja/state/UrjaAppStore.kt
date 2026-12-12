@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.khetantechnologies.urja.data.AccountDeletionStrings
 import com.khetantechnologies.urja.data.AuthRepository
 import com.khetantechnologies.urja.data.CachedFixtures
 import com.khetantechnologies.urja.data.FixtureCache
@@ -1317,9 +1318,66 @@ class UrjaAppStore(
         return true
     }
 
+    /** True while [deleteAccount] runs; the Profile screen shows progress and ignores more taps. */
+    var isDeletingAccount by mutableStateOf(false)
+        private set
+
+    /** Only a signed-in server athlete can delete their account; the demo pass never is offered it. */
+    val canDeleteAccount: Boolean get() = currentUser != null && isServerSession
+
+    /**
+     * Deletes the account after the athlete signs in again (see [AuthRepository.deleteAccount]).
+     * On success this device is reset like a sign-out and the athlete lands on Welcome; on failure
+     * they stay signed in and the reason is shown.
+     */
+    fun deleteAccount() {
+        if (isDeletingAccount || !canDeleteAccount) return
+        isDeletingAccount = true
+        storeScope.launch {
+            val result = try {
+                authRepo.deleteAccount()
+            } catch (e: CancellationException) {
+                isDeletingAccount = false
+                throw e
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+            result.onSuccess {
+                fixtureCache.clear()
+                pointsCache.clear()
+                resetSession()
+                feedbackMessage = AccountDeletionStrings.DONE
+            }.onFailure {
+                feedbackMessage = it.message ?: AccountDeletionStrings.GENERIC
+            }
+            isDeletingAccount = false
+        }
+    }
+
     fun signOut() {
         val wasFirebase = authRepo is FirebaseUrjaRepository
         val previousProfile = currentUser
+        resetSession()
+        feedbackMessage = "Signed out safely."
+        storeScope.launch {
+            try {
+                authRepo.signOut()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val failureMessage = "Sign out failed: ${e.message ?: "check your connection and retry."}"
+                feedbackMessage = failureMessage
+                if (wasFirebase && previousProfile != null) {
+                    completeSignIn(previousProfile, failureMessage)
+                }
+                return@launch
+            }
+        }
+    }
+
+    /** Drops the signed-in athlete's in-memory data and lands on Welcome (sign-out and deletion). */
+    private fun resetSession() {
+        val wasFirebase = authRepo is FirebaseUrjaRepository
         // Drop the previous athlete's data so a different account can't inherit it.
         pendingPredictions = emptyMap()
         predictionErrors = emptyMap()
@@ -1365,21 +1423,6 @@ class UrjaAppStore(
         backStack = listOf(UrjaRoute.Welcome)
         // A link held for this sign-in must not open for the next account.
         pendingRoute = null
-        feedbackMessage = "Signed out safely."
-        storeScope.launch {
-            try {
-                authRepo.signOut()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                val failureMessage = "Sign out failed: ${e.message ?: "check your connection and retry."}"
-                feedbackMessage = failureMessage
-                if (wasFirebase && previousProfile != null) {
-                    completeSignIn(previousProfile, failureMessage)
-                }
-                return@launch
-            }
-        }
     }
 
     private suspend fun applyContent(content: FestContentRepository, catalogue: CatalogRepository) {
