@@ -153,6 +153,8 @@ open class DemoUrjaRepository :
         return Result.success(profile)
     }
 
+    override suspend fun signInWithApple(): Result<UserProfile> = signInWithGoogle()
+
     override suspend fun demoUser(): UserProfile {
         val profile = registeredUsers["demo@urja2027.edu"]!!.second
         cacheProfile(profile)

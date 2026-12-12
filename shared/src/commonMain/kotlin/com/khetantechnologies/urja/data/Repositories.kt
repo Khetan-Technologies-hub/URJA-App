@@ -34,6 +34,7 @@ interface AuthRepository {
     val sportsInterests: List<String>
 
     suspend fun signInWithGoogle(): Result<UserProfile>
+    suspend fun signInWithApple(): Result<UserProfile>
     suspend fun demoUser(): UserProfile
 
     /**

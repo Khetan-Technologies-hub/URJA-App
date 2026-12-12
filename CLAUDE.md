@@ -13,7 +13,7 @@ URJA 2027 is a cross-platform **Kotlin Multiplatform + Compose Multiplatform** m
   - `state/UrjaAppStore.kt` — Reactive state container, points ledger invariants, locking/auto-grading, geofence check-in, team registration & store redemption.
   - `ui/theme/UrjaTheme.kt` — Animated 4-era design tokens (`UrjaTheme(era)`).
   - `ui/components/` — `UrjaIcons.kt` (custom vector sport pictograms & UI icons) and `UrjaComponents.kt`.
-  - `ui/screens/` — `SplashScreen.kt`, `AuthScreens.kt`, `AadiTabScreen.kt`, `VirasatTabScreen.kt`, `UdaanTabScreen.kt`, `VijayTabScreen.kt`, `DetailScreens.kt`, `ProfileScreen.kt`.
+  - `ui/screens/` — `SplashScreen.kt`, `AuthSheet.kt`, `AadiTabScreen.kt`, `VirasatTabScreen.kt`, `UdaanTabScreen.kt`, `VijayTabScreen.kt`, `DetailScreens.kt`, `ProfileScreen.kt`.
 
 ## eras & Themes
 | Era | Colour | Visual Language |
@@ -105,8 +105,9 @@ See `docs/BACKLOG.md` for the full epic and ticket structure (E0.1–E5.7).
 
 ## Demo Account & Interactive Pitch Walkthrough
 - **Demo Credentials:** `demo@urja2027.edu` / `urja2027` (or tap **One-Tap Demo Pass** on the Welcome screen).
+- **Sign-in:** Android shows only Sign in with Google; iOS shows only Sign in with Apple (Firebase provider `apple.com`). The demo pass works on both.
 - **Launch Splash:** A logo-only URJA'27 splash fades in on launch and hands over to the Welcome portal in about 2 seconds.
-- **Prediction Auto-Grading Demo (demo account only):** the store's demo lock and simulated final result lock a prediction and credit points on the device. They do nothing for a signed-in Google athlete.
+- **Prediction Auto-Grading Demo (demo account only):** the store's demo lock and simulated final result lock a prediction and credit points on the device. They do nothing for a signed-in athlete (Google on Android, Apple on iOS).
 - **Server fixtures (#93):** signed-in athletes load matches from the `getMatches` callable, never demo matches; a failed load shows an error with Retry. Debug builds can use the local emulators (README "Local Firebase emulators"); release builds never do.
 - **Live feed (#94):** while Home, Live, Schedule or Match Detail is visible, signed-in athletes listen to `liveMatchFeed` and scores, status and clock text update in place; a finished match re-fetches its official result. Fixtures re-fetch on app resume and by pull-to-refresh. When the feed can't reach the server, those screens say "Offline · last updated hh:mm". The demo account has no feed.
 - **Server predictions (#100):** signed-in athletes save picks with the `savePrediction` callable and load them with `getMyPredictions`. A pick shows as saved only after the server confirms; a refusal (locked at kickoff, started match, invalid pick) shows the server's reason. The demo athlete still saves on the device.

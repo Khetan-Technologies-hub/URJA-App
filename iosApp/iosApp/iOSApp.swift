@@ -44,6 +44,7 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         // The full-screen stream turns the app to landscape and back (#121).
         UrjaOrientation.shared.onChange = { [weak self] in self?.applyAllowedOrientations() }
         GoogleSignInBridgeRegistration.register()
+        AppleSignInBridgeRegistration.register()
         UNUserNotificationCenter.current().delegate = self
         clearLegacySampleNotifications()
         Messaging.messaging().delegate = self
