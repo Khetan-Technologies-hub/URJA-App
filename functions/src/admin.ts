@@ -13,7 +13,6 @@ import {
   GRANTABLE_ROLES,
   claimsForRole,
   isAdminRole,
-  requireRole,
   type AdminRequest,
   type AdminRole,
 } from "./roles.js";

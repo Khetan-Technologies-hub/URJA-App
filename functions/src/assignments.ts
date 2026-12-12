@@ -100,13 +100,29 @@ export async function isStoredOwner(firestore: Firestore, uid: string, transacti
   return (await storedRole(firestore, uid, transaction)).role === "owner";
 }
 
-/** `requireRole(request, "owner")`, then the same check against the caller's stored record. */
-export async function requireOwner(request: AdminRequest<unknown>, firestore: Firestore): Promise<AdminAuth> {
-  const caller = requireRole(request, "owner");
-  if (!(await isStoredOwner(firestore, caller.uid))) {
+/**
+ * `requireRole` for admin callables. A token that says `owner` is checked against the stored
+ * record, since the claim outlives a demotion by up to an hour: a demoted owner acts as the role
+ * they now hold, and is refused when that role isn't allowed. Other roles are taken from the token.
+ */
+export async function requireStaff(
+  request: AdminRequest<unknown>,
+  firestore: Firestore,
+  ...allowed: AdminRole[]
+): Promise<AdminAuth> {
+  const caller = requireRole(request, ...allowed);
+  if (caller.role !== "owner") return caller;
+  const { role } = await storedRole(firestore, caller.uid);
+  if (role === "owner") return caller;
+  if (role === null || !allowed.includes(role)) {
     throw new HttpsError("permission-denied", "Your account does not have access to this action.");
   }
-  return caller;
+  return { ...caller, role };
+}
+
+/** `requireStaff(request, firestore, "owner")`. */
+export function requireOwner(request: AdminRequest<unknown>, firestore: Firestore): Promise<AdminAuth> {
+  return requireStaff(request, firestore, "owner");
 }
 
 /**

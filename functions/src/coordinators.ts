@@ -14,9 +14,10 @@ import {
   requireOwner,
   stringsOf,
   type AssignmentState,
+  requireStaff,
 } from "./assignments.js";
 import { parsePlatform, parseReason, writeAuditEntry, type AuditPlatform } from "./audit.js";
-import { isAdminRole, requireRole, type AdminRequest, type AdminRole } from "./roles.js";
+import { isAdminRole, type AdminRequest, type AdminRole } from "./roles.js";
 
 type AssignInput = { sportId: string; email: string; assign: boolean; platform: AuditPlatform; reason?: string };
 
@@ -201,7 +202,7 @@ export async function getScoringDefinitionsHandler(
   request: AdminRequest<unknown>,
   firestore: Firestore,
 ): Promise<{ sports: ScoringDefinitionEntry[] }> {
-  const caller = requireRole(request, "owner", "organiser", "coordinator", "scorer");
+  const caller = await requireStaff(request, firestore, "owner", "organiser", "coordinator", "scorer");
   let ids: Set<string> | null = null;
   if (caller.role === "coordinator" || caller.role === "scorer") {
     const [coordinated, organised] = await Promise.all([

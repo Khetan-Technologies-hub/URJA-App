@@ -9,8 +9,8 @@ import {
 } from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/v2/https";
 import { parsePlatform, parseReason, writeAuditEntry } from "./audit.js";
-import { coordinatedSports, isStoredOwner, requireCoordinated } from "./assignments.js";
-import { requireRole, type AdminRequest, type AdminRole } from "./roles.js";
+import { coordinatedSports, isStoredOwner, requireCoordinated, requireStaff } from "./assignments.js";
+import { type AdminRequest, type AdminRole } from "./roles.js";
 
 /**
  * The fest catalogue (#96): sports, events, colleges, teams and venues. URJA Admin writes it only
@@ -568,7 +568,7 @@ export async function upsertCatalogDocument(
   request: AdminRequest<unknown>,
   firestore: Firestore,
 ): Promise<UpsertResult> {
-  const caller = requireRole(request, ...(entity.roles ?? CATALOG_ROLES));
+  const caller = await requireStaff(request, firestore, ...(entity.roles ?? CATALOG_ROLES));
   const fields = { ...COMMON_FIELDS, ...entity.fields };
   const editable = Object.keys(fields);
   const { id, platform, reason, values } = parseUpsert(entity, fields, request.data);
@@ -691,7 +691,7 @@ export async function listCatalogHandler(
   request: AdminRequest<unknown>,
   firestore: Firestore,
 ): Promise<CatalogListing> {
-  requireRole(request, ...CATALOG_LIST_ROLES);
+  await requireStaff(request, firestore, ...CATALOG_LIST_ROLES);
   const data =
     typeof request.data === "object" && request.data !== null && !Array.isArray(request.data)
       ? (request.data as Record<string, unknown>)

@@ -7,7 +7,8 @@ import {
   type Transaction,
 } from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/v2/https";
-import { requireRole, type AdminRequest, type AdminRole } from "./roles.js";
+import { requireStaff } from "./assignments.js";
+import { type AdminRequest, type AdminRole } from "./roles.js";
 
 export const AUDIT_COLLECTION = "adminAuditLog";
 
@@ -168,7 +169,7 @@ export async function getAuditLogHandler(
   request: AdminRequest<unknown>,
   firestore: Firestore,
 ): Promise<{ entries: AuditLogEntry[]; nextPageToken: string | null }> {
-  requireRole(request, "owner");
+  await requireStaff(request, firestore, "owner");
   const { pageSize, pageToken } = parsePageRequest(request.data);
 
   const collection = firestore.collection(AUDIT_COLLECTION);
