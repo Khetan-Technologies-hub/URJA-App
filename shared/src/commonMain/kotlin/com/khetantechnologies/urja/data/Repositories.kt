@@ -48,6 +48,12 @@ interface AuthRepository {
      * Tears down the current session on this device. Defaults to no-op.
      */
     suspend fun signOut() {}
+
+    /**
+     * Permanently deletes the signed-in athlete's account and data after asking them to sign in
+     * again. The failure message is shown to the athlete. The demo pass can't be deleted.
+     */
+    suspend fun deleteAccount(): Result<Unit>
 }
 
 interface CatalogRepository {

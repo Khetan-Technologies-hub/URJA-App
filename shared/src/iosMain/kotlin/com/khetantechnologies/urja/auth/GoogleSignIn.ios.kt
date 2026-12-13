@@ -22,3 +22,4 @@ actual suspend fun launchGoogleSignIn(): Result<GoogleSignInResult> {
         })
     }
 }
+actual suspend fun clearSignInCredentialState() {}

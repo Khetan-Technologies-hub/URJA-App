@@ -103,6 +103,12 @@ after(async () => {
   await deleteApp(app);
 });
 
+test("welcome bonus does nothing without a profile, so a deleted account can't be recreated", async () => {
+  assert.deepEqual(await awardWelcomeBonusHandler(fan("ghost"), firestore), { awarded: false, points: 0 });
+  assert.equal((await firestore.collection("pointsAccounts").doc("ghost").get()).exists, false);
+  assert.equal((await firestore.collection("pointLedgers").doc("ghost").collection("transactions").get()).size, 0);
+});
+
 test("grading rules: winner-only, partial, perfect sweep and wrong", () => {
   const completed = { id: "m1", teamAShort: "TIET", teamBShort: "GNDU", officialWinner: "TIET Patiala", questions: [{ id: "q1", prompt: "Margin", pointsReward: 150 }, { id: "q2", prompt: "Top", pointsReward: 200 }], answers: { q1: "2", q2: "A" } };
   const rules = { winnerPoints: 100, perfectSweepBonus: 100 };

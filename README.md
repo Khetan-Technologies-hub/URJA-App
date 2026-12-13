@@ -133,3 +133,7 @@ xcrun simctl openurl booted "urja://match/m_cric_live"
 - **Launch Splash:** A logo-only URJA'27 splash fades in on launch and hands over to the Welcome portal in about 2 seconds (shorter with **Reduced Motion**); it can be replayed from the welcome card's replay button.
 - **Prediction Auto-Grading Demo (demo account only):** the store's demo lock (`startUpcomingMatchForDemo`) and simulated final result (`finalizeMatchAndAutoGrade`) lock a prediction and credit points on the device. They do nothing for a signed-in athlete (Google on Android, Apple on iOS), whose fixtures, scores and results come from the server (#93).
 - **Venue Check-In Demo:** Open **VIJAY → Check-In** on a LIVE match to test both **Inside Stands (Verified +150 pts)** and **Outside Geofence (Declined)** flows.
+
+### Account deletion
+
+Profile > Delete account removes the athlete's profile, registrations, predictions, points and check-ins for good. The athlete confirms, then signs in again (Apple on iOS, Google on Android). On iOS the Sign in with Apple token is revoked first. The `deleteAccount` callable then deletes the data and the Auth user, and the app returns to Welcome. Organiser owner accounts can't be deleted in the app, and the demo pass doesn't offer deletion.

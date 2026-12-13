@@ -7,6 +7,7 @@ import { onDocumentUpdated } from "firebase-functions/v2/firestore";
 import { onCall } from "firebase-functions/v2/https";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { auth as authV1 } from "firebase-functions/v1";
+import { deleteAccountHandler } from "./accounts.js";
 import { listAdminUsersHandler, setAdminRoleHandler } from "./admin.js";
 import { getAuditLogHandler } from "./audit.js";
 import {
@@ -215,6 +216,15 @@ const signedIn = (request: { data: unknown; auth?: { uid: string } }) => ({
   data: request.data,
   auth: request.auth ? { uid: request.auth.uid } : null,
 });
+
+// Account deletion (App Store 5.1.1(v)). The uid and sign-in time come from Firebase Auth only.
+export const deleteAccount = onCall({ timeoutSeconds: 120 }, async (request) =>
+  deleteAccountHandler(
+    { data: request.data, auth: request.auth ? { uid: request.auth.uid, token: request.auth.token } : null },
+    firestore,
+    getAuth(),
+  ),
+);
 
 export const awardWelcomeBonus = onCall(async (request) => awardWelcomeBonusHandler(signedIn(request), firestore));
 export const getMyPointLedger = onCall(async (request) => getMyPointLedgerHandler(signedIn(request), firestore));

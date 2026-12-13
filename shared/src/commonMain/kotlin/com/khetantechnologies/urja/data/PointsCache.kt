@@ -20,6 +20,9 @@ data class CachedPoints(
 interface PointsCache {
     fun read(uid: String): CachedPoints?
     fun write(points: CachedPoints)
+
+    /** Forgets everything saved, e.g. after the account is deleted. */
+    fun clear() {}
 }
 
 /** Keeps nothing: the demo athlete and tests that don't need a cache. */
@@ -42,6 +45,10 @@ class TextPointsCache(
 
     override fun write(points: CachedPoints) {
         runCatching { writeText(json.encodeToString(CachedPoints.serializer(), points)) }
+    }
+
+    override fun clear() {
+        runCatching { writeText("") }
     }
 }
 

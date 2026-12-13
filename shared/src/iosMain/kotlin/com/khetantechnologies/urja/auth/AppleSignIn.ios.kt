@@ -10,9 +10,9 @@ actual suspend fun launchAppleSignIn(): Result<AppleSignInResult> {
         ?: return Result.failure(IllegalStateException("Apple sign-in is unavailable. Please restart the app."))
     return suspendCancellableCoroutine { continuation ->
         handler.signInWithApple(object : AppleSignInCallback {
-            override fun onSuccess(idToken: String, rawNonce: String, givenName: String?, familyName: String?) {
+            override fun onSuccess(idToken: String, rawNonce: String, givenName: String?, familyName: String?, authorizationCode: String?) {
                 if (continuation.isActive) {
-                    continuation.resume(Result.success(AppleSignInResult(idToken, rawNonce, givenName, familyName)))
+                    continuation.resume(Result.success(AppleSignInResult(idToken, rawNonce, givenName, familyName, authorizationCode)))
                 }
             }
 
@@ -20,6 +20,22 @@ actual suspend fun launchAppleSignIn(): Result<AppleSignInResult> {
                 if (continuation.isActive) {
                     continuation.resume(Result.failure(IllegalStateException(message)))
                 }
+            }
+        })
+    }
+}
+
+actual suspend fun revokeAppleToken(authorizationCode: String): Result<Unit> {
+    val handler = AppleSignInBridge.handler
+        ?: return Result.failure(IllegalStateException("Apple sign-in is unavailable. Please restart the app."))
+    return suspendCancellableCoroutine { continuation ->
+        handler.revokeAppleToken(authorizationCode, object : AppleRevokeCallback {
+            override fun onRevoked() {
+                if (continuation.isActive) continuation.resume(Result.success(Unit))
+            }
+
+            override fun onRevokeFailed(message: String) {
+                if (continuation.isActive) continuation.resume(Result.failure(IllegalStateException(message)))
             }
         })
     }

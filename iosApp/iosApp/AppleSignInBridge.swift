@@ -1,5 +1,6 @@
 import AuthenticationServices
 import CryptoKit
+import FirebaseAuth
 import Foundation
 import UIKit
 import Shared
@@ -8,6 +9,23 @@ import Shared
 final class AppleSignInHandlerImpl: NSObject, AppleSignInHandler {
     /// Strong reference so the controller delegate outlives `signIn` until it completes.
     private var activeFlow: AppleSignInFlow?
+
+    @objc func revokeAppleToken(authorizationCode: String, revokeCallback: AppleRevokeCallback) {
+        DispatchQueue.main.async {
+            Auth.auth().revokeToken(withAuthorizationCode: authorizationCode) { error in
+                if let error {
+                    let nsError = error as NSError
+                    let offline = nsError.domain == NSURLErrorDomain
+                        || nsError.code == AuthErrorCode.networkError.rawValue
+                    revokeCallback.onRevokeFailed(message: offline
+                        ? "No Internet. Check your connection and try again."
+                        : "Couldn't remove the Sign in with Apple link. Try again.")
+                } else {
+                    revokeCallback.onRevoked()
+                }
+            }
+        }
+    }
 
     @objc func signInWithApple(callback: AppleSignInCallback) {
         DispatchQueue.main.async {
@@ -52,9 +70,11 @@ private final class AppleSignInFlow: NSObject, ASAuthorizationControllerDelegate
             callback.onFailure(message: "Apple sign-in did not return a credential. Please try again.")
             return
         }
+        let authorizationCode = credential.authorizationCode.flatMap { String(data: $0, encoding: .utf8) }
         callback.onSuccess(idToken: idToken, rawNonce: rawNonce,
                            givenName: credential.fullName?.givenName,
-                           familyName: credential.fullName?.familyName)
+                           familyName: credential.fullName?.familyName,
+                           authorizationCode: authorizationCode)
     }
 
     func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
